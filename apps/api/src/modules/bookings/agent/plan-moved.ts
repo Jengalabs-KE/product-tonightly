@@ -96,9 +96,10 @@ export async function movedLine(tx: Tx, b: { id: string; state: string; placeNam
     ? { why, headline: "The venue said yes, but your plan changed", line: `${b.placeName} said yes, but ${now}. Nothing is booked there. ${owed}`, saidYes }
     : { why, headline: "Your plan changed after we asked", line: `We asked ${b.placeName} for a table, but ${now}. A yes from them books nothing now. ${owed}`, saidYes };
   // Read from what went out: a note stopped by a staff pause was not told, and one that came back as failed was not either.
-  const [told] = await tx`select 1 from public.booking_messages where booking_id = ${b.id} and direction = 'outbound' and status is distinct from 'failed'
-    and split_part(dedupe_key, ':', 2) in ('closing', 'counter_release') limit 1`;
-  const next = told ? "We told them you don’t need the table." : null;
+  // It is "told" only once the host said that it arrived.
+  const [told] = await tx<{ arrived: boolean }[]>`select status in ('delivered', 'read') as arrived from public.booking_messages where booking_id = ${b.id} and direction = 'outbound' and status is distinct from 'failed'
+    and split_part(dedupe_key, ':', 2) in ('closing', 'counter_release') order by 1 desc limit 1`;
+  const next = told ? (told.arrived ? "We told them you don’t need the table." : "We wrote to the venue that you no longer need the table.") : null;
   return saidYes
     ? { why, headline: "The venue said yes, but your plan changed", line: `${b.placeName} said yes, but ${now}. Nothing is booked there. ${next ?? "If you don’t need the table, withdraw the request and we tell them."}`, saidYes }
     : { why, headline: "Your plan changed after we asked", line: `We asked ${b.placeName} for a table, but ${now}. A yes from them books nothing now. ${next ?? "If you don’t need the table, withdraw the request."}`, saidYes };

@@ -21,7 +21,8 @@
  * ahead and the plan has no table there again. Until it has gone, nothing says the venue was told.
  *
  * A reply nobody has read may be a stop (`venue-word.ts`). Before a timer's message goes, every kept reply of that venue is
- * read, also one to a request that is over. While the reader is down the message waits and the desk is asked.
+ * read, also one to a request that is over. While the reader is down, or no host may read, the message waits and the desk is asked.
+ * A new reply is stored in a step of its own before it is read (`storeReply`), so it counts as unread for every other group at once.
  */
 import type { Deps } from "../../../deps";
 import { anyPause, pausesOn } from "../../../lib/agent-pause";
@@ -40,7 +41,8 @@ const str = (v: unknown): string => {
 
 /**
  * Locks the plan row, then the booking, the same order as the routes, so a tap and a venue reply never
- * deadlock. Null when the booking is gone or another module already moved it (its timers are cancelled).
+ * deadlock. Another module may have moved it (a check-in): it is settled first, and what the venue writes still counts.
+ * Null when the booking is gone.
  */
 async function lockById(tx: Tx, bookingId: string): Promise<AgentRow | null> {
   const [owner] = await tx<{ planId: string | null }[]>`select plan_id from public.bookings where id = ${bookingId}`;
@@ -50,11 +52,7 @@ async function lockById(tx: Tx, bookingId: string): Promise<AgentRow | null> {
       b.agent_memory, b.updated_at from public.bookings b join public.places p on p.id = b.place_id
      where b.id = ${bookingId} and b.agent_memory is not null and b.demo for update of b`;
   if (!row) return null;
-  if (row.state !== row.agentMemory.state) {
-    await settleIfMovedElsewhere(tx, row);
-    return null;
-  }
-  return row;
+  return settleIfMovedElsewhere(tx, row);
 }
 
 async function timerPayload(tx: Tx, timerRowId: string): Promise<Record<string, unknown> | null> {
@@ -137,6 +135,7 @@ export async function fireAgentTimer(tx: Tx, bookingId: string, timerRowId: stri
   const now = new Date(Math.max(Date.now(), new Date(held.dueAt).getTime()));
   // The venue may have written a stop that waits to be read, to this group or another.
   if (!paused && !(await readKeptReplies(tx, replyModel(), row, now)) && ["queued_send", "reply_window", "send_retry"].includes(held.kind)) {
+    if (held.kind === "queued_send" && payload.held !== true) await tellOrganiser(tx, row.planId, row, "not_sent_yet");
     await waitForLift(tx, row.id, timerRowId, { ...payload, held: true });
     return { action: "reply_unread" };
   }
@@ -148,18 +147,20 @@ export async function fireAgentTimer(tx: Tx, bookingId: string, timerRowId: stri
   const ownTable = hardStop && (await ownTableHere(tx, row));
   let state: string;
   let action: string;
+  let noteWent = false;
   if (withDesk && row.state === "send_failed") {
     await expireFailed(tx, row);
     [state, action] = ["expired", "moved"];
   } else {
     const r = await runAgentEvent(tx, row, { type: "timer_fired", timerId, ctx: await contextFor(tx, row), ...(hardStop ? { keptYes, tellVenue: !(await tableWantedAgain(tx, row)) } : {}) }, { cause: "timer", by: null, now });
     [state, action] = [r.row.state, r.first.outcome];
+    noteWent = r.row.agentMemory.closingNote?.state === "sent";
   }
   // The desk ran out of time: the organiser hears it, so they can call or walk in. A venue that replied
   // yes is never reported as not confirming. The same when a kept yes waited for the desk and the plan wants that
   // table again. If the plan went elsewhere, they were told of the yes when it came. Nor when they have their own table there.
   if (state === "expired" && !ownTable && (withDesk || (keptYes && !why)))
-    await tellOrganiser(tx, row.planId, row, keptYes ? "desk_expired_yes" : "desk_expired");
+    await tellOrganiser(tx, row.planId, row, keptYes ? (noteWent ? "desk_expired_yes" : "desk_expired_yes_not_told") : "desk_expired");
   // The request never left: the pause was not lifted in time, or when it was the request could no longer go.
   else if (!row.agentMemory.requestKey && !why && (state === "expired" || (state === "send_failed" && payload.held === true))) await tellOrganiser(tx, row.planId, row, "not_sent");
   return { action, state };
@@ -228,6 +229,28 @@ async function readForVenue(tx: Tx, bookingId: string, timerRowId: string, paylo
 /** Answers the agent may write back to at once. */
 const MAY_WRITE_BACK: readonly string[] = ["NEEDS_INFO", "YES_UNSURE", "UNCLEAR"];
 
+/**
+ * Stores a venue's reply, once by its message id, before anybody reads it: from then on it counts as unread. The timer that
+ * stored it carries the mark, so a repeat of the message does nothing, and a run that broke off after this step goes on.
+ */
+export async function storeReply(tx: Tx, bookingId: string, timerRowId: string): Promise<void> {
+  const payload = await timerPayload(tx, timerRowId);
+  const d = payload?.delivery as TB.DemoDelivery | undefined;
+  if (!d || typeof d !== "object" || d.kind !== "reply" || payload!.held === true || payload!.reply) return;
+  const stored = await tx`insert into public.booking_messages (booking_id, direction, wa_message_id, body)
+    select id, 'inbound', ${d.messageId}, ${d.text} from public.bookings where id = ${bookingId} and agent_memory is not null and demo
+    on conflict (wa_message_id) do nothing returning id`;
+  if (stored.length) await tx`update public.job_timers set payload = payload || '{"reply": "stored"}' where id = ${timerRowId}`;
+}
+
+/** Takes a stored reply to act on it, once. False: a repeat. */
+async function takeReply(tx: Tx, bookingId: string, timerRowId: string): Promise<boolean> {
+  await storeReply(tx, bookingId, timerRowId);
+  const taken = await tx`update public.job_timers set payload = payload || '{"reply": "taken"}'
+    where id = ${timerRowId} and payload ->> 'reply' = 'stored' returning id`;
+  return taken.length > 0;
+}
+
 export async function deliverDemo(tx: Tx, bookingId: string, timerRowId: string): Promise<Record<string, unknown>> {
   const payload = await timerPayload(tx, timerRowId);
   const row = await lockById(tx, bookingId);
@@ -245,18 +268,12 @@ export async function deliverDemo(tx: Tx, bookingId: string, timerRowId: string)
     return { action: r.first.outcome, state: r.row.state };
   }
   // One that waited was stored then.
-  if (payload.held !== true) {
-    // A reply: stored once by its message id (a repeat changes nothing), then read.
-    const stored = await tx`insert into public.booking_messages (booking_id, direction, wa_message_id, body)
-      values (${row.id}, 'inbound', ${d.messageId}, ${d.text}) on conflict (wa_message_id) do nothing returning id`;
-    if (!stored.length) return { action: "repeat" };
-  }
+  if (payload.held !== true && !(await takeReply(tx, row.id, timerRowId))) return { action: "repeat" };
   if (!withDesk && (await agentPaused(tx, row))) {
     const kept = await keepWhilePaused(tx, row, d, at, timerRowId, payload);
     if (kept) return kept;
   }
-  const fresh = payload.held !== true && !withDesk && !AGENT_ENDED_STATES.includes(row.state);
-  const read = await readWords(replyModel(), row.agentMemory, d.messageId, d.text, at, fresh);
+  const read = await readWords(replyModel(), row.agentMemory, d.messageId, d.text, at);
   if (!read) {
     await keepReply(tx, row, d.messageId, "venue_reply_unread", timerRowId, payload);
     return { action: "reply_unread" };
@@ -288,5 +305,10 @@ export const agentJobHandlers: Record<string, (deps: Deps, job: Job) => Promise<
   /** pb5: one of the booking machine's timers. The sweep names the booking `planId` in the payload. */
   "booking.agent_timer": (deps, job) => deps.db.service(null, (tx) => fireAgentTimer(tx, str(job.payload.planId), str(job.payload.timerId))),
   /** pb5: a demo venue's status or reply. */
-  "booking.demo_delivery": (deps, job) => deps.db.service(null, (tx) => deliverDemo(tx, str(job.payload.planId), str(job.payload.timerId))),
+  "booking.demo_delivery": async (deps, job) => {
+    const [bookingId, timerId] = [str(job.payload.planId), str(job.payload.timerId)];
+    // A step of its own: reading takes seconds, and until it is done the words may be a stop to everybody else.
+    await deps.db.service(null, (tx) => storeReply(tx, bookingId, timerId));
+    return deps.db.service(null, (tx) => deliverDemo(tx, bookingId, timerId));
+  },
 };

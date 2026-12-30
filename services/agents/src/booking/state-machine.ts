@@ -412,7 +412,8 @@ export interface PendingSend {
 /**
  * The one note that tells the venue the table is not needed (a closing note, a released or declined offer, a cancel, a
  * released hold). `sent`: handed to the gateway; any answer but "accepted" takes that back at once. `waiting`: it has not
- * gone and a timer sends it. `not_sent`: it could not go. The booking says "told" only for `sent` (`venueTold`).
+ * gone and a timer sends it. `not_sent`: it could not go. The booking says "told" only
+ * once it arrived (`venueTold`); until then a `sent` one was only written (`venueWritten`).
  */
 export interface ClosingNote {
   state: 'sent' | 'waiting' | 'not_sent';
@@ -422,6 +423,8 @@ export interface ClosingNote {
   until: string;
   /** It left and came back as failed: its key is used, so it does not go again. */
   bounced: boolean;
+  /** The host said that it was delivered or read. */
+  arrived?: boolean;
   /** The desk was told that this note is owed. */
   deskTold?: boolean;
 }
@@ -962,9 +965,14 @@ export function requestApprovalDetails(b: Booking): ApprovalDetails {
   return { placeId: d.placeId, slot: d.slot, windowFrom: d.windowFrom, windowTo: d.windowTo, partySize: d.partySize, tableName: d.tableName, notes: d.notes };
 }
 
-/** The venue was told the table is not needed: only when the note was sent. */
-export function venueTold(b: Booking): boolean {
+/** We wrote to the venue that the table is not needed, and the note did not come back. It may not have arrived yet. */
+export function venueWritten(b: Booking): boolean {
   return b.closedToVenue && (!b.closingNote || b.closingNote.state === 'sent');
+}
+
+/** The venue was told the table is not needed: only when the host said that the note was delivered or read. */
+export function venueTold(b: Booking): boolean {
+  return venueWritten(b) && b.closingNote?.arrived === true;
 }
 
 /** Whether this timer sends the note to the venue that is still to go. */
@@ -1812,7 +1820,7 @@ function onLaterSendFailed(b: Booking, key: string, now: Date, cfg: BookingRules
 function giveUpOnSend(s: Step, key: string, reason: string, flagOps: boolean, bounced = false): void {
   const p = s.b.pendingSends.find((x) => x.action.key === key);
   const isNote = s.b.closingNote?.action?.key === key;
-  if (isNote) s.b.closingNote = { ...s.b.closingNote!, state: 'not_sent', bounced };
+  if (isNote) s.b.closingNote = { ...s.b.closingNote!, state: 'not_sent', bounced, arrived: false };
   s.dropSend(key);
   if (p) s.b.undelivered = [...(s.b.undelivered ?? []), p.action.step];
   // The venue asked something, or was unclear, and our answer never reached it: a person has to go on.
@@ -1845,7 +1853,7 @@ function giveUpOnSend(s: Step, key: string, reason: string, flagOps: boolean, bo
 /** The venue has the note, whatever the gateway answered before: it is told, and nothing goes again. */
 function noteArrived(s: Step, key: string): void {
   s.dropSend(key);
-  s.b.closingNote = { ...s.b.closingNote!, state: 'sent' };
+  s.b.closingNote = { ...s.b.closingNote!, state: 'sent', arrived: true };
   const step = s.b.closingNote.action!.step;
   if (step === 'cancel' || step === 'hold_release') s.b.venueNotTold = false;
 }
@@ -1895,8 +1903,8 @@ function onStatus(b: Booking, ev: { key: string; status: 'delivered' | 'read' | 
     s.confirm('venue', b.counter.slot, b.counter.partySize);
     return result(s, b, 'confirmed');
   }
-  if (!pending && ev.status !== 'failed' && b.closingNote?.action?.key === ev.key && b.closingNote.state !== 'sent') {
-    // We gave up on the note, and it arrived after all.
+  if (!pending && ev.status !== 'failed' && b.closingNote?.action?.key === ev.key && !(b.closingNote.state === 'sent' && b.closingNote.arrived)) {
+    // We gave up on the note and it arrived after all, or the desk took over and no message is in flight any more.
     const s = new Step(b, now, cfg);
     noteArrived(s, ev.key);
     return result(s, b, b.state, 'stayed');
@@ -1966,7 +1974,13 @@ function onTimer(b: Booking, ev: { timerId: string; ctx?: SendContext; keptYes?:
       if (isNoteTimer(b, t)) return onNoteTimer(s, b, ev.tellVenue);
       if (t.key && t.key !== b.requestKey) {
         const p = b.pendingSends.find((x) => x.action.key === t.key);
-        if (!p || b.venueOptedOut) return ignore(b, 'the message is no longer in flight');
+        if (!p) return ignore(b, 'the message is no longer in flight');
+        if (b.venueOptedOut) {
+          // The venue said stop to another group since: the message does not go, and nothing may say that it did.
+          s.actions.push({ type: 'log_refusal', reason: `venue_opted_out: ${p.action.step} not sent`, approvalId: p.action.approvalId });
+          giveUpOnSend(s, t.key, 'the venue said stop', false);
+          return result(s, b, b.state, 'stayed');
+        }
         s.actions.push({ ...p.action, retry: true });
         return result(s, b, b.state, 'stayed');
       }
@@ -2133,7 +2147,7 @@ function onReply(b: Booking, r: VenueReply, now: Date, cfg: BookingRulesConfig):
   if (TERMINAL_STATES.includes(b.state) || b.state === 'send_failed' || b.state === 'sending' || b.state === 'approved') {
     s.notify('reply_after_close', ['call_yourself'], quote);
     // A yes after the booking expired and the venue was not told: it may now hold a table nobody needs.
-    if (answer === 'YES' && b.state === 'expired' && !venueTold(b)) s.actions.push({ type: 'hand_to_desk', reason: 'a venue yes after the booking expired' });
+    if (answer === 'YES' && b.state === 'expired' && !venueWritten(b)) s.actions.push({ type: 'hand_to_desk', reason: 'a venue yes after the booking expired' });
     return result(s, b, b.state);
   }
 

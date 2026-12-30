@@ -17,12 +17,15 @@ export interface VenueWord {
   unread: boolean;
 }
 
-/** The number a place is written to: digits only, without the 00 of an international call. */
-const digits = (tx: Tx, col: ReturnType<Tx>) => tx`regexp_replace(regexp_replace(coalesce(${col}, ''), '\\D', '', 'g'), '^00', '')`;
+/** The number a place is written to: digits only, without the 00 of an international call or the 0 that follows a country code. */
+const digits = (tx: Tx, col: ReturnType<Tx>) => tx`regexp_replace(regexp_replace(regexp_replace(regexp_replace(
+  coalesce(${col}, ''), '\\(\\s*0\\s*\\)', '', 'g'), '\\D', '', 'g'), '^00', ''), '^2540', '254')`;
+/** Written without a country code: "0712..." or the nine digits alone. */
+const local = (tx: Tx, n: ReturnType<Tx>) => tx`(left(${n}, 1) = '0' or length(${n}) = 9)`;
 
 /**
  * The place, and every place written to on the same number that matters here: it wrote a stop or something unread, or it
- * has an opt-in row. "0712..." and "+254712..." are one number.
+ * has an opt-in row. "0712...", "712...", "+254712..." and "+254 (0)712..." are one number.
  */
 function sameVenue(tx: Tx, placeId: string) {
   const places = tx`select id, ${digits(tx, tx`coalesce(nullif(whatsapp, ''), phone)`)} as n from public.places
@@ -33,7 +36,7 @@ function sameVenue(tx: Tx, placeId: string) {
     mine as (select n from (${places} union all ${optins}) x where id = ${placeId} and length(n) >= 7),
     same as (select ${placeId}::uuid as id
              union select x.id from (${places} union all ${optins}) x join mine on x.n = mine.n
-                or (length(x.n) >= 9 and (left(x.n, 1) = '0' or left(mine.n, 1) = '0') and right(x.n, 9) = right(mine.n, 9)))`;
+                or (length(x.n) >= 9 and (${local(tx, tx`x.n`)} or ${local(tx, tx`mine.n`)}) and right(x.n, 9) = right(mine.n, 9)))`;
 }
 
 export async function venueWord(tx: Tx, placeId: string): Promise<VenueWord> {
@@ -53,12 +56,11 @@ export async function venueWord(tx: Tx, placeId: string): Promise<VenueWord> {
 
 /**
  * Reads a venue's words. Null: the reader is down or no host may read them, so nobody knows what they say.
- * `askIfNoHost`: with no host allowed, a new reply to an open request counts as unclear, and the venue is asked for YES or NO.
  */
-export async function readWords(model: ModelProvider, m: TB.Booking, messageId: string, text: string, at: Date, askIfNoHost = false) {
+export async function readWords(model: ModelProvider, m: TB.Booking, messageId: string, text: string, at: Date) {
   try {
     const read = await TB.readVenueReply(model, m, messageId, text, at);
-    return read.noHost && !askIfNoHost ? null : read;
+    return read.noHost ? null : read;
   } catch {
     // Only the reader can fail here. Whatever the reason, the words are unread, and nothing goes until they are read.
     return null;

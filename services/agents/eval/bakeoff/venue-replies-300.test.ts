@@ -212,9 +212,9 @@ describe('300-reply set: loads in the harness', () => {
     expect(r.quality.booking!.total).toBe(300);
     // Only a clear yes is ever confirmed (the zero-false-confirmed rule above). A yes the rules misread as something else is not confirmed: a safe miss.
     const rulesMisread = VENUE_REPLY_SET.filter((c) => c.truth === 'yes' && readReplyByRules(c.text)?.kind !== undefined && readReplyByRules(c.text)?.kind !== 'yes');
-    // Known misses of the rule reader (src/booking/reply.ts, not changed here): "we have" with a time reads as another time (r38, r49: the booking is not confirmed, a safe miss).
-    // r210 and r211 ("Stop by ...") read as STOP. That is a real fault, not a safe miss: STOP ends the booking in `venue_stopped`, which is final, so a venue that said yes is silenced. Follow-up for the reader row pbp81.
-    expect(rulesMisread.map((c) => c.id)).toEqual(['r38', 'r49', 'r210', 'r211']);
+    // Known misses of the rule reader (src/booking/reply.ts): "we have" with a time reads as another time (r38, r49: the booking is not confirmed, a safe miss).
+    // r210 and r211 ("Stop by ...") read as STOP before pxagent3-fix2: a venue that said yes was silenced.
+    expect(rulesMisread.map((c) => c.id)).toEqual(['r38', 'r49']);
     expect(r.quality.booking!.endStates.confirmed).toBe(count(VENUE_REPLY_SET, (c) => c.truth === 'yes') - rulesMisread.length);
   });
 });

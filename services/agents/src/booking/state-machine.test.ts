@@ -1851,7 +1851,9 @@ describe('r2 findings 10, 11 and 15 (F4)', () => {
     // One that did reach the venue still gets its note.
     const told = next(b, { type: 'withdraw', reason: 'organiser' }, at(b, 2));
     expect(sends(told).map((s) => s.step)).toEqual(['closing']);
-    expect(bookingStatus(told.booking).detail).toMatch(/was told/);
+    expect(bookingStatus(told.booking).detail).toBe('We wrote to the venue that you no longer need the table.');
+    const arrived = next(told.booking, { type: 'message_status', key: sends(told)[0]!.key, status: 'delivered' }, at(b, 3));
+    expect(bookingStatus(arrived.booking).detail).toMatch(/was told/);
   });
 
   it('finding 15: a venue yes after an expiry with no closing note goes to the desk', () => {

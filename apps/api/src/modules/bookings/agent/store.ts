@@ -398,11 +398,12 @@ export function approvalDetailsFor(m: Machine): { booking_send: TB.ApprovalDetai
   };
 }
 
-/** A request that waits for the sending hours while staff have paused booking: the pause's line, or null. */
+/** A request that waits for the sending hours while staff have paused booking, or while words of the venue wait to be read: the pause's line, or null. */
 async function heldByPause(tx: Tx, row: AgentRow): Promise<string | null> {
   if (row.state !== "approved" || !row.agentMemory.timers.some((t) => t.kind === "queued_send")) return null;
   const p = await pausesOn(tx, "booking", { placeId: row.placeId });
-  return anyPause(p) ? bookingOffLine(p) : null;
+  if (anyPause(p)) return bookingOffLine(p);
+  return (await venueWord(tx, row.placeId)).unread ? bookingOffLine({ ...p, venue: true }) : null;
 }
 
 /** The booking as one person sees it, with any hand-off (desk or new organiser). */

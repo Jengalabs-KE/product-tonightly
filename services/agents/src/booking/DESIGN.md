@@ -74,8 +74,9 @@ next(booking, event, now, config = PLAN03_RULES) -> { outcome, booking, actions,
 - **A cancel outside the 24-hour window** goes as the approved `venue_booking_closed` template. When it cannot go at
   all (STOP), the organiser taps "I told them" (`organiser_told_venue`) to clear `venueNotTold`.
 - **The venue is told, or nobody says it was (pxagent3).** `closingNote` records the one note that says the table is not
-  needed: a closing note, a released or declined offer, a cancel, a released hold. The booking reads as told only while
-  that note is `sent` (`venueTold`). Any answer but "accepted", and a `failed` status, takes it back.
+  needed: a closing note, a released or declined offer, a cancel, a released hold. The booking reads as told only once
+  the host said that it was delivered or read (`arrived`, `venueTold`). While it is only `sent` (`venueWritten`), the booking
+  says that we wrote. Any answer but "accepted", and a `failed` status, takes it back.
   - A staff pause: the note is `waiting`. The `closing_note` timer sends it after the lift, under the same key, so it is
     one message to the venue and one of the six. At the table's time it is given up.
   - **One rule for the hours (pxagent3-fix1).** A note that is late (it waited, or its timer ran more than 15 minutes late)
@@ -89,14 +90,19 @@ next(booking, event, now, config = PLAN03_RULES) -> { outcome, booking, actions,
   - When a note starts to wait on a request the desk may still take over, the desk is told once.
   - All messages used, or three failed retries: `not_sent`. A later end of the same booking tries once more, unless the
     message had left and bounced, also when it bounced after the desk took over.
-  - A nudge, question or answer that came back as failed is in `undelivered`: no screen says that it was sent, and a
+  - A nudge, question or answer that came back as failed, or was due again after the venue said stop, is in `undelivered`: no screen says that it was sent, and a
     question or answer goes to the desk.
-  - The words come from `status.ts`: "The venue has not been told yet. We tell them as soon as we can." while it waits,
+  - The words come from `status.ts`: "We wrote to the venue that you no longer need the table." until it arrived,
+    "The venue has not been told yet. We tell them as soon as we can." while it waits,
     "The venue has not been told. Call them if they expect you." when it will not go.
 - **A stop is the venue's, and unread words may be a stop (pxagent3-fix1).** The caller sets `venueOptedOut` before each
   event, and gives `sendFacts` right before each send: `optedOut` when the venue, or a place with the same number, said
   STOP in any booking and has not opted in since; `paused` while it wrote something nobody has read. `venue_paused` makes
   a note wait like a staff pause.
+- **Words that may ask us to stop go to the reader (pxagent3-fix2).** `mayAskToStop` in `reply.ts` is a wide list in English and
+  Swahili. When it matches, the fixed rules say nothing, also beside a refusal, "fully booked", a question or a yes. If the
+  cleaner takes those words out, no reader would see them, and they count as a stop. With no reading host allowed the words
+  stay unread: nothing goes, and the desk is asked.
 - **Drafts do not block.** `checkOnePerPlan` skips a `draft` (nothing is at a venue).
 - **The venue's words never enter the machine.** A reply arrives already read into one of the eight answers. Notices to
   the organiser point at the inbound message ID, so the app can quote it (`plan/03` section 4, layer 4).

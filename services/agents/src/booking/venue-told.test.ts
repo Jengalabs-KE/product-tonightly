@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { drive, type ExecutorPorts, type GatewayAnswer } from './executor.js';
-import { requestApprovalDetails, createBooking, noteWaiting, venueTold, LIMITS, type Booking, type BookingEvent, type BookingState, type SendAction, type VenueReply } from './state-machine.js';
+import { requestApprovalDetails, createBooking, noteWaiting, venueTold, venueWritten, LIMITS, type Booking, type BookingEvent, type BookingState, type SendAction, type VenueReply } from './state-machine.js';
 import { bookingStatus } from './status.js';
 import type { ApprovalDetails, ApprovalRecord } from './rules.js';
 
@@ -136,15 +136,20 @@ const END: Record<string, { from: BookingState[]; end: (r: Run) => Promise<unkno
 };
 const rows = Object.entries(END).flatMap(([how, e]) => e.from.map((from) => ({ how, from, end: e.end, to: e.to })));
 
-/** Told: sent once, recorded, and said. A cancel is said to be told when it is delivered, as before. */
-async function told(r: Run) {
+const WROTE = 'We wrote to the venue that you no longer need the table.';
+/** Told: sent once, recorded, and said only once the host says that it arrived. Until then: "We wrote to the venue". */
+async function told(r: Run, status: 'delivered' | 'read' = 'delivered') {
   expect(r.notes()).toHaveLength(1);
   expect(r.b.closingNote?.state).toBe('sent');
   expect(noteWaiting(r.b)).toBe(false);
-  if (r.b.state === 'cancelled_by_user') {
-    await r.do({ type: 'message_status', key: r.b.closingNote!.action!.key, status: 'delivered' });
-    expect(r.words()).toBe('The venue was told.');
-  } else expect(venueTold(r.b)).toBe(true);
+  expect(venueWritten(r.b)).toBe(true);
+  expect(venueTold(r.b)).toBe(false);
+  const says = ['withdrawn', 'cancelled_by_user'].includes(r.b.state);
+  if (says) expect(r.words()).toBe(WROTE);
+  expect(r.words()).not.toMatch(/told/);
+  await r.do({ type: 'message_status', key: r.b.closingNote!.action!.key, status });
+  expect(venueTold(r.b)).toBe(true);
+  if (r.b.state === 'cancelled_by_user') expect(r.words()).toBe('The venue was told.');
   if (r.b.state === 'withdrawn') expect(r.words()).toBe('The venue was told you no longer need the table.');
   expect(r.words()).not.toMatch(/not been told/);
 }
@@ -384,11 +389,11 @@ describe('a note that waits', () => {
     expect(first.actions.some((a) => a.type === 'hand_to_desk')).toBe(true);
   });
 
-  it('a booking written before this change still reads as it did', async () => {
+  it('a booking from before the note was recorded: nobody knows if it arrived, so it says that we wrote', async () => {
     const r = await runIn('sent');
     await r.do({ type: 'withdraw', reason: 'organiser' });
     delete r.b.closingNote;
-    expect(r.words()).toBe('The venue was told you no longer need the table.');
+    expect(r.words()).toBe(WROTE);
   });
 });
 
@@ -502,5 +507,83 @@ describe('pxagent3-fix1: failed is not told, and a stop is a stop', () => {
     await r.do({ type: 'own_table_booked' });
     await r.timer('closing_note');
     expect(r.desk.filter((x) => /still has to hear/.test(x))).toHaveLength(1);
+  });
+});
+
+describe('pxagent3-fix2: "was told" only when the host says that the note arrived', () => {
+  it.each(['withdraw', 'cancel'] as const)('%s, and the host never answers: it says we wrote, also after the table', async (how) => {
+    const r = await runIn(how === 'withdraw' ? 'sent' : 'confirmed');
+    await END[how === 'withdraw' ? 'the person withdraws' : 'the person cancels the table']!.end(r);
+    expect(r.words()).toBe(WROTE);
+    await r.until(new Date(SLOT.getTime() + 4 * HOUR));
+    expect(r.words()).toBe(WROTE);
+    expect(r.notes()).toHaveLength(1);
+  });
+
+  it('a cancel that has not arrived keeps the call button', async () => {
+    const r = await runIn('confirmed');
+    await END['the person cancels the table']!.end(r);
+    expect(bookingStatus(r.b).actions).toContain('call_yourself');
+    await told(r);
+    expect(bookingStatus(r.b).actions).not.toContain('call_yourself');
+  });
+
+  it('read without delivered counts too', async () => {
+    const r = await runIn('sent');
+    await r.do({ type: 'withdraw', reason: 'organiser' });
+    await told(r, 'read');
+  });
+
+  it('the desk took over, so no message is in flight any more: word that it arrived still counts', async () => {
+    const r = await runIn('sent');
+    await r.do({ type: 'withdraw', reason: 'organiser' });
+    r.b = { ...r.b, pendingSends: [] };
+    await told(r);
+  });
+
+  it('delivered, and then failed: not told', async () => {
+    const r = await runIn('sent');
+    await r.do({ type: 'withdraw', reason: 'organiser' });
+    await told(r);
+    await r.do({ type: 'message_status', key: r.b.closingNote!.action!.key, status: 'failed' });
+    expect(venueTold(r.b)).toBe(false);
+    expect(r.words()).toMatch(NEVER);
+  });
+});
+
+describe('pxagent3-fix2: a message failed for a moment, and the venue then said stop to another group', () => {
+  async function failedThenStop(from: BookingState, act: (r: Run) => Promise<unknown>): Promise<Run> {
+    const r = await runIn(from);
+    r.gateway = () => 'failed_temp';
+    await act(r);
+    r.gateway = () => 'accepted';
+    r.b = { ...r.b, venueOptedOut: true };
+    const before = r.handedOver.length;
+    await r.timer('send_retry');
+    expect(r.handedOver).toHaveLength(before);
+    expect(r.b.pendingSends).toEqual([]);
+    expect(r.refusals.at(-1)).toMatch(/^venue_opted_out/);
+    return r;
+  }
+  const all = (r: Run) => `${bookingStatus(r.b).headline} ${r.words()}`;
+
+  it('the nudge: it does not say that the venue was nudged', async () => {
+    const r = await failedThenStop('sent', (x) => x.timer('reply_window'));
+    expect(all(r)).not.toMatch(/nudge|reminder/i);
+  });
+
+  it('the YES or NO question: it does not say that the venue was asked, and the desk goes on', async () => {
+    const r = await failedThenStop('sent', (x) => x.reply('UNCLEAR'));
+    expect(all(r)).not.toMatch(/asked the venue/i);
+    expect(r.desk.at(-1)).toMatch(/clarify was not delivered/);
+  });
+
+  it('the yes to another time: it does not say that Tilly said yes', async () => {
+    const r = await failedThenStop('counter_offered', (x) => x.do({
+      type: 'accept_counter', approval: x.approval('counter_accept', { placeId: 'place-fake-1', slot: x.b.counter!.slot, partySize: x.b.counter!.partySize, tableName: 'Amani' }),
+    }));
+    expect(r.b.state).toBe('counter_offered');
+    expect(all(r)).not.toMatch(/said yes/i);
+    expect(r.notices).toContain('send_failed');
   });
 });

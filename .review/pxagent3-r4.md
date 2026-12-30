@@ -22,7 +22,7 @@ The checker did not write the code. Made-up data and a pretend reader only, on a
 | Minor 2, refused while another reply is being read | Yes (Seen, by the repair's own test) |
 | Minor 3, the test that failed for one hour a day | Yes for the cause (Read): the request is withdrawn first. The test passed here at 15:00 Nairobi; the hour itself was not tried |
 
-**My own replies: 163, none taken from the repository.** The pretend reader says "stop" only when it is shown the words that ask for it.
+**My own replies: 163, written by me before I compared them with any test.** The pretend reader says "stop" only when it is shown the words that ask for it.
 
 | Kind | Replies | Before (`a4754256b`) | Main | Now |
 | --- | --- | --- | --- | --- |
@@ -32,11 +32,11 @@ The checker did not write the code. Made-up data and a pretend reader only, on a
 
 With no reader, all 181 stay unread or count as a stop. None is read as an answer.
 
-**Two jobs, one reply.** Its own job reads one of five answers (question, yes, another time, deposit, unclear) and the other group's job reads a stop, and the other way round; each time either job is saved first. In all 20 the stop stands, and nothing goes to the venue after both are saved, also after a withdraw and at the hard stop. A new request is refused. At `a4754256b` 8 of these 20 lost the stop. The same holds when the desk has the booking.
+**Two jobs, one reply.** Its own job reads one of five answers (question, yes, another time, deposit, unclear) and the other group's job reads a stop, and the other way round; each time either job is saved first. In all 20 the stop stands, and nothing goes to the venue after both are saved, also after a withdraw and at the hard stop. A new request is refused. At `a4754256b` 10 of these 20 lost the stop. The same holds when the desk has the booking.
 
 ## 2. Did the repair break or open anything?
 
-- **A plain yes or no that is no longer understood:** yes, one kind. When the venue also writes that somebody will send, or should send, a message, the cleaner takes the line out. Before, a refusal of this kind was read right, and a yes got the question "YES or NO". Now both stay unread. See major 3 and minor 1. Every other plain answer I tried came out right: 67, of which the fixed rules read 39, as many as before.
+- **A plain yes or no that is no longer understood:** yes, one kind. When the venue also writes that somebody will send, or should send, a message, the cleaner takes the line out. Before, a refusal of this kind was read right, and a yes got the question "YES or NO". Now both stay unread. See major 3 and minor 1. But for three that begin with "stop" or "unsubscribe" in another sense (minor 3), every other plain answer I tried came out right: 67, of which the fixed rules read 39, as many as before.
 - **A venue shut by a word that is no stop:** yes, in two older ways that are still open. See major 2 and minor 3.
 - **A reply that nobody ever reads:** the desk is asked, so a person can see it while the request is open. The machine never finishes with it. See minor 1.
 - **A message after a stop, in any order of two jobs:** no, for a stop that was read. A stop whose reading cannot be used is major 1.
@@ -74,7 +74,7 @@ With no reader, all 181 stay unread or count as a stop. None is read as an answe
 
 ## 3. Tests
 
-On the change, each part on a fresh database, but for the two marked files:
+On the change. Each API line ran on its own fresh database:
 
 ```
 services/agents, whole:                                  Test Files  64 passed (64)   Tests  3430 passed (3430)

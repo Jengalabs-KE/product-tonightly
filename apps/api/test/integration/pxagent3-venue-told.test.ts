@@ -143,7 +143,7 @@ const ENDS: End[] = [
   { how: "another table is taken after no answer, and the desk has it", start: async () => { const x = await unanswered(); await takeOver(x.id); return x; }, end: (c) => self(c, c.elsewhere), state: "no_reply" },
 ];
 
-describe.each(ENDS)("$how", ({ start, end, state, gone }) => {
+describe.each(ENDS.map((e) => [e.how, e] as const))("%s", (_how, { start, end, state, gone }) => {
   /** What the app shows: the route's answer, or for a plan with nobody left the words the booking holds. */
   const words = async (c: Night, id: string): Promise<string> => (gone ? TB.bookingStatus((await memory(id)).m).detail : (await get(c)).status.detail);
   // The desk's line stands on a booking it has; the booking's own words are under it.
@@ -194,9 +194,9 @@ describe.each(ENDS)("$how", ({ start, end, state, gone }) => {
 
     await lift(env);
     expect(await fireNext(id, "closing_note")).toBe(true);
+    if (!gone) expect(await notices(c)).toBe(after); // the late note is not a second end
     await told(c, id);
     expect(await fireNext(id, "closing_note")).toBe(false);
-    if (!gone) expect(await notices(c)).toBe(after); // the late note is not a second end
     expect(after).toBeGreaterThanOrEqual(heard);
   });
 

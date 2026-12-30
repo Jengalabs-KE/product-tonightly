@@ -153,7 +153,7 @@ function notTold(r: Run, words: RegExp) {
 const YET = /has not been told yet\. We tell them as soon as we can/;
 const NEVER = /has not been told( yet)?\. Call them/;
 
-describe.each(rows)('$how, from $from', ({ from, end, to }) => {
+describe.each(rows.map((x) => [x.how, x.from, x] as const))('%s, from %s', (_how, from, { end, to }) => {
   const ended = (r: Run) => expect(r.b.state).toBe(to === 'same' ? from : to);
 
   it('the agent runs: told at once, and never again', async () => {

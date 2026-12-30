@@ -53,6 +53,11 @@ export function notToldLine(b: Booking): string | null {
   return noteWaiting(b) ? NOT_TOLD_YET : NOT_TOLD;
 }
 
+/** What became of the note that says the table is not needed, until it arrived: not told, or only written. Null: told, or no note. */
+export function noteLine(b: Booking): string | null {
+  return notToldLine(b) ?? (venueWritten(b) && !venueTold(b) ? WROTE : null);
+}
+
 export function bookingStatus(b: Booking): BookingStatus {
   const t = (iso: string) => venueTime(iso, b.utcOffsetMinutes);
   const n = b.details.partySize;

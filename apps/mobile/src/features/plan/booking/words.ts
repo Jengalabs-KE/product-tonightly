@@ -23,6 +23,8 @@ export const money = (d: { amountMinor: number | null; currency: string }): stri
 /** Where Tilly's open request is: did it go out, did they see it, and what it waits for now. */
 export function waitWords(b: Booking, venue: string, organiser: boolean): { out: "no" | "sending" | "yes" | "unknown"; seen: boolean; label: string; detail?: string } {
   const moved = planMovedOn(b);
+  // Tilly asks the organiser only; a friend reads who that is.
+  const asked = organiser ? "you" : "the organiser";
   const on: On | "none" = b.on ?? (b.state === "sending" ? "sending" : "none");
   const h = b.handoff;
   // With the desk, a request that failed on WhatsApp may never have reached them: say only that the desk has it.
@@ -39,7 +41,7 @@ export function waitWords(b: Booking, venue: string, organiser: boolean): { out:
   switch (on) {
     case "approved": return { out: "no", seen: false, label: "Waiting for their reply" };
     case "sending": return { out: "sending", seen: false, label: "Waiting for their reply" };
-    case "followed_up": return { out: "yes", seen, label: "Waiting for their reply", detail: "I sent one reminder. If they don't reply, I'll ask you before doing anything else." };
+    case "followed_up": return { out: "yes", seen, label: "Waiting for their reply", detail: `I sent one reminder. If they don't reply, I'll ask ${asked} before doing anything else.` };
     case "clarifying": return { out: "yes", seen, label: "Checking their answer", detail: "It wasn't clear, so I asked them to confirm." };
     case "needs_info": return { out: "yes", seen, label: organiser ? "They asked something only you can answer" : "They asked the organiser something", detail: !organiser ? undefined : b.canCancel === false ? "Call them." : "Call them, or cancel the request." };
     case "deposit_info": return { out: "yes", seen, label: `They asked for ${b.deposit ? money(b.deposit) : "a deposit"}`, detail: organiser ? "Plansy never takes the money. Pay them yourself, and only if you want the table." : undefined };
@@ -47,7 +49,7 @@ export function waitWords(b: Booking, venue: string, organiser: boolean): { out:
       ? { out: "yes", seen, label: "Their other time was taken", detail: `Waiting for ${venue} to get the yes. It isn't booked yet.` }
       : { out: "yes", seen, label: "They offered another time", detail: "It isn't booked yet." };
     case "held": return { out: "yes", seen, label: "They're holding the table", detail: "It isn't booked yet." };
-    default: return { out: "yes", seen, label: "Waiting for their reply", detail: `Usually ${b.replyMinutes} min. If they don't reply, I send one reminder, then ask you.` };
+    default: return { out: "yes", seen, label: "Waiting for their reply", detail: `Usually ${b.replyMinutes} min. If they don't reply, I send one reminder, then ask ${asked}.` };
   }
 }
 
@@ -100,7 +102,9 @@ export function endWords(b: Booking, venue: string, clock: string, ownCancelled:
   if (b.state === "no_reply") return `${venue} gave no yes in time.`;
   // A table that was booked was more than a request.
   if (b.hadTable || (!b.on && b.state === "cancelled_by_user")) return ["The booking was cancelled.", b.toldVenue].filter(Boolean).join(" ");
-  return b.route === "whatsapp" ? ["The request was cancelled.", b.toldVenue].filter(Boolean).join(" ") : ownCancelled;
+  if (b.route === "whatsapp") return ["The request was cancelled.", b.toldVenue].filter(Boolean).join(" ");
+  // The server says there was no table. A stand-in's booking does not say, so its own words stand.
+  return b.on ? "The request was cancelled." : ownCancelled;
 }
 
 export function bookingWordsFor(tillyAsks: boolean) {
@@ -153,7 +157,7 @@ export function bookingWordsFor(tillyAsks: boolean) {
     /** The night's card, for a table the organiser asked for themselves and that is not booked. */
     ownWaiting: (state: string): string => state === "needs_ok"
       ? "Not booked yet. It waits for the organiser's OK."
-      : tillyAsks ? "Booking request sent. Waiting for the venue." : "Not booked yet. The venue hasn't said yes.",
+      : "Not booked yet. The venue hasn't said yes.",
     alertFoot: tillyAsks ? "Alerts only. We never book without your tap." : "Alerts only. We don't book for you.",
     searchBookable: tillyAsks ? "Can book in the app" : "Takes bookings",
     limitBody: `Tilly answers again from midnight. Your plans keep working: ${tillyAsks ? "voting, deciding, inviting and Book by tap" : "voting, deciding and inviting"} don't use asks.`,

@@ -169,7 +169,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   };
 
   const bookingLine = booking
-    ? planMovedOn(booking) && booking.state !== "confirmed" ? "Nothing is booked. An earlier request is still open." : booking.state === "confirmed" ? "You're booked." : booking.on === "no_show" ? null : booking.state === "no_reply" || booking.on === "send_failed" || booking.on === "released" ? "There's no table yet. Let's re-plan." : booking.state === "declined" ? "The venue couldn't take it. Let's re-plan." : ["withdrawn", "cancelled_by_user"].includes(booking.state) ? null : "Booking in progress."
+    ? planMovedOn(booking) && booking.state !== "confirmed" ? "Nothing is booked. An earlier request is still open." : booking.state === "confirmed" ? "You're booked." : booking.on === "no_show" ? null : booking.state === "no_reply" || (booking.on === "send_failed" && !booking.handoff?.withDesk) || booking.on === "released" ? "There's no table yet. Let's re-plan." : booking.state === "declined" ? "The venue couldn't take it. Let's re-plan." : ["withdrawn", "cancelled_by_user"].includes(booking.state) ? null : "Booking in progress."
     : plan.status === "booked" ? "You're booked." : plan.status === "booking" ? "Booking in progress." : null;
   const people = tableSizeOf(plan);
   const timeText = day && window ? windowText(window, day) : "";
@@ -331,9 +331,9 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
                   )}
                 </>
               ) : booking || plan.status === "booking" || plan.status === "booked" ? (
-                <Button variant="white" full onPress={() => router.push(`/plan/${plan.id}/booking` as never)} testID="see-booking">See the booking</Button>
+                <Button key="see-booking" variant="white" full onPress={() => router.push(`/plan/${plan.id}/booking` as never)} testID="see-booking">See the booking</Button>
               ) : winner.eventId ? (
-                <Button variant="white" full icon="ticket" onPress={() => router.push(`/event/${winner.eventId}` as never)}>See the event and tickets</Button>
+                <Button key="see-event" variant="white" full icon="ticket" onPress={() => router.push(`/event/${winner.eventId}` as never)}>See the event and tickets</Button>
               ) : !iOrganise ? (
                 <Text variant="caption" color="inherit" style={[white, { textAlign: "center" }]}>The organiser books it. You'll see it here.</Text>
               ) : null}

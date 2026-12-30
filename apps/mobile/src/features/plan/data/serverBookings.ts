@@ -210,6 +210,18 @@ export function serverBookings(d: ServerBookingsDeps): BookingPort {
         const r = (await d.call("cancelSelfBooking", { params: { planId, bookingId: b.id } })) as Answer<"cancelSelfBooking">;
         if (r.messageToSend) words.set(b.id, r.messageToSend);
       }),
+    async checkOver(planId, seen) {
+      const now = await get(planId);
+      if (!now) return;
+      try {
+        mustBeRead(seen, now, "revote");
+      } catch (e) {
+        // A read that set out before this one must not draw over it.
+        turns.set(planId, turn(planId) + 1);
+        show(planId, now);
+        throw e;
+      }
+    },
     tellNameChange: (planId, seen) => change(planId, async () => void (await d.call("tellNameChange", { params: { planId, bookingId: (await own(planId, seen, "name")).id } }))),
     subscribe(planId, cb) {
       let last = "";

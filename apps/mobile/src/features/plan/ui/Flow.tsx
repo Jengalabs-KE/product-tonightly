@@ -88,7 +88,7 @@ export function FlowPanel({ q, d }: { q: UsePlan; d: PlanBundle }) {
         </Card></View>
       ) : null}
       {!simple && organiser && r.ready && nextStep === "confirm" && r.winner ? (
-        <Button onPress={() => void run("confirm", () => api.call("lockPlan", { params: { planId: plan.id } }), `/plan/${plan.id}/result?deciding=1`)} loading={busy === "confirm"} testID="flow-confirm">{`Confirm ${r.winner.name}`}</Button>
+        <Button key={r.winner.pitchId} onPress={() => void run("confirm", () => api.call("lockPlan", { params: { planId: plan.id } }), `/plan/${plan.id}/result?deciding=1`)} loading={busy === "confirm"} testID="flow-confirm">{`Confirm ${r.winner.name}`}</Button>
       ) : null}
       {err ? <Notice tone="error">{err}</Notice> : null}
     </View>

@@ -482,3 +482,108 @@ describe("the plan's own steps after the night", () => {
     await screen.findByLabelText("Booked: not yet, in progress");
   });
 });
+
+describe("a finger held on a button that changes presses nothing (pxtrue1 round 2)", () => {
+  const nextPoll = { timeout: 8000 };
+  it.each([["another time", offer(22), "Take 10:00pm for 2"], ["other seats", offer(21, 3), "Take 9:00pm"]] as const)("%s comes in: both buttons are new ones", async (_n, next, words) => {
+    const o: Parameters<typeof tilly>[1] = { status: { counter: offer(21) } };
+    const { calls } = await shows("counter_offered", o);
+    const held = [screen.getByTestId("take-counter"), screen.getByTestId("refuse-counter")];
+    o.status = { counter: next };
+    // The page's own read brings the new offer while the finger is down.
+    await waitFor(() => expect(screen.getByTestId("take-counter").textContent).toBe(words), nextPoll);
+    for (const button of held) {
+      expect(button.isConnected).toBe(false);
+      fireEvent.click(button);
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it("the place in 'Contact … myself' changes: a new button", async () => {
+    const t = await tilly("declined");
+    t.row.route = "message";
+    t.open(<PlanBookingScreen />);
+    const held = await screen.findByTestId("try-again");
+    expect(held.textContent).toBe(`Contact ${V} myself`);
+    t.row.placeId = SECOND.id;
+    await waitFor(() => expect(screen.getByTestId("try-again").textContent).toBe(`Contact ${SECOND.name} myself`), nextPoll);
+    expect(held.isConnected).toBe(false);
+  });
+});
+
+describe("what the second check found (pxtrue1 round 2)", () => {
+  it.each([[true, false], [true, true], [false, false], [false, true]])("a failed request the desk took is in progress on the result, switch on: %s, friend: %s", async (live, friend) => {
+    const t = await tilly("send_failed", { live, friend, plan: "booking", handoff: { withDesk: true, line: "Our desk has it.", nameChange: null } });
+    t.open(<PlanResultScreen />);
+    await screen.findByText("Booking in progress.");
+    expect(screen.queryByText(/There's no table yet/)).toBeNull();
+  });
+
+  it.each(["message", "call", "walk_in"] as const)("an own booking by %s with no answer is not called sent on the night's card", async (route) => {
+    const t = await tilly("handed_off");
+    t.row.route = route;
+    t.open(<PlanDirectionsScreen />);
+    expect((await screen.findByTestId("not-booked")).textContent).toContain("Not booked yet. The venue hasn't said yes.");
+    expect(document.body.textContent).not.toContain("request sent");
+  });
+
+  it("after a refused re-vote the page shows the table that came in, at once", async () => {
+    const { row } = await shows("declined");
+    row.state = "confirmed";
+    row.confirmedSlot = row.slot;
+    fireEvent.click(screen.getByTestId("quick-revote"));
+    // Sooner than the page's next read.
+    await screen.findByTestId("booked");
+    expect(page()).toContain("This booking changed while you were reading.");
+  });
+
+  it.each(["read", "followed_up"] as const)("%s: a friend reads who Tilly asks", async (state) => {
+    await shows(state, { friend: true });
+    expect(page()).toContain("ask the organiser");
+    expect(page()).not.toMatch(/ask you|I'll ask you/);
+  });
+
+  const unsent = `Your request to ${V} has not gone out, and your plan’s place or time has changed since. Nothing is booked.`;
+  const note = (line: string) => ({ handoff: { withDesk: false, line, nameChange: null } });
+  const WITHDRAW = " If you don’t need the table, withdraw the request.";
+  it.each([
+    ["the organiser who can withdraw", { live: true }, unsent + WITHDRAW],
+    ["a friend", { friend: true }, unsent.replace("Your request", "The request")],
+    ["a phone that can't withdraw", { live: false }, unsent],
+  ] as const)("the server's note for %s", async (_n, who, want) => {
+    const t = await tilly("approved", { ...who, ...note(unsent + WITHDRAW) });
+    // With the switch off the phone reads the plan's booking, which carries the note there.
+    Object.assign(t.row, note(unsent + WITHDRAW));
+    t.open(<PlanBookingScreen />);
+    expect((await screen.findByTestId("handoff")).textContent).toBe(want);
+  });
+
+  it("the note after a yes loses its last sentence too", async () => {
+    const said = `${V} said yes, but your plan already has a table. Nothing is booked there.`;
+    await shows("human_review", { friend: true, ...note(`${said} If you don’t need the table, withdraw the request and we tell them.`) });
+    expect(screen.getByTestId("handoff").textContent).toBe(said);
+  });
+
+  it.each([[true, true], [false, false]])("switch on: %s, a table of Tilly's says Deposit None only when the server said so: %s", async (live, row) => {
+    await shows("confirmed", { live });
+    await screen.findByTestId("booked");
+    expect(page().includes("Deposit")).toBe(row);
+    expect(page().includes("None")).toBe(row);
+  });
+
+  it("why a cancel failed is in the open sheet, once", async () => {
+    await shows("confirmed");
+    fireEvent.click(screen.getByTestId("cancel-booking"));
+    fireEvent.click(await screen.findByTestId("cancel-confirm"));
+    const why = await screen.findByTestId("cancel-error");
+    expect(screen.getAllByText(why.textContent!)).toHaveLength(1);
+  });
+
+  it("an own request that never got a yes is not called a booking once cancelled, switch off", async () => {
+    const t = await tilly("cancelled_by_user", { live: false });
+    Object.assign(t.row, { route: "message", confirmedSlot: null });
+    t.open(<PlanBookingScreen />);
+    expect((await screen.findByTestId("replan")).textContent).toContain("The request was cancelled.");
+    expect(page()).not.toContain("booking was cancelled");
+  });
+});

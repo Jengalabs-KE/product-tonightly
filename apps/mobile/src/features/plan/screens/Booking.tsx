@@ -210,8 +210,11 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
       else if (what === "approve") await port.approve?.(plan.id, booking);
       else {
         // The page said this one is over. If it is not any more, opening the vote could end a table.
-        const now = await port.get(plan.id);
-        if (now) mustBeRead(booking, now, "revote");
+        if (port.checkOver) await port.checkOver(plan.id, booking);
+        else {
+          const now = await port.get(plan.id);
+          if (now) mustBeRead(booking, now, "revote");
+        }
         analytics.track("replan_started", { reason: booking.state === "no_reply" ? "no_reply" : booking.state === "declined" ? "declined" : "cancelled" }, { planId: plan.id });
         // A quick re-vote: open the plan again for 10 minutes (docs/product/04 step 10).
         await api.call("reopenPlan", { params: { planId: plan.id }, body: { deadline: new Date(Date.now() + 10 * 60_000).toISOString() } });
@@ -258,7 +261,8 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
             {[
               // A new organiser did not send it: the name on the table is then not on this phone.
               ["Booked by", booking.route === "whatsapp" ? (det.name ? `Tilly, for ${det.name}` : "Tilly") : `${by}, ${booking.route === "walk_in" ? "walking in" : "directly"}`],
-              ["Deposit", booking.route !== "whatsapp" ? "As you agreed with them" : booking.deposit ? `They asked for ${money(booking.deposit)}. Pay them yourself.` : "None"],
+              // Read without Tilly's live port, the server's booking says nothing of a deposit: then no row.
+              ...(booking.route === "whatsapp" && booking.deposit === undefined && booking.on ? [] : [["Deposit", booking.route !== "whatsapp" ? "As you agreed with them" : booking.deposit ? `They asked for ${money(booking.deposit)}. Pay them yourself.` : "None"]]),
               ...(booking.freeCancelUntil ? [["Free cancellation", booking.freeCancelUntil]] : []),
               ...(booking.code ? [["Booking code", booking.code]] : []),
             ].map(([k, v]) => <Row key={k} title={v!} detail={k} />)}
@@ -266,11 +270,11 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
         </Card>
         </Swap>
         <View style={{ marginTop: 14 }}><TillyBubble showName={false}>{iOrganise ? "Done. Your crew sees it in the plan." : "The table is booked. See you there."}</TillyBubble></View>
-        <HandOff booking={booking} />
+        <HandOff booking={booking} organiser={iOrganise} />
         {resize}
         {/* A table that was used can't be cancelled. */}
         {iOrganise && booking.on !== "completed" ? <Button variant="danger" size="sm" full style={{ marginTop: 16 }} onPress={() => setCancelOpen(true)} testID="cancel-booking">Cancel booking</Button> : null}
-        {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
+        {err && !cancelOpen ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
         <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
         <Sheet open={cancelOpen} title="Cancel the booking?" onClose={() => setCancelOpen(false)}>
           <View style={{ gap: 12 }}>
@@ -284,6 +288,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
               <Button variant="secondary" full icon="device-mobile" onPress={() => void Linking.openURL(`tel:${place.phone!.replace(/[^+0-9]/g, "")}`)}>Call them</Button>
             ) : null}
             {sending}
+            {err ? <View testID="cancel-error"><Notice tone="error">{err}</Notice></View> : null}
             {booking.route === "whatsapp" && words.cancelTheirs(venue) ? null : (
               <Button variant="danger" full loading={busy === "cancel"} onPress={() => void doit("cancel")} testID="cancel-confirm">Cancel booking</Button>
             )}
@@ -302,7 +307,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
         <PlanHeader title="Booking" sub={sub} onBack={back} />
         <Swap k={booking.state} entering={moved}>
         {summary}
-        <HandOff booking={booking} />
+        <HandOff booking={booking} organiser={iOrganise} />
         {resize}
         <View style={{ marginTop: 14 }} testID="ask">
           <Notice tone="plain">{ok
@@ -352,7 +357,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
         <PlanHeader title="Booking" sub={sub} onBack={back} />
         <Swap k={booking.state} entering={moved}>
         {summary}
-        <HandOff booking={booking} />
+        <HandOff booking={booking} organiser={iOrganise} />
         {resize}
         <Card flat style={{ paddingHorizontal: 16, paddingTop: 18, paddingBottom: 6, marginTop: 12 }}>
           <TrackerSteps steps={steps} />
@@ -371,18 +376,20 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
 
   if (booking.state === "counter_offered" && booking.counterTime !== null) {
     const seats = booking.counterSize && booking.counterSize !== det.partySize ? ` for ${booking.counterSize}` : "";
+    // A button for another offer is another button: a finger held on the old one presses nothing.
+    const offer = `${booking.counterTime}-${booking.counterSize ?? ""}`;
     return (
       <Screen testID="plan-booking" tilly={tilly}>
         <PlanHeader title="Booking" sub={sub} onBack={back} />
         <Swap k={booking.state} entering={moved}>
         <Notice tone="warning" icon="calendar-x">{`${venue} can't do ${formatClock(det.time)}. You haven't been charged.`}</Notice>
         <View style={{ marginTop: 14 }}><TillyBubble showName={false}>{`They can do ${offerClock(booking)}${seats}. Take it?`}</TillyBubble></View>
-        <HandOff booking={booking} />
+        <HandOff booking={booking} organiser={iOrganise} />
         {iOrganise ? (
           <View style={{ gap: 8, marginTop: 14 }}>
             {sending}
-            <Button full loading={busy === "counter"} disabled={!!busy} onPress={() => void doit("counter")} testID="take-counter">{`Take ${offerClock(booking)}${seats}`}</Button>
-            {canCancel ? <Button variant="secondary" full loading={busy === "cancel"} disabled={!!busy} onPress={() => void doit("cancel")} testID="refuse-counter">No, find another way</Button> : null}
+            <Button key={`take-${offer}`} full loading={busy === "counter"} disabled={!!busy} onPress={() => void doit("counter")} testID="take-counter">{`Take ${offerClock(booking)}${seats}`}</Button>
+            {canCancel ? <Button key={`no-${offer}`} variant="secondary" full loading={busy === "cancel"} disabled={!!busy} onPress={() => void doit("cancel")} testID="refuse-counter">No, find another way</Button> : null}
           </View>
         ) : <Text variant="caption" color="muted" style={{ marginTop: 10 }}>The organiser decides.</Text>}
         </Swap>
@@ -405,7 +412,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
       <PlanHeader title={past ? "Booking" : "Re-plan"} sub={sub} onBack={back} />
       <Swap k={booking.state} entering={moved}>
       <View testID="replan"><Notice tone="warning" icon="calendar-x">{`${why} You haven't been charged.`}</Notice></View>
-      <HandOff booking={booking} />
+      <HandOff booking={booking} organiser={iOrganise} />
       {iOrganise && booking.venueWords ? (
         <Card flat style={{ padding: 14, gap: 10, marginTop: 12 }}>
           <Text variant="label">{`Tell ${venue}. Plansy has not told them.`}</Text>
@@ -439,7 +446,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
           <View style={{ gap: 8, marginTop: 14 }}>
             {sending}
             <Button variant="secondary" full icon="arrow-clockwise" loading={busy === "revote"} onPress={() => void doit("revote")} testID="quick-revote">Quick re-vote (10 minutes)</Button>
-            <Button variant="ghost" full onPress={() => onRebook(pitch.id, true)} testID="try-again">{`Contact ${venue} myself`}</Button>
+            <Button key={pitch.id} variant="ghost" full onPress={() => onRebook(pitch.id, true)} testID="try-again">{`Contact ${venue} myself`}</Button>
           </View>
         </>
       ) : <Text variant="caption" color="muted" style={{ marginTop: 10 }}>The organiser picks what's next. You'll see it here.</Text>}
@@ -451,10 +458,19 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
 }
 
 /**
+ * The server's note on a plan that moved ends by telling the organiser to withdraw the request. A friend,
+ * and a phone that has no button for it, gets the note without that sentence.
+ */
+function noteFor(line: string, organiser: boolean, canWithdraw: boolean): string {
+  const said = canWithdraw ? line : line.replace(/ If you don[’']t need the table, withdraw the request( and we tell them)?\.$/, "");
+  return organiser ? said : said.replace(/^Your request /, "The request ");
+}
+
+/**
  * pf25: who has the booking now. A new organiser also gets the words for the venue, to send or say
  * themselves (Plansy sends nothing), and a button to say they have told them.
  */
-function HandOff({ booking }: { booking: Booking }) {
+function HandOff({ booking, organiser }: { booking: Booking; organiser: boolean }) {
   const port = useBookings();
   const [busy, setBusy] = useState(false);
   // Which words were told: a note that comes later is a new one.
@@ -479,7 +495,7 @@ function HandOff({ booking }: { booking: Booking }) {
   };
   return (
     <View style={{ marginTop: 12, gap: 8 }} testID="handoff">
-      <Notice tone="plain">{handoff.line}</Notice>
+      <Notice tone="plain">{noteFor(handoff.line, organiser, organiser && booking.canCancel !== false)}</Notice>
       {change ? (
         <Card flat style={{ padding: 14, gap: 10 }}>
           <Text variant="label">{`Tell ${booking.details.venue} it's ${change.name} now`}</Text>

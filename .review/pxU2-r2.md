@@ -56,7 +56,7 @@ On main too:
 | Finding | Closed? | How it was tried |
 |---|---|---|
 | 1, Home safe | Yes | Seen, 320 to 430, normal and double letters, each answer slow, failing and coming back, with and without a saved copy: the numbers never moved and no button took another's place |
-| 2, reaching a place | Yes | Seen on the result and the booking page: 7 ways of booking times 4 to 6 sets of contacts. The place page by its tests. Left: 9 and 10 here |
+| 2, reaching a place | Yes | Seen on the result and the booking page: 7 ways of booking times 4 sets of contacts (all, none, only a phone, only WhatsApp). Only a website or only Instagram: for 4 of the ways, as a friend, and once as the organiser. The place page by its tests. Left: 9 and 10 here |
 | 3, a friend's booking page | Yes | Seen for unknown, own site, walk-in and WhatsApp |
 | 4, "Book it" for a friend | Yes | Seen, friend and "maybe". They read "The organiser books it. You'll see it here." |
 | 5 to 8, the night | Yes, as round 1 put them. New: 1 to 3 | Seen at 34 moments |

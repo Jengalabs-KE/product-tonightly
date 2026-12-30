@@ -27,6 +27,7 @@ vi.mock("expo-router", async () => {
 vi.setConfig({ testTimeout: 30_000 });
 beforeEach(() => onFocus.clear());
 afterEach(() => {
+  watching?.disconnect();
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -40,6 +41,17 @@ const comeBack = () => act(async () => {
   for (const f of [...onFocus]) f();
   await new Promise((r) => setTimeout(r, 100));
 });
+
+/** Watches these cards from now on: the ones that left the screen, even if only for a moment. */
+const watchCards = (...ns: number[]) => {
+  const left = new Set<number>();
+  const look = () => ns.forEach((n) => void (card(n) || left.add(n)));
+  look();
+  watching = new MutationObserver(look);
+  watching.observe(document.body, { childList: true, subtree: true });
+  return left;
+};
+let watching: MutationObserver | undefined;
 
 /** Taps what a wait has found, once it can take the tap. */
 const tap = async (found: Promise<HTMLElement>) => {
@@ -78,14 +90,22 @@ async function setup() {
 
 describe("older friends' Takes", () => {
   it("stay when the screen comes back into view, read again from the top", async () => {
-    const { h } = await setup();
+    const { h, hold } = await setup();
     more();
     await screen.findByTestId(`takes-card-${T(2)}`);
     await calm();
+    wired(); // the feed notes how far it was read once the page is drawn
     h.world.calls.length = 0;
+    const left = watchCards(1, 2);
+    // Held, so that a list that empties while it is read again is seen to.
+    const letPage = hold("page 0");
     await comeBack();
+    await letPage();
+    await waitFor(() => expect(h.world.callsTo("GET", "/me/seen")).toHaveLength(2));
+    await calm();
     expect(card(1)).toBeTruthy();
     expect(card(2)).toBeTruthy();
+    expect([...left]).toEqual([]);
     expect(card(3)).toBeNull();
     expect(h.world.callsTo("GET", "/me/seen")).toHaveLength(2);
   });
@@ -123,19 +143,22 @@ describe("reading the feed again", () => {
     more();
     await screen.findByTestId(`takes-card-${T(2)}`);
     await calm();
+    wired(); // the feed notes how far it was read once the page is drawn
     return s;
   };
 
   it("keeps a reaction given while it reads", async () => {
     const { hold } = await two();
     const letPage = hold("page 1");
+    const left = watchCards(1, 2);
     await comeBack();
     const yummy = () => within(card(1)!).getByRole("button", { name: /Yummy/ });
     fireEvent.click(yummy());
     await calm();
-    expect(yummy().textContent).toContain("3");
+    await waitFor(() => expect(yummy().textContent).toContain("3"));
     await letPage();
     expect(card(2)).toBeTruthy();
+    expect([...left]).toEqual([]);
     expect(yummy().textContent).toContain("3");
     expect(yummy().getAttribute("aria-selected")).toBe("true");
   });
@@ -143,14 +166,16 @@ describe("reading the feed again", () => {
   it("keeps the list, and says so, when a page fails; the next read clears the line", async () => {
     const { h } = await two();
     h.world.failing.add("GET /me/seen?page=1");
+    const left = watchCards(1, 2);
     await comeBack();
+    expect(await screen.findByText(STALE)).toBeTruthy();
     expect(card(1)).toBeTruthy();
     expect(card(2)).toBeTruthy();
-    expect(screen.getByText(STALE)).toBeTruthy();
     h.world.failing.clear();
     await comeBack();
+    await waitFor(() => expect(screen.queryByText(STALE)).toBeNull());
     expect(card(2)).toBeTruthy();
-    expect(screen.queryByText(STALE)).toBeNull();
+    expect([...left]).toEqual([]);
   });
 
   it("starts at the first page after another tab", async () => {
@@ -161,7 +186,8 @@ describe("reading the feed again", () => {
     fireEvent.click(screen.getByText("Friends"));
     await screen.findByTestId(`takes-card-${T(1)}`);
     await calm();
-    expect(card(2)).toBeNull();
+    // The older card goes when the list is drawn again, which can be a moment later.
+    await waitFor(() => expect(card(2)).toBeNull());
   });
 
   it("does not bring back a Take it left out when an older page lands late", async () => {

@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: the small rows of the two checks before it (pxrows6)
+
+Before WhatsApp is on (it stays off): a message picked up after the quiet hours began goes back and waits, and goes once. A search answer cut short by one person's own month or deep search limit is never kept for others. Tests that were red under a forced delay are mended. Three new rows from its check. No database step. See `.handover/pxrows6.md`.
+
 ## 30 Dec 2026: tests that were red at some hours or on a busy machine (pxrows5)
 
 Tests only, no app code. The WhatsApp tests set their hours on the city's own clock, with new cases for the night: a message waits for 09:00 and goes once. The Takes tests wait for the button before they tap. Three new rows from its check. See `.handover/pxrows5.md`.

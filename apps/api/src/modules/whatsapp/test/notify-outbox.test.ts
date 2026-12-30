@@ -6,10 +6,11 @@
  * Plan-wide "It's on" for the same Plan), a worker restart, and a gateway failure then a retry.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { tomorrowEvening } from "../../../../test/helpers";
-import { enqueueWhatsapp, whatsappNotifyOutbox } from "../jobs";
+import { Worker } from "../../../worker/worker";
+import { enqueueWhatsapp, whatsappJobHandlers, whatsappNotifyOutbox } from "../jobs";
 import { encodePayload } from "../lib";
 import { DEFAULT_CONFIG, MockPush, Notifier } from "../notify-lib";
+import { WhatsappRuntime } from "../runtime";
 import { cityAt, cityZone, signIn, tomorrowIn, venueWithNumber, waEnv, waNumber, type WaEnv } from "./wa-helpers";
 
 let e: WaEnv;
@@ -150,23 +151,227 @@ describe("services/notify on WhatsApp", () => {
   }
 
   it("a row the WhatsApp worker never answers for fails after the hand-over time, and is not sent later", async () => {
-    const org = await signIn(e);
-    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    // Amani joined on WhatsApp, so the message could go: only the look at the row holds it back.
+    const tz = await cityZone(e);
+    e.clock.set(cityAt(tz, "12:00"));
+    const { amani, amaniId, id, notifierAt, row, itsOnTo } = await lockedPlan(tz);
     // A notification already handed over 31 minutes ago whose job was lost.
-    const [n] = await e.admin.sql<{ id: string }[]>`
-      insert into public.notifications (user_id, type, payload, state, channel, class, claimed_at, attempts)
-      values (${org.userId}, 'plan_locked', ${e.admin.sql.json({ planId: plan.id })}, 'whatsapp_queued', 'whatsapp', 'plan',
-              ${new Date(e.clock.now().getTime() - 31 * 60_000)}, 1)
-      returning id`;
-    const notifier = new Notifier({ db: e.deps.db, push: new MockPush(), whatsappOutbox: whatsappNotifyOutbox, clock: () => e.clock.now(), config: DEFAULT_CONFIG });
-    const out = await notifier.drain(100, { userId: org.userId });
-    expect(out.outcomes.find((o) => o.id === n!.id)?.result).toBe("failed");
+    await e.admin.sql`
+      update public.notifications set state = 'whatsapp_queued', channel = 'whatsapp', class = 'plan', attempts = 1,
+             claimed_at = ${new Date(e.clock.now().getTime() - 31 * 60_000)} where id = ${id}`;
+    const out = await notifierAt(() => e.clock.now()).drain(100, { userId: amaniId });
+    expect(out.outcomes.find((o) => o.id === id)?.result).toBe("failed");
     // The lost job turns up after all: the worker sees the row is no longer waiting and sends nothing.
     const before = e.graph.sent.length;
-    await e.deps.db.service(null, (tx) => enqueueWhatsapp(tx, { name: "notify", notificationId: n!.id }));
+    await e.deps.db.service(null, (tx) => enqueueWhatsapp(tx, { name: "notify", notificationId: id }));
     const jobs = await e.drain();
-    expect(jobs.some((j) => j.kind === "whatsapp.command" && j.outcome === "done")).toBe(true);
+    expect(jobs.some((x) => x.kind === "whatsapp.command" && x.outcome === "done")).toBe(true);
     expect(e.graph.sent.length).toBe(before);
+    expect(itsOnTo(amani)).toHaveLength(0);
+    expect((await row()).state).toBe("failed");
+  });
+
+  describe("handed over just before the quiet hours, picked up after they began", () => {
+    /** "It's on" for Amani, handed to the WhatsApp worker at `at`, which has not looked at it yet. */
+    async function handedOver(at: string) {
+      const tz = await cityZone(e);
+      e.clock.set(cityAt(tz, "12:00"));
+      const p = await lockedPlan(tz);
+      e.clock.set(cityAt(tz, at));
+      await e.admin.sql`update public.notifications set created_at = ${e.clock.now()} where id = ${p.id}`;
+      const notifier = p.notifierAt(() => e.clock.now());
+      const drain = () => notifier.drain(100, { userId: p.amaniId });
+      return { ...p, tz, drain, handOver: async () => {
+        await drain();
+        expect((await p.row()).state).toBe("whatsapp_queued");
+        expect(await p.notifyJobs()).toBe(1);
+      } };
+    }
+    /** At `time` the next day it goes, and never a second time. */
+    async function goesOnce(p: Awaited<ReturnType<typeof handedOver>>, time: string) {
+      e.clock.set(new Date(cityAt(p.tz, time, 1).getTime() - 60_000));
+      await p.drain();
+      await e.drain();
+      expect(p.itsOnTo(p.amani)).toHaveLength(0);
+      e.clock.set(cityAt(p.tz, time, 1));
+      for (let i = 0; i < 3; i++) {
+        await p.drain();
+        await e.drain();
+      }
+      expect(p.itsOnTo(p.amani)).toHaveLength(1);
+      expect(await p.row()).toMatchObject({ state: "sent", lastError: null });
+    }
+
+    it("22:50, picked up at 23:05: it waits for 09:00, then goes once", async () => {
+      const p = await handedOver("22:50");
+      await p.handOver();
+      e.clock.set(cityAt(p.tz, "23:05"));
+      await e.drain();
+      expect(p.itsOnTo(p.amani)).toHaveLength(0);
+      // Back with services/notify, and no try is used up.
+      expect(await p.row()).toMatchObject({ state: "queued", lastError: "quiet hours", attempts: 0 });
+      await p.drain();
+      expect(await p.row()).toMatchObject({ state: "queued", lastError: "quiet hours", deliverAfter: cityAt(p.tz, "09:00", 1) });
+      expect(await p.notifyJobs()).toBe(0);
+      await goesOnce(p, "09:00");
+    });
+
+    it("the person's own quiet hours: from 20:00 to 10:00", async () => {
+      const p = await handedOver("19:50");
+      await e.admin.sql`insert into public.notification_prefs (user_id, type, push, whatsapp, quiet_hours) values (${p.amaniId}, 'all', true, true, '[1200,2040)')`;
+      await p.handOver();
+      e.clock.set(cityAt(p.tz, "20:05"));
+      await e.drain();
+      expect(p.itsOnTo(p.amani)).toHaveLength(0);
+      expect((await p.row()).state).toBe("queued");
+      await p.drain();
+      expect((await p.row()).deliverAfter).toEqual(cityAt(p.tz, "10:00", 1));
+      await goesOnce(p, "10:00");
+    });
+
+    it("the worker restarts in between, and again after it put the message back", async () => {
+      const p = await handedOver("22:50");
+      await p.handOver();
+      await e.restart();
+      e.clock.set(cityAt(p.tz, "23:05"));
+      await e.drain();
+      await e.restart();
+      // The same job once more: the row is no longer waiting for the worker.
+      await e.deps.db.service(null, (tx) => enqueueWhatsapp(tx, { name: "notify", notificationId: p.id }));
+      await e.drain();
+      expect(p.itsOnTo(p.amani)).toHaveLength(0);
+      expect((await p.row()).state).toBe("queued");
+      await goesOnce(p, "09:00");
+    });
+
+    it("sent at 22:55 by a worker that died before it wrote that down: it counts as sent, and is not put back", async () => {
+      const p = await handedOver("22:50");
+      await p.handOver();
+      e.clock.set(cityAt(p.tz, "22:55"));
+      const rt = e.rt as unknown as { save: () => Promise<void> };
+      rt.save = async () => {
+        throw new Error("the worker died");
+      };
+      await e.drain();
+      expect(p.itsOnTo(p.amani)).toHaveLength(1);
+      expect((await p.row()).state).toBe("whatsapp_queued");
+      await e.restart();
+      e.clock.set(cityAt(p.tz, "23:05"));
+      await e.admin.sql`update public.jobs set run_at = now() where state = 'queued' and kind = 'whatsapp.command'`;
+      await e.drain();
+      expect((await p.row()).state).toBe("sent");
+      e.clock.set(cityAt(p.tz, "09:00", 1));
+      await p.drain();
+      await e.drain();
+      expect(p.itsOnTo(p.amani)).toHaveLength(1);
+    });
+
+    it("two workers and the job twice: neither sends it at night, one sends it in the morning", async () => {
+      const p = await handedOver("22:50");
+      await p.handOver();
+      const again = () => e.deps.db.service(null, (tx) => enqueueWhatsapp(tx, { name: "notify", notificationId: p.id }));
+      await again();
+      const rt2 = new WhatsappRuntime(e.deps, e.wa, { transport: e.graph, holder: "wa-two", clock: e.clock });
+      const two = new Worker(e.deps, whatsappJobHandlers(rt2), {});
+      const both = async () => {
+        for (let i = 0; i < 4; i++) {
+          await Promise.all([e.waWorker.tick(1), two.tick(1)]);
+          await e.admin.sql`update public.jobs set run_at = now() where state = 'queued' and kind = 'whatsapp.command'`;
+          // The other one's turn.
+          await (i % 2 ? rt2 : e.rt).lease.release();
+        }
+      };
+      try {
+        e.clock.set(cityAt(p.tz, "23:05"));
+        await both();
+        expect(p.itsOnTo(p.amani)).toHaveLength(0);
+        expect((await p.row()).state).toBe("queued");
+        e.clock.set(cityAt(p.tz, "09:00", 1));
+        await Promise.all([p.drain(), p.notifierAt(() => e.clock.now()).drain(100, { userId: p.amaniId })]);
+        await again();
+        await both();
+        expect(p.itsOnTo(p.amani)).toHaveLength(1);
+        expect((await p.row()).state).toBe("sent");
+      } finally {
+        await rt2.stop();
+      }
+    });
+
+    it("held by one worker while another waits its turn with the same message: the second does not send it", async () => {
+      const p = await handedOver("22:50");
+      await p.handOver();
+      // The second worker has read the row and waits; meanwhile the first puts it back.
+      const run = e.rt.run.bind(e.rt);
+      e.rt.run = (async (fn: never, after: never) => {
+        e.rt.run = run;
+        await e.admin.sql`update public.notifications set state = 'queued', claimed_at = null where id = ${p.id}`;
+        return run(fn, after);
+      }) as typeof e.rt.run;
+      await e.drain();
+      expect(p.itsOnTo(p.amani)).toHaveLength(0);
+      expect((await p.row()).state).toBe("queued");
+    });
+
+    it.each<[string, (p: Awaited<ReturnType<typeof handedOver>>) => Promise<unknown>]>([
+      ["the plan was called off in the night", (p) => e.admin.sql`update public.plans set status = 'cancelled' where id = ${p.plan.id}`],
+      ["they said they can't make it", (p) => e.admin.sql`update public.plan_members set state = 'out' where plan_id = ${p.plan.id} and user_id = ${p.amaniId}`],
+    ])("a message that no longer fits by the morning is not sent: %s", async (_what, change) => {
+      const p = await handedOver("22:50");
+      await p.handOver();
+      e.clock.set(cityAt(p.tz, "23:05"));
+      await e.drain();
+      await p.drain();
+      await change(p);
+      e.clock.set(cityAt(p.tz, "09:00", 1));
+      await p.drain();
+      await e.drain();
+      expect(p.itsOnTo(p.amani)).toHaveLength(0);
+      expect((await p.row()).state).toBe("suppressed");
+    });
+
+    it("nor one that would be stale by the end of the quiet hours, or already is at the pick-up", async () => {
+      for (const expiresAt of ["23:30", "22:58"]) {
+        const p = await handedOver("22:50");
+        await e.admin.sql`update public.notifications set payload = payload || ${e.admin.sql.json({ expiresAt: cityAt(p.tz, expiresAt).toISOString() })} where id = ${p.id}`;
+        await p.handOver();
+        e.clock.set(cityAt(p.tz, "23:05"));
+        await e.drain();
+        await p.drain();
+        await e.drain();
+        expect(p.itsOnTo(p.amani)).toHaveLength(0);
+        expect((await p.row()).state).toBe("suppressed");
+      }
+    });
+
+    it("WhatsApp turned off in the app meanwhile: nothing goes in the night", async () => {
+      const p = await handedOver("22:50");
+      await p.handOver();
+      await e.admin.sql`insert into public.notification_prefs (user_id, type, push, whatsapp) values (${p.amaniId}, 'all', true, false)`;
+      e.clock.set(cityAt(p.tz, "23:05"));
+      await e.drain();
+      expect(p.itsOnTo(p.amani)).toHaveLength(0);
+      expect((await p.row()).state).toBe("queued");
+      await p.drain();
+      expect((await p.row()).state).toBe("suppressed");
+    });
+
+    it("what may go at any hour is not held: a plan that starts within 3 hours", async () => {
+      const p = await handedOver("22:50");
+      await e.admin.sql`update public.plans set agreed_window = tstzrange(${cityAt(p.tz, "23:45")}, ${cityAt(p.tz, "02:00", 1)}) where id = ${p.plan.id}`;
+      await p.handOver();
+      e.clock.set(cityAt(p.tz, "23:05"));
+      await e.drain();
+      expect(p.itsOnTo(p.amani)).toHaveLength(1);
+      expect((await p.row()).state).toBe("sent");
+    });
+
+    it("picked up at 22:58, before they begin, it goes at once", async () => {
+      const p = await handedOver("22:50");
+      await p.handOver();
+      e.clock.set(cityAt(p.tz, "22:58"));
+      await e.drain();
+      expect(p.itsOnTo(p.amani)).toHaveLength(1);
+    });
   });
 
   // Founder decision #14: Thursday ideas go to WhatsApp instead of push for people who opted in.

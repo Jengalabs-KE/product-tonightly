@@ -194,6 +194,64 @@ describe('finder routing and guardrails', () => {
       expect(await finder.ask(verified('u2'), nothing)).toMatchObject({ cached: false, levelReached: 3 });
     });
 
+    it.each<[string, string | undefined, (f: Finder) => Promise<unknown>]>([
+      ["today's deep searches used up", COPY.deepLimitReached, (f) => f.quota.take('u1', 'deep_asks', V1_LIMITS.deepPerDay, V1_LIMITS.deepPerDay)],
+      [
+        'the last deep search taken by their other question',
+        undefined,
+        async (f) => {
+          const take = f.quota.take.bind(f.quota);
+          f.quota.take = async (id, meter, cap, n) => (id === 'u1' && meter === 'deep_asks' ? false : take(id, meter, cap, n));
+        },
+      ],
+      [
+        'the month refuses the deep search',
+        COPY.monthlyLimitReached,
+        async (f) => {
+          const reserve = f.quota.reserveSpend.bind(f.quota);
+          f.quota.reserveSpend = async (id, meter, usd, cap) => (id === 'u1' && meter === 'deep_asks' ? undefined : reserve(id, meter, usd, cap)) as never;
+        },
+      ],
+    ])('one that skipped the deep search for a limit of their own: %s', async (_what, line, use) => {
+      const { finder, tools } = deep();
+      await use(finder);
+      const short = await finder.ask(verified('u1'), nothing);
+      expect(short).toMatchObject({ kind: 'no_results', levelReached: 2 });
+      if (line) expect((short as { notes: string[] }).notes).toContain(line);
+      expect(tools.queue.items.filter((i) => i.kind === 'demand')).toHaveLength(0);
+      expect(await finder.ask(verified('u2'), nothing)).toMatchObject({ cached: false, levelReached: 3 });
+      expect(await finder.ask(verified('u3'), nothing)).toMatchObject({ cached: true, levelReached: 3 });
+    });
+
+    it.each<[string, Partial<UserContext>, boolean]>([
+      ['the web search paused', {}, false],
+      ['a visitor, who gets no web search', { signedIn: false, liveWebAllowed: false }, true],
+    ])('one whose question the month did not let us read, with %s', async (_what, over, liveWeb) => {
+      // The rules read it the way the model would, so both people have the same question.
+      const base = setup();
+      const finder = new Finder({ model: base.model, tools: base.tools, clock: base.clock, ids: base.ids, audit: base.audit, liveWeb, rulesFirst: false });
+      await finder.quota.reserveSpend('u1', 'asks', MVP_LIMITS.monthlySpendUsd, MVP_LIMITS.monthlySpendUsd);
+      const short = await finder.ask(user('u1', over), nothing);
+      expect(short).toMatchObject({ kind: 'no_results', levelReached: 1, notes: expect.arrayContaining([COPY.monthlyLimitReached]) });
+      const next = await finder.ask(user('u2', over), nothing);
+      expect(next).toMatchObject({ kind: 'no_results', cached: false, levelReached: 1 });
+      expect((next as { notes: string[] }).notes).not.toContain(COPY.monthlyLimitReached);
+      // Theirs is a whole one: it is kept, and it is the one that counts.
+      expect(await finder.ask(user('u3', over), nothing)).toMatchObject({ cached: true });
+      expect(base.tools.queue.items.filter((i) => i.kind === 'demand')).toHaveLength(1);
+    });
+
+    it('somebody at their own limit who asks again is not counted as one more miss each time', async () => {
+      const { finder, tools } = setup(bowling());
+      await finder.quota.take('u1', 'live_asks', MVP_LIMITS.liveWebPerDay, MVP_LIMITS.liveWebPerDay);
+      const misses = () => tools.queue.items.filter((i) => i.kind === 'demand').length;
+      for (let i = 0; i < 4; i++) expect(await finder.ask(user('u1'), nothing)).toMatchObject({ kind: 'no_results', cached: false });
+      expect(misses()).toBe(0);
+      // The next whole answer counts it, once.
+      expect(await finder.ask(user('u2'), nothing)).toMatchObject({ kind: 'no_results', levelReached: 2 });
+      expect(misses()).toBe(1);
+    });
+
     it('and with a no meanwhile, what was missing is not counted either', async () => {
       const text = 'bowling in Nairobi';
       for (const stopWeb of [undefined, async () => true]) {

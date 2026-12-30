@@ -158,7 +158,10 @@ describe("fix 2: the name step after a restart, and Back from the taste pick", (
     fireEvent.click(await screen.findByTestId("terms-agree"));
     fireEvent.click(screen.getByTestId("next"));
     await waitFor(() => expect(router.push).toHaveBeenCalledTimes(1));
-    expect(screen.getByTestId("moved-count").textContent).toBe("1");
+    await waitFor(() => expect(screen.getByTestId("moved-count").textContent).toBe("1"));
+    // Next is busy until the first tap is done with.
+    await waitFor(() => expect(screen.getByTestId("next").getAttribute("aria-disabled")).not.toBe("true"));
+    wired();
     fireEvent.click(screen.getByTestId("next"));
     await waitFor(() => expect(router.push).toHaveBeenCalledTimes(2));
     expect(screen.getByTestId("moved-count").textContent).toBe("1");

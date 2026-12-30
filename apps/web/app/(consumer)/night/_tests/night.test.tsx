@@ -191,7 +191,7 @@ describe("each page has loading, empty, offline and error states", () => {
     expect(JSON.stringify(r)).not.toContain("stack trace");
     const out = html(<ProblemBlock offline={false} message={(r as { message: string }).message} onRetry={() => undefined} />);
     expect(out).toContain('data-state="error"');
-    expect(text(out)).toContain("Something went wrong");
+    expect(text(out)).toContain("We couldn't load this plan Your votes and plans are safe.");
     expect(text(out)).toContain("Try again");
   });
 

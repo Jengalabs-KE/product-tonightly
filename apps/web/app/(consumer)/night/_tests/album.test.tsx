@@ -27,7 +27,7 @@ function album(o: Partial<AlbumView> = {}): AlbumView {
   };
 }
 const view = (o: Partial<MemberAlbumViewProps> = {}) => renderToStaticMarkup(
-  <MemberAlbumView album={album()} loading={false} error={null} busy={null} consent={false} onConsent={() => undefined} onPick={() => undefined} onRemove={() => undefined} {...o} />,
+  <MemberAlbumView album={album()} error={null} busy={null} consent={false} onConsent={() => undefined} onPick={() => undefined} onRemove={() => undefined} {...o} />,
 );
 
 async function nightHtml(status: string, slot = <div data-testid="album">album here</div>) {
@@ -54,10 +54,12 @@ describe("the album on the night page", () => {
 });
 
 describe("the album view", () => {
-  it("says photos are not switched on when there is no Storage, with no add button", () => {
+  it("is not there at all while photos are off, or not known yet: no empty box", () => {
     const out = view({ album: album({ switchedOn: false, canAdd: false, photos: [] }) });
-    expect(text(out)).toContain("Photos are not switched on here yet.");
-    expect(out).not.toContain('data-testid="album-add"');
+    expect(out).toBe("");
+    expect(view({ album: null })).toBe("");
+    // A list that did not load is still said.
+    expect(text(view({ album: null, error: "That didn't work on our side." }))).toContain("That didn't work on our side.");
   });
 
   it("shows guests' and members' photos, the consent tick, and remove where allowed", () => {

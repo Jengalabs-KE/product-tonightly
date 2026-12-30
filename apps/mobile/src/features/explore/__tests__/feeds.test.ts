@@ -192,10 +192,10 @@ describe("search", () => {
 });
 
 describe("cards", () => {
-  it("a contracts place card says it has not been checked and has no recorded source", () => {
+  it("a contracts place card says it has not been checked, and names no source when none is recorded (F8)", () => {
     const i = fromContractPlace({ id: "a", name: "X", category: "food", subcategory: "cafe", location: { lat: 0, lng: 0 }, areaId: null, priceBand: 2, pricePerHeadMinor: null, currency: "KES", status: "open", isClaimed: false, distanceM: null }, NOW);
     expect(i.checked).toEqual({ text: "Not checked yet", stale: true });
-    expect(i.source).toBe("Source not recorded");
+    expect(i.source).toBe("");
   });
   it("reads deals, lists and Takes from feeds, and drops unknown kinds", () => {
     const deal = fromRanking({ kind: "deal", id: "d", score: 1, parts: {}, flags: ["offer", "on_today"], display: { name: "Acacia", deal_title: "Two-for-one cocktails", place_id: "p", valid_to: "2026-12-18", checked_at: NOW.toISOString(), source: "Tonightly checks" } } as never, NOW);

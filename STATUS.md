@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: the phone's Ask, Today, Explore, map and settings, and My account on the web (pxU4)
+
+These pages are calmer: one way to search, one error at a time, one kind of switch. Ask shows the whole agreed text at once, before the first question. An answer found on the web says so. "Your votes and plans are safe." is said only to somebody signed in whose account stays. No change to sign-in, the server or the database, and no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxU4.md` and `.handover/pxU4-fix1.md`.
+
 ## 30 Dec 2026: the host's side of a party, and never more people than places (pxparty1, pxparty3)
 
 Parties stay switched off. The host sees who is coming and says yes or no to each guest. Nobody is let in past the places a party has, also when several answer at one moment. A no, a call-off, a new time or fewer plus-ones reaches each guest it is for, once, also after an account was away; after the party nobody is told to come. One privacy point about the host's guest list is closed. No database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxparty1-fix2.md` and `.handover/pxparty3-fix2.md`.

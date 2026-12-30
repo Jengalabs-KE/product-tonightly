@@ -1,0 +1,18 @@
+/* My account and its privacy page (design review F18): one left edge, 16 inside every card, 32 between groups.
+   The kit's list group brings its own side margin for a full-width phone page; here the page already has one. */
+.p2 .me-page { display: flex; flex-direction: column; gap: 32px; max-width: 640px; padding-top: 1.5rem; padding-bottom: 2rem; }
+.p2 .me-page > * { min-width: 0; }
+.p2 .me-page .lg3 { margin: 0; }
+.p2 .me-page .lg3-h { margin: 0; padding: 0 16px 6px; }
+.p2 .me-page .lg3-f { margin: 0; padding: 6px 16px 0; }
+.p2 .me-page .me-panel, .p2 .me-page .c-panel-flat { background: var(--card); border-radius: var(--radius-md); padding: 16px; box-shadow: none; }
+.p2 .me-page .me-panel { display: flex; flex-direction: column; gap: 16px; }
+.p2 .me-page .me-after { margin-top: 12px; }
+/* F21: the app's one letter and no letter spacing, also in the older parts on these two pages. */
+.p2 .me-page, .p2 .me-page :where(p, li, h1, h2, h3, label, span, input, button, legend) { letter-spacing: 0; }
+.p2 .me-page :is([class^="tn-t-"], [class*=" tn-t-"], [class^="t-"], [class*=" t-"], [class^="lg3-"], input) { font-family: var(--font-family-body); letter-spacing: 0; }
+/* Letters at twice the size: a choice that does not fit goes to its own line, and a long button breaks. Nothing leaves the screen. */
+.p2 .me-page .tn-seg { flex-wrap: wrap; border-radius: var(--radius-md); }
+.p2 .me-page .tn-seg-opt { flex: 1 0 auto; max-width: 100%; padding: 0 0.5rem; white-space: nowrap; }
+.p2 .me-page :is(.tn-btn, .btn) { max-width: 100%; height: auto; white-space: normal; }
+.p2 .me-page .btn.sm { padding-block: 10px; }

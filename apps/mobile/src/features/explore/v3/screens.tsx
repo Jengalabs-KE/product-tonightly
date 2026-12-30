@@ -330,7 +330,7 @@ function SearchBar({ q, onSubmit, onCancel }: { q: string; onSubmit?: (q: string
     <View style={{ flexDirection: "row", alignItems: "center", gap: space[2], paddingHorizontal: pad }}>
       <View style={{ flex: 1, height: 44, borderRadius: tokens.radius.pill, backgroundColor: c.fill, justifyContent: "center", paddingHorizontal: space[3] }}>
         <TextInput role="searchbox" aria-label="Search places, food, events, areas" value={draft} onChangeText={setDraft} onSubmitEditing={() => onSubmit?.(draft)}
-          returnKeyType="search" autoCorrect={false} placeholder="Places, food, events, areas" placeholderTextColor={c["text-muted"]} style={[typeStyle(theme, "body-lg"), { color: c.text, minHeight: 44 }]} />
+          returnKeyType="search" autoCorrect={false} placeholder="Places, food, events, areas" placeholderTextColor={c["text-2"]} style={[typeStyle(theme, "body-lg"), { color: c.text, minHeight: 44 }]} />
       </View>
       <Button kind="plain" size="sm" onPress={onCancel}>Cancel</Button>
     </View>

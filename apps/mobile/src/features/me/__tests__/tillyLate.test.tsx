@@ -166,7 +166,9 @@ describe("an Allow that is answered after Tilly was turned off", () => {
     answer();
     await calm();
     expect(asked.texts).toEqual([]);
-    press(screen.getByText("Something outdoors this Saturday"));
+    // The card stands in for the examples while it asks: a new question is typed.
+    fireEvent.change(screen.getByTestId("ask-input"), { target: { value: "Something outdoors this Saturday" } });
+    press(screen.getByRole("button", { name: "Ask Tilly" }));
     await calm();
     expect(asked.texts).toEqual([]);
     expect(screen.getByTestId("perm-ai_assistant-on")).toBeTruthy();

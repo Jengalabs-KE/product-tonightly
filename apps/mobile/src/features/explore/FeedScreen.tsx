@@ -176,7 +176,7 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
   const empty = loading ? (
     <RowsLoading label={`Loading ${meta.title}`} picture={!lowData} />
   ) : error ? (
-    <LoadError error={error} onRetry={retry} />
+    <LoadError what="this list" error={error} onRetry={retry} />
   ) : mode === "none" ? (
     <Empty kind="quiet-feed" title={`${meta.title} is coming soon`} body="This list needs our new ranking, which isn't switched on yet. Explore has everything in the meantime." action="Back" onAction={onBack} />
   ) : noFollows ? <View /> : isCollection ? (
@@ -202,7 +202,7 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
         onScroll={(e) => { pull.onScroll(e); notifyAfterSaveScroll(e.nativeEvent.contentOffset.y); }}
         scrollEventThrottle={16}
         ListEmptyComponent={empty}
-        ListFooterComponent={items.length ? (loading ? <RowsLoading rows={2} picture={!lowData} /> : mine.error ? <LoadError error={mine.error} onRetry={() => void more()} /> : <ModeNote mode={mode} />) : undefined}
+        ListFooterComponent={items.length ? (loading ? <RowsLoading rows={2} picture={!lowData} /> : mine.error ? <LoadError what="more" error={mine.error} onRetry={() => void more()} /> : <ModeNote mode={mode} />) : undefined}
         contentContainerStyle={{ paddingBottom: space[8] }}
         onEndReached={() => void more()}
         onEndReachedThreshold={0.6}

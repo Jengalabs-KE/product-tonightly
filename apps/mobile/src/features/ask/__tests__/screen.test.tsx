@@ -119,9 +119,9 @@ describe("Ask screen", () => {
     const { wrap } = await setup();
     render(wrap(<AskScreen />));
     await screen.findByTestId("turn-done");
-    // Only the pick card says "Details for …". Its press area names the answer and ends with its reason.
-    const title = screen.getByRole("button", { name: /^Details for / }).getAttribute("aria-label")!.replace("Details for ", "");
+    // The pick card's press area names the answer and ends with its reason.
     const pick = screen.getAllByTestId(/^option-/)[0]!;
+    const title = within(pick.parentElement!).getAllByRole("heading")[0]!.textContent!;
     // The pick card's Book comes first; the rows under it have their own.
     fireEvent.click(screen.getAllByTestId("book-this")[0]!);
     const sheet = within(await screen.findByTestId("booking-venue"));
@@ -144,7 +144,7 @@ describe("Ask screen", () => {
     expect(screen.queryAllByTestId("book-this")).toHaveLength(0);
   });
 
-  it("labels live finds Unconfirmed, says they are not checked, and links their source", async () => {
+  it("labels live finds Unconfirmed, says they are not checked, and links their source once", async () => {
     params.q = "Rooftop in Westlands for 6 on Friday";
     const { wrap } = await setup();
     render(wrap(<AskScreen />));
@@ -153,6 +153,9 @@ describe("Ask screen", () => {
     expect(live.length).toBeGreaterThan(0);
     expect(screen.getAllByText("Unconfirmed").length).toBeGreaterThanOrEqual(live.length);
     expect(screen.getAllByText("Not checked by our team yet. Check the link before you go.").length).toBeGreaterThanOrEqual(live.length);
+    // One line says when it was found and where, and it is the link (F11).
+    const links = live.map((o) => within(o.parentElement!.parentElement!).queryAllByTestId("option-source").length);
+    expect(Math.max(...links)).toBe(1);
   });
 
   it("opens a record's own page, and a live find's source", async () => {

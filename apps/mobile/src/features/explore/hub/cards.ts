@@ -120,6 +120,20 @@ export function matchText(match: CardMatch | null, showPercent: boolean = SHOW_M
   return [!showPercent || match.percent === null ? null : `${match.percent}% match`, match.reason].filter(Boolean).join(" · ") || null;
 }
 
+/** Any kind of space counts as one: prices and times are written with ones that do not break. */
+const plain = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim().replace(/^(in|about|from|starts|under)\s+/, "").trim();
+
+/**
+ * The reason without what the card already says (F7): "CBD · starts 6:30pm · from KSh 1,300" beside a card that shows the
+ * area, the time and the price says nothing new. `said`: the card's own lines. Nothing left: null.
+ */
+export function newInReason(reason: string | null, said: ReadonlyArray<string | null | undefined>): string | null {
+  if (!reason) return null;
+  const parts = said.flatMap((s) => (s ?? "").split(/\s·\s|\s?–\s?/)).map(plain).filter(Boolean);
+  const left = reason.split(/\s·\s/).filter((p) => !parts.some((s) => s === plain(p)));
+  return left.join(" · ") || null;
+}
+
 /** Words for why a card is here, from the feed's `reason`. */
 function whyText(reason: Record<string, unknown> | undefined): string | null {
   if (!reason) return null;

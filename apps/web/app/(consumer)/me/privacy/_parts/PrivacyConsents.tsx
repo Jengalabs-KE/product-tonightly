@@ -10,6 +10,7 @@ import { errorText, useSession } from "@/src/consumer/session/SessionProvider";
 import { C_SEN, foodChanges, foodFacts, foodForm, toggle, type FoodChip } from "@/src/consumer/session/onboarding";
 import { ASK, CONSENT_ROWS, OFF, OPENS_SOON, SURFACE, TILLY_SINCE, TILLY_UNANSWERED, TILLY_UNSAVED, latestConsents, onAnswer, tapConsent, withdrawalBody, type AskKind, type ConsentKind } from "@/src/consumer/me/consentFlow";
 import { notSaved, type GaveUp } from "@/src/consumer/me/tillyAnswer";
+import { stateWords } from "@/src/consumer/me/parts";
 import type { Answers } from "./useAnswers";
 
 type Panel = { mode: "off"; type: ConsentKind } | { mode: "ask"; type: AskKind } | { mode: "food" } | null;
@@ -45,7 +46,7 @@ function Panel({ title, testId, onClose, children, form }: { title: string; test
 }
 
 /** Said in place of the switches when the answers could not be loaded: never a switch with a guessed answer. */
-export function AnswersFailed({ answers }: { answers: Answers }) {
+function AnswersFailed({ answers }: { answers: Answers }) {
   const { state } = useSession();
   const leaving = state.status === "signed-in" && !!state.me.deleteAt;
   return (
@@ -71,14 +72,23 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
 
   const latest = latestConsents(rows);
   const isOn = (t: ConsentKind) => latest.get(t)?.granted === true && !(t === "ai_assistant" && no);
-  const lineOf = (r: (typeof CONSENT_ROWS)[number]) => {
-    if (OPENS_SOON[r.type]) return OPENS_SOON[r.type]!;
-    if (r.type !== "ai_assistant" || status !== "ready") return r.line;
-    return no === "since" ? `${r.line} ${TILLY_SINCE}` : unsaved ? `${r.line} ${TILLY_UNSAVED}` : latest.has(r.type) || unsure ? r.line : `${r.line} ${TILLY_UNANSWERED}`;
-  };
-
   // The answer is in the account after all, and the page found out by itself: the line that nobody knew goes.
   if (note?.tilly !== undefined && note.tilly === isOn("ai_assistant") && !unsaved) setNote(null);
+
+  /** What is on now, then what it is for. Nothing is said about on or off until the answers are in. */
+  const rowWords = (t: ConsentKind, line: string) => {
+    if (status !== "ready") return OPENS_SOON[t] ?? line;
+    // Tilly without an answer has a sentence of its own, which says more than "Not answered yet."
+    // Neither is said while nobody knows if a yes from here was saved. A no that holds here counts, whatever the account says.
+    if (t === "ai_assistant") {
+      if (unsaved) return `${line} ${TILLY_UNSAVED}`;
+      if (no) return `${stateWords(false)} ${line}${no === "since" ? ` ${TILLY_SINCE}` : ""}`;
+      if (!latest.has(t)) return unsure ? line : `${line} ${TILLY_UNANSWERED}`;
+    }
+    // A part that is not open yet is not on: a yes to it is said as what it is, an answer.
+    if (OPENS_SOON[t]) return `${isOn(t) ? "You said yes." : stateWords(latest.get(t)?.granted)} ${OPENS_SOON[t]}`;
+    return `${stateWords(latest.get(t)?.granted)} ${line}`;
+  };
 
   const tap = (t: ConsentKind) => {
     setNote(null);
@@ -181,7 +191,7 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
       ) : (
         <ListGroup header="Privacy and consents" footer="Turn any of these off in one tap. Saying no never stops the rest of Plansy working." lead>
           {CONSENT_ROWS.map((r) => (
-            <ListRow key={r.type} title={r.title} subtitle={lineOf(r)} lead={<IconTile icon={TILE[r.type]} />}
+            <ListRow key={r.type} title={r.title} subtitle={rowWords(r.type, r.line)} lead={<IconTile icon={TILE[r.type]} />}
               toggle={status === "ready" ? { checked: isOn(r.type), onChange: () => tap(r.type), disabled: busy || (!!OPENS_SOON[r.type] && !isOn(r.type)) } : undefined} />
           ))}
           {status === "ready" && healthOn ? <ListRow title="Food needs" subtitle="Add or change what you saved" accessory="chevron" onClick={openFood} /> : null}

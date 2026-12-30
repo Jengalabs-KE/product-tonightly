@@ -21,8 +21,8 @@ import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
 import { Notice } from "@/src/ui";
 import { CHOICE_TIMEOUT_MS, sendYes, useKept, useWanted, wantedNow } from "../me/data/choices";
 import { notSaved } from "../me/data/say";
-import { ConsentAsk } from "../settings/ConsentAsk";
 import { aiAnswer, answerAi, C_AI, type AiAnswer } from "./aiConsent";
+import { AiAsk } from "./components/AiAsk";
 import { tillyMode, useWho } from "./model/useTilly";
 
 /** A question that waits longer than this for the answer says so. */
@@ -45,6 +45,8 @@ export interface AiGate {
   refused: (again?: () => void) => void;
   /** A question waits for the answer to be read: a page takes no second one, so neither goes without a word. */
   held: boolean;
+  /** The ask itself is what `card` shows: a question waits for this person's yes or no. */
+  asks: boolean;
   /** The ask, the "if no" line or a save error; null when there is nothing to show. */
   card: ReactNode;
 }
@@ -251,13 +253,14 @@ export function useAiGate(surface: string, onOff?: () => void): AiGate {
     void read();
   };
 
+  const asks = !cut && pendingFor === who && ai !== "loading" && (ai !== "yes" || off);
   const card = cut ? <Notice tone="warning" icon="wifi-slash">{OFFLINE_WAITS}</Notice>
-    : pendingFor === who && ai !== "loading" && (ai !== "yes" || off)
+    : asks
     ? <>
         {note ? <Notice tone="plain" icon="info">{note}</Notice> : null}
-        <ConsentAsk words={{ ...C_AI }} icon="sparkle" busy={busy || off} onAnswer={(y) => void answer(y)} />
+        <AiAsk busy={busy || off} onAnswer={(y) => void answer(y)} />
       </>
     : holding && waiting ? <Notice tone="plain" icon="info">{WAITING}</Notice>
     : note ? <Notice tone="plain" icon="info">{note}</Notice> : null;
-  return { run, refused, held: holding || cut, card };
+  return { run, refused, held: holding || cut, asks, card };
 }

@@ -174,6 +174,7 @@ describe("a no that could not be saved", () => {
     await settle();
     const SINCE = "You answered on another device after this. Answer here if you want to change it.";
     expect(host.textContent).toContain(SINCE);
+    expect(host.textContent).toContain("Off now. Asks Groq"); // never "On now", though the account says yes
     expect(host.textContent).not.toContain(LINE);
     expect(on()).toBe(false);
     expect(rows[0]!.granted).toBe(true); // not written over

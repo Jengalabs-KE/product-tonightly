@@ -39,7 +39,7 @@ it("a no at the API: the card comes back with no error, and only a yes sends the
   expect(box.querySelector('[role="alert"]')).toBeNull();
   await act(async () => [...box.querySelectorAll("button")].find((b) => b.textContent === "Allow and ask")!.click());
   await settle();
-  expect(api.call.mock.calls.filter((c) => c[0] === "recordConsent").map((c) => c[1].body)).toEqual([{ type: "ai_assistant", granted: true, wordingVersion: "c-ai-1", surface: "web.ask" }]);
+  expect(api.call.mock.calls.filter((c) => c[0] === "recordConsent").map((c) => c[1].body)).toEqual([{ type: "ai_assistant", granted: true, wordingVersion: "c-ai-1", surface: "web.ask", lastKnownAt: "2026-12-01T08:00:00.000Z" }]);
   expect(sent).toBe(2);
   expect(box.textContent).toContain("Which area?");
 });

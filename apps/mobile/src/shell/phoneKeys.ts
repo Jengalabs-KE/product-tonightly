@@ -20,6 +20,7 @@ import { remindSheetKey } from "@/src/features/plan/data/remindSheet";
 import { REDUCE_MOTION_KEY, THEME_KEY } from "@/src/features/settings/appearance";
 import { LOW_DATA_KEY } from "@/src/features/settings/lowData";
 import { afterSaveKeys } from "@/src/features/suggest/afterSave/controller";
+import { todayPlanKey } from "@/src/features/tonight/planHeld";
 import { DEVICE_ID_KEY } from "./device";
 import { removeKeys, type Kv } from "./kv";
 import { LEAVING_KEY, type PhoneData } from "./leaving";
@@ -65,6 +66,7 @@ export function phoneKeys(): PhoneKey[] {
     k("account", "microphone answer", (u) => askKeys.mic(u)),
     k("account", "AI helper answer", (u) => aiKey(u)),
     k("account", "picked area", (u) => areaKey(u)),
+    k("account", "that Today had a plan card, so its room is kept while it loads", (u) => todayPlanKey(u)),
     k("account", "plans whose reminder limit was shown", (u) => remindSheetKey(u)),
     k("account", "trusted contact: name and number", (u) => nightKeys.contact(u)),
     k("account", "list of plans with night data", (u) => nightKeys.index(u)),

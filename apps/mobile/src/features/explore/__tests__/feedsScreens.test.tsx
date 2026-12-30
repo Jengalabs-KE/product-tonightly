@@ -181,13 +181,14 @@ describe("a feed that returns nothing", () => {
     expect(screen.queryByTestId("feed-item-0")).toBeNull();
   });
 
-  it("Tonight and Explore rows say so under their title instead of vanishing", async () => {
+  it("Today says so once instead of an empty row (F6); Explore rows say so under their title", async () => {
     const s = await setup();
     restore = s.restore;
     for (const f of ["this_weekend", "collections"]) s.api.feedState[f] = "empty";
     s.api.feedState.today = "empty";
     render(s.wrap(<TonightScreen />));
-    await screen.findByText("Nothing for this row yet.");
+    await screen.findByText("Quiet around here right now.")
+    .then(() => expect(screen.queryByText("Nothing for this row yet.")).toBeNull());
     cleanup();
     render(s.wrap(<ExploreScreen />));
     await screen.findByTestId("row-this_weekend-empty");

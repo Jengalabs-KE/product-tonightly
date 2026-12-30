@@ -39,10 +39,10 @@ describe("the Tilly bar", () => {
     expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([ASK_PLACEHOLDER, "Ask by voice"]);
   });
 
-  it.each(["light", "dark"] as const)("reads the same in %s, in that theme's muted text colour", (theme) => {
+  it.each(["light", "dark"] as const)("reads the same in %s, in that theme's quiet text colour, dark enough to read on the field (F22)", (theme) => {
     show(theme);
     const line = screen.getByText(ASK_PLACEHOLDER);
-    const hex = themeColors[theme]["text-muted"];
+    const hex = themeColors[theme]["text-2"];
     const want = `rgb(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)})`;
     expect(getComputedStyle(line).color.replace(/\s+/g, "").replace(/,/g, ", ")).toBe(want);
     expect(screen.getByRole("button", { name: "Ask by voice" })).toBeTruthy();

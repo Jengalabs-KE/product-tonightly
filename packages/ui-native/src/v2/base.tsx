@@ -60,16 +60,19 @@ export type TextProps = {
   weight?: 400 | 600 | 700;
   lines?: number;
   heading?: boolean;
+  /** The most the phone's own letter size may enlarge this text. Only for a fixed room, such as the tab bar. */
+  maxScale?: number;
   style?: StyleProp<TextStyle>;
 };
 
-export function Text({ children, variant = "body-lg", color = "text", weight, lines, heading, style }: TextProps) {
+export function Text({ children, variant = "body-lg", color = "text", weight, lines, heading, maxScale, style }: TextProps) {
   const theme = useTheme();
   const isHeading = heading ?? (variant === "large-title" || variant.startsWith("title") || variant.startsWith("display"));
   return (
     <RNText
       role={isHeading ? "heading" : undefined}
       numberOfLines={lines}
+      maxFontSizeMultiplier={maxScale}
       style={[typeStyle(theme, variant), color !== "inherit" ? { color: theme.colors[color] } : null, weight ? { fontWeight: String(weight) as TextStyle["fontWeight"] } : null, style]}
     >
       {children}
@@ -190,7 +193,7 @@ export type PhotoProps = {
   /** Image URL. Missing: the "No photo yet" fallback (never a stock picture). */
   uri?: string | null;
   width?: number | "100%";
-  height: number;
+  height: number | "auto";
   radius?: number;
   scrim?: boolean;
   topScrim?: boolean;

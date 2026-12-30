@@ -40,7 +40,7 @@ export function Badge({ children, tone = "dusk", icon, iconWeight = "regular" }:
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 22, paddingHorizontal: 8, borderRadius: 999, backgroundColor: bg, alignSelf: "flex-start" }}>
       {tone === "live" ? <LiveDot color={fg} /> : null}
       {icon ? <Icon name={icon} size={13} weight={iconWeight} color={fg} /> : null}
-      <Text variant="caption" color="inherit" style={[fontFor(theme, "body", 700), { color: fg, fontSize: 11, lineHeight: 14, letterSpacing: 0.3 }]}>{children}</Text>
+      <Text variant="caption" color="inherit" style={[fontFor(theme, "body", 700), { color: fg, fontSize: 12, lineHeight: 16 }]}>{children}</Text>
     </View>
   );
 }

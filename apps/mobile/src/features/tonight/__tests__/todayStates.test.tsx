@@ -43,23 +43,20 @@ describe.each(["light", "dark"] as const)("Today states (phone, %s)", (theme) =>
     expect(screen.getAllByText("Counts from 4 hours ago")).toHaveLength(3);
   });
 
-  it("today-paused: the card, a way to places, and no trend count", () => {
-    const onExplore = vi.fn();
-    show(data({ rows: [row("trending_near", "Trending near you"), row("social", "Buzzing online"), row("whats_on", "What's on", [card(4)])], trends: { countedAt: null, paused: true } }), { onExplore });
-    expect(screen.getByText("Trends are paused")).toBeTruthy();
+  it("today-paused: no empty trends row (F6) and no trend count; the rest stays", () => {
+    show(data({ rows: [row("trending_near", "Trending near you"), row("social", "Buzzing online"), row("whats_on", "What's on", [card(4)])], trends: { countedAt: null, paused: true } }));
+    expect(screen.queryByText("Trending near you")).toBeNull();
     expect(screen.queryByText("Buzzing online")).toBeNull();
     expect(screen.queryByText(/Counted|Counts from/)).toBeNull();
-    fireEvent.click(screen.getByText("See places instead"));
-    expect(onExplore).toHaveBeenCalled();
+    expect(screen.getByText("Made-up Bar 4")).toBeTruthy();
   });
 
-  it("today-error: a banner with the time of what is shown and a retry on the failed row", () => {
+  it("today-error: a banner with the time of what is shown the row that failed, and one retry (F19)", () => {
     const onRetry = vi.fn();
     show(data({ rows: [row("trending_near", "Trending near you", [card(1)]), row("whats_on", "What's on", [], true)] }), { onRetry });
-    expect(screen.getByText("Some rows didn't load. What you see is from 5:40pm.")).toBeTruthy();
-    expect(screen.getByText("Events didn't load.")).toBeTruthy();
-    expect(screen.getAllByText("Try again")).toHaveLength(2);
-    fireEvent.click(screen.getAllByText("Try again")[1]!);
+    expect(screen.getByText("Some rows didn't load. What you see is from 5:40pm. Events didn't load.")).toBeTruthy();
+    expect(screen.getAllByText("Try again")).toHaveLength(1);
+    fireEvent.click(screen.getByText("Try again"));
     expect(onRetry).toHaveBeenCalled();
   });
 

@@ -238,8 +238,9 @@ export function PlanCard({ plan, action, onAction, onPress, onStart, height = 42
   const fg2 = hasPhoto ? "on-photo-2" : "text-muted";
   return (
     <View style={wrap}>
-      <Photo uri={plan.photo} height={height} radius={tokens.radius.xl} scrim quiet>
-        <View style={{ position: "absolute", left: 16, right: 16, bottom: 16 }}>
+      {/* `height` is the least: with large letters the card grows, so its own name is never cut. */}
+      <Photo uri={plan.photo} height="auto" radius={tokens.radius.xl} scrim quiet style={{ minHeight: height, justifyContent: "flex-end" }}>
+        <View style={{ padding: 16 }}>
           <Pressable role="button" aria-label={`${plan.title}. ${plan.context}. ${plan.count}`} onPress={onPress}>
             <Text variant="footnote" color={fg2}>{plan.context}</Text>
             <Text variant="title-1" color={fg} style={{ marginTop: 2 }}>{plan.title}</Text>

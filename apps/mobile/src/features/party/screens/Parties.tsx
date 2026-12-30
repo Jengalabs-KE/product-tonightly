@@ -1,5 +1,5 @@
 /** Your parties (listMyParties): ones you host and ones you answered, soonest first, and "Host a party". */
-import { Button, Card, EmptyState, ErrorState, Icon, Text, useTheme } from "@tonightly/ui-native";
+import { Button, Card, EmptyState, Icon, Text, useTheme } from "@tonightly/ui-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { View } from "react-native";
@@ -8,7 +8,7 @@ import { Screen } from "@/src/shell/Screen";
 import { useApi, useSession } from "@/src/shell/Shell";
 import { Appear, Pressable, Skeleton } from "@/src/ui";
 import { dayText, windowText } from "../../plan/logic/time";
-import { PlanHeader, useBack } from "../../plan/ui/parts";
+import { PageError, PlanHeader, useBack } from "../../plan/ui/parts";
 import { statusLine, type MyParty } from "../logic/party";
 import { rememberRow, SharedTitle } from "../ui/shared";
 
@@ -41,7 +41,7 @@ export function PartiesScreen() {
     <Screen testID="parties" bottom={parties?.length ? <Button full icon="plus" onPress={host} testID="parties-new">Host a party</Button> : undefined}>
       <PlanHeader title="Parties" onBack={back} />
       {error ? (
-        <View testID="parties-error"><ErrorState kind={error.offline ? "network" : "broke"} onAction={load} /></View>
+        <View testID="parties-error"><PageError offline={error.offline} onRetry={load} /></View>
       ) : parties === null ? (
         <PartiesSkeleton />
       ) : parties.length === 0 ? (

@@ -96,6 +96,23 @@ describe.each(["ask", "sheet"] as const)("Tilly turned off elsewhere, on the %s"
   });
 });
 
+it.each(["ask", "sheet"] as const)("on the %s, before the first yes nothing is sent or kept; the yes is kept with the version of the text in view", async (page) => {
+  const h = await b17Harness();
+  server.no = () => h.api.consent(C_AI.type) === false;
+  const kept = () => h.api.calls.filter((c) => c.method === "POST" && c.path === "/me/consents").map((c) => c.body as Record<string, unknown>);
+  render(h.wrap(page === "ask" ? <AskScreen /> : <TillyHeaderButton context={contextFor("place", { name: "Lantern House", id: "5c0ffee0-0000-4000-8000-0000000000a1" })} />));
+  if (page === "sheet") await press(await screen.findByRole("button", { name: "Ask Tilly" }));
+  await calm();
+  await press(page === "ask" ? screen.getByText("Comedy tomorrow") : screen.getByRole("button", { name: "What's on now near me" }));
+  expect((await screen.findByTestId(`ask-${C_AI.type}`)).textContent).toBe(`${C_AI.title}${C_AI.body}${C_AI.yes}${C_AI.no}`);
+  await calm();
+  expect(server.asked).toEqual([]);
+  expect(kept()).toEqual([]);
+  await press(button("yes"));
+  await waitFor(() => expect(server.asked).toHaveLength(1));
+  expect(kept()).toMatchObject([{ type: C_AI.type, granted: true, wordingVersion: C_AI.version }]);
+});
+
 it("an older build, which does not know the mark, shows the server's words with the way back on", async () => {
   server.code = false;
   const h = await b17Harness();

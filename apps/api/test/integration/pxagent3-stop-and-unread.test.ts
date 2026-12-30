@@ -504,6 +504,7 @@ describe("pxagent3-fix2, major 4: the first reply after a check-in", () => {
   it.each(["STOP", PLEASE_STOP])("%j is stored and holds for another group", async (text) => {
     const { c, id } = await asked();
     const other = await anotherGroup(c.venueId);
+    await still(id, other.id);
     // As the check-in route writes it: the row moves, the agent does not know yet.
     await env.admin.sql`update public.bookings set state = 'completed', arrived_at = now(), state_version = state_version + 1 where id = ${other.id}`;
     setReplyModelForTests(reader(() => true));

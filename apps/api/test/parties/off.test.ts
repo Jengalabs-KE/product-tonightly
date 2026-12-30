@@ -133,8 +133,9 @@ describe("notices about parties", () => {
     expect(await items(off)).not.toContain(n!.id);
     expect(await items(on)).toContain(n!.id);
     const types = async (env: TestEnv) => (await as(env, host).client.call("getNotificationSettings")).types.map((t) => t.type);
-    expect(await types(off)).not.toContain("party_reminder");
-    expect(await types(off)).toEqual((await types(on)).filter((t) => t !== "party_reminder"));
+    expect(await types(on)).toEqual(expect.arrayContaining(["party_reminder", "party_accepted", "party_cancelled"]));
+    expect((await types(off)).filter((t) => t.startsWith("party_"))).toEqual([]);
+    expect(await types(off)).toEqual((await types(on)).filter((t) => !t.startsWith("party_")));
     expect((await as(off, host).raw("PUT", "/me/notification-settings/party_reminder", { push: false })).status).toBe(400);
   });
 

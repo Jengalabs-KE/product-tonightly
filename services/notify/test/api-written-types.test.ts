@@ -58,18 +58,11 @@ export function typesWrittenByApi(): Map<string, Set<string>> {
 }
 
 /**
- * Types the API writes that notify does not know yet. Each belongs to another module (the party
- * invites, B30 takes and moderation) and needs its own catalogue row and words; this part (plg3n1)
+ * Types the API writes that notify does not know yet. Each belongs to another module (B30
+ * takes and moderation) and needs its own catalogue row and words; this part (plg3n1)
  * only covers the group loop. The list must only shrink: a new type that is not here fails the test.
  */
 const OPEN_GAPS = new Set([
-  "party_accepted",
-  "party_cancelled",
-  "party_declined",
-  "party_join_request",
-  "party_message",
-  "party_rsvp",
-  "party_updated",
   "take_comment",
   "take_comment_reply",
   "take_reply",
@@ -99,6 +92,34 @@ describe("every type the API writes is known to notify", () => {
   it("no type is written that notify does not know, apart from the listed gaps", () => {
     const unknown = [...written.keys()].filter((t) => !isKnownType(t) && !OPEN_GAPS.has(t)).sort();
     expect(unknown, `unknown to notify (add a catalogue row and words): ${unknown.join(", ")}`).toEqual([]);
+  });
+
+  it("every party notice the server writes is known, with words, and no party type may be a gap again", () => {
+    const party = [...written.keys()].filter((t) => t.startsWith("party_")).sort();
+    // The scan finds them all, so this cannot pass by finding nothing.
+    expect(party).toEqual(["party_accepted", "party_cancelled", "party_declined", "party_join_request", "party_message", "party_reminder", "party_rsvp", "party_updated"]);
+    for (const t of party) {
+      expect(isKnownType(t), t).toBe(true);
+      expect(hasTemplate(t), t).toBe(true);
+    }
+    expect([...OPEN_GAPS].filter((t) => t.startsWith("party_"))).toEqual([]);
+  });
+
+  it("a party type written anywhere in the parties module or by the database is known, however it is written", () => {
+    const names = new Set<string>();
+    for (const file of sourceFiles(join(SRC, "modules/parties"))) {
+      for (const m of readFileSync(file, "utf8").matchAll(/["'](party_[a-z_]+)["']/g)) names.add(m[1]!);
+    }
+    const dir = join(__dirname, "../../../supabase/migrations");
+    for (const f of readdirSync(dir)) {
+      for (const m of readFileSync(join(dir, f), "utf8").matchAll(/insert into public\.notifications[^;]*/g)) {
+        for (const n of m[0].matchAll(/'(party_[a-z_]+)'/g)) names.add(n[1]!);
+      }
+    }
+    // Tables and fields, not notices.
+    for (const t of ["party_details", "party_update", "party_rsvps"]) names.delete(t);
+    expect(names.has("party_cancelled")).toBe(true);
+    expect([...names].filter((t) => !isKnownType(t))).toEqual([]);
   });
 
   it("the listed gaps are still gaps (remove a type from the list when notify learns it)", () => {

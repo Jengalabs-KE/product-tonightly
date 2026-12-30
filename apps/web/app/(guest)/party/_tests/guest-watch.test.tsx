@@ -774,7 +774,7 @@ describe("every state says only what is true", () => {
     ["link off, had not answered", GONE, ["This link has expired."], ["Are you coming?", "full"]],
     ["RSVPs closed, had not answered", ok(view({}, { joinable: false, rsvpOpen: false, rsvpDeadline: "2029-12-29T09:00:00Z" })), ["RSVPs are closed"], ["RSVP by", "full"]],
     ["no approval asked, not answered", ok(view({}, { approvalNeeded: false })), ["The address is only for guests who answer Going or Maybe."], ["lets in"]],
-    ["no approval asked any more, but still waiting for room", ok(waiting({ approvalNeeded: false, joinable: false })), ["Amani hasn't let you in yet.", ONLY], ["who answer"]],
+    ["no approval asked any more, but still waiting for room", ok(waiting({ approvalNeeded: false, joinable: false })), ["Amani hasn't let you in yet.", "The address is only for guests on the list."], ["who answer", ONLY]],
     ["over, was let in, no address", ok(isIn(null, over)), ["This party is over", "Amani had you on the list."], ["hasn't added", "It shows here", "people going"]],
     ["called off: nobody is counted as going", ok(view({ rsvp: rsvp() }, { ...over, status: "cancelled" })), ["Amani called this party off"], ["people going", "Plus-one"]],
     ["told no: nothing asks for an answer", ok(view({ rsvp: rsvp({ accepted: false, declined: true }) }, { rsvpDeadline: "2030-01-04T09:00:00Z" })), ["Not this time"], ["RSVP by", "Plus-one"]],
@@ -811,4 +811,24 @@ it("what a failed reading means", () => {
   expect([e(404), e(410)].map(meaningOf)).toEqual(["gone", "gone"]);
   expect([e(403), e(400), new WrongPartyError()].map(meaningOf)).toEqual(["refused", "refused", "refused"]);
   expect([e(0), e(408), e(409), e(429), e(500), e(503), new TypeError("x"), new Error("x")].map(meaningOf)).toEqual(Array(8).fill("no-answer"));
+});
+
+describe("too few places left", () => {
+  it.each([
+    ["by the link", view(), "Only 2 places are left."],
+    ["on a second answer", isIn(), "Only 1 more place is left."],
+  ] as const)("%s: the page says what the server says, and the form stays", async (_, first, words) => {
+    saveSession(session());
+    await open(ok(first));
+    if (first.rsvp) await click("Change my answer");
+    else await click("Going");
+    await click("Me + 1");
+    onRsvp = no(409, "plan_full", words);
+    await click("Send RSVP");
+    await until(() => box.querySelector('[role="alert"]') !== null);
+    expect(sentRsvps).toHaveLength(1);
+    expect(box.querySelector('[role="alert"]')!.textContent).toBe(words);
+    expect(text()).not.toContain("is full");
+    expect(button("Send RSVP")).toBeTruthy();
+  });
 });

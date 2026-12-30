@@ -19,7 +19,7 @@ const MAIL_SUBJECT = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Dele
 export const dynamic = "force-dynamic";
 
 export default function DeleteAccount() {
-  const partyWords = partiesOn(process.env) ? " A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted, and those coming are told." : "";
+  const partyWords = partiesOn(process.env) ? " A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted, and those coming are told. Your answer to a party, with your first name, stays on its guest list until your account is deleted." : "";
   return (
     <LegalPage title="Delete your Plansy account.">
       <P>Plansy, by Nucleus Cloud Limited. You can delete your account in the app, or ask us here without the app. It is done within 14 days.</P>

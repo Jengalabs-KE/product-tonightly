@@ -9,7 +9,7 @@ type ContractPlace = ResponseOf<"searchPlaces">["places"][number];
 type ContractEvent = ResponseOf<"listEvents">["events"][number];
 import type { ArtKind } from "@tonightly/ui-native";
 import type { FeedItem, SearchResult } from "./routes";
-import { agoText, whenText, shortDate } from "./time";
+import { agoText, plainTimes, whenText, shortDate } from "./time";
 import {
   artFor, artVariant, brandWords, categoryWord, checked, distanceText, eventPrice, flagBadges, humanise, money, priceText,
   ratingText, sourceWords, travelText, type BadgeSpec, type Checked,
@@ -103,7 +103,7 @@ export function cardMatch(match: unknown, category: string | null): CardMatch | 
   const m = match as { score?: unknown; reason?: unknown; signals?: { taste?: unknown } | null };
   const score = num(m.score);
   const percent = score !== null && score >= 0 && score <= 1 && num(m.signals?.taste) !== null ? Math.round(score * 100) : null;
-  const words = str(m.reason)?.trim() || null;
+  const words = plainTimes(str(m.reason)?.trim() ?? "") || null;
   const reason = words && words.toLowerCase() !== (category ?? "other").toLowerCase() ? words : null;
   return percent === null && reason === null ? null : { percent, reason };
 }

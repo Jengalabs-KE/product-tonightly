@@ -9,8 +9,9 @@ import { View } from "react-native";
 import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
 import { useOwnPage } from "@/src/shell/onePerson";
 import { Screen } from "@/src/shell/Screen";
-import { Button, Field, Notice, Pressable, Text, radius, space, useTheme } from "@/src/ui";
-import { NOTE, NOTHING_FOUND, PASTE_LABEL, PASTE_PLACEHOLDER, PICK_HEAD, SAVED_LINE, SAVE_FAILED, SAVE_LABEL, SEARCH_FAILED, SIGN_IN_LINE, SUBTITLE, TITLE, placeQuery, readPasted, saveBody, sharedText } from "./model";
+import { Button, Field, IconButton, Notice, Pressable, Text, radius, space, useTheme } from "@/src/ui";
+import { categoryWord } from "../hub/words";
+import { NOTE, NOTHING_FOUND, PASTE_LABEL, PASTE_PLACEHOLDER, PICK_HEAD, SAVE_FAILED, SAVE_LABEL, SEARCH_FAILED, SIGN_IN_LINE, SUBTITLE, TITLE, placeQuery, readPasted, saveBody, savedLine, sharedText } from "./model";
 import { forgetKeptLink, keepLink, readKeptLink, type KeptLink } from "./kept";
 
 export type FoundPlace = ResponseOf<"searchPlaces">["places"][number];
@@ -35,6 +36,17 @@ export function SaveLinkScreen() {
     analytics.track("place_saved", { target: "place" });
   }, [analytics, api]);
   const { kv } = useShell();
+  // Area names tell two places with one name apart. Without them the list still works.
+  const [areaNames, setAreaNames] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let live = true;
+    api.call("listAreas", { query: { city: "nairobi" } })
+      .then((r) => live && setAreaNames(Object.fromEntries(r.areas.map((a) => [a.id, a.name]))))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [api]);
   const shared = sharedText({ url: typeof params.url === "string" ? params.url : undefined, text: typeof params.text === "string" ? params.text : undefined });
   const [restored, setRestored] = useState<KeptLink | null>(null);
   const opened = useRef(false);
@@ -56,19 +68,22 @@ export function SaveLinkScreen() {
       search={search}
       save={save}
       signedIn={signedIn}
+      areaNames={areaNames}
       onSignIn={(draft) => void keepLink(kv, draft).then(() => router.push("/sign-in" as never))}
       onDone={() => (router.canGoBack() ? router.back() : router.replace("/tonight" as never))}
     />
   );
 }
 
-export function SaveLinkView({ initial = "", kept = null, search, save, signedIn, onSignIn, onDone }: {
+export function SaveLinkView({ initial = "", kept = null, search, save, signedIn, areaNames = {}, onSignIn, onDone }: {
   initial?: string;
   /** The search words and picked place from before sign-in. */
   kept?: KeptLink | null;
   search: SearchPlaces;
   save: SavePlace;
   signedIn: boolean;
+  /** Area id to area name. */
+  areaNames?: Record<string, string>;
   onSignIn: (draft: KeptLink) => void;
   onDone: () => void;
 }) {
@@ -111,22 +126,32 @@ export function SaveLinkView({ initial = "", kept = null, search, save, signedIn
     }
   };
 
+  // Back goes where Done goes: to the page that opened this one, or to Today after a share.
+  const head = (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: space[2] }}>
+      <IconButton icon="caret-left" label="Back" onPress={onDone} />
+      <Text variant="title-1" heading style={{ flex: 1 }}>{TITLE}</Text>
+    </View>
+  );
   if (state === "saved") {
     return (
-      <Screen testID="save-link" header={{ title: TITLE }} bottom={<Button full onPress={onDone} testID="save-link-done">Done</Button>}>
-        <Notice tone="success" icon="seal-check">{SAVED_LINE}</Notice>
+      <Screen testID="save-link" bottom={<Button full onPress={onDone} testID="save-link-done">Done</Button>}>
+        <View style={{ gap: space[3] }}>
+          {head}
+          <Notice tone="success" icon="seal-check">{savedLine(pick?.name ?? "the place")}</Notice>
+        </View>
       </Screen>
     );
   }
   return (
     <Screen
       testID="save-link"
-      header={{ title: TITLE }}
       bottom={signedIn
         ? <Button full disabled={!link || !pick} loading={state === "saving"} onPress={onSave} testID="save-link-save">{SAVE_LABEL}</Button>
         : <Button full onPress={() => onSignIn({ pasted, term, pick })} testID="save-link-sign-in">Sign in</Button>}
     >
       <View style={{ gap: space[3] }}>
+        {head}
         <Text variant="callout" color="text-muted">{SUBTITLE}</Text>
         <Field
           label={PASTE_LABEL}
@@ -152,21 +177,24 @@ export function SaveLinkView({ initial = "", kept = null, search, save, signedIn
                 <Button kind="tinted" size="sm" onPress={() => { setFound(null); setTries((n) => n + 1); }} testID="save-link-search-retry">Try again</Button>
               </View>
             ) : null}
-            {listed.map((p) => (
+            {listed.map((p) => {
+              const about = [categoryWord(p.category, p.subcategory), p.areaId ? areaNames[p.areaId] : null].filter((x): x is string => !!x);
+              return (
               <Pressable
                 key={p.id}
                 feedback="dim"
                 role="radio"
                 aria-checked={pick?.id === p.id}
-                aria-label={p.name}
+                aria-label={[p.name, ...about].join(", ")}
                 onPress={() => setPick(p)}
                 style={{ minHeight: 56, paddingHorizontal: space[4], justifyContent: "center", borderRadius: radius.md, borderWidth: 2, borderColor: pick?.id === p.id ? c.primary : c.hair, backgroundColor: c.surface }}
                 testID={`save-link-place-${p.id}`}
               >
                 <Text variant="headline">{p.name}</Text>
-                <Text variant="footnote" color="text-muted">{p.subcategory ?? p.category}</Text>
+                <Text variant="footnote" color="text-muted">{about.join(" · ")}</Text>
               </Pressable>
-            ))}
+              );
+            })}
             <Text variant="footnote" color="text-muted">{NOTE}</Text>
           </View>
         ) : null}

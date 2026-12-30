@@ -9,7 +9,7 @@ import { explorePicksPort } from "../pitches/candidates";
 import { refuseAfterNo } from "../consents/switch";
 import { lightClean, redactPII, SuggestAgent, totalUsd, type TakeDraft } from "./agents";
 import type { AskHandlers } from "./binder";
-import { SAID_NO, tillyMay } from "./said-no";
+import { NO_YES, SAID_NO, saidYes, tillyMay } from "./said-no";
 import { askRuntime } from "./runtime";
 import { paidStep } from "./paid";
 import { askerOf, quotaOf, transcribe } from "./stream";
@@ -74,7 +74,8 @@ export const askHandlers: AskHandlers = {
     const refusal = async (): Promise<string | null> => {
       if (await agentOff(deps, "take_helper", ASK_CITY)) return OFF.takeDraft;
       const may = await tillyMay(deps, user.userId);
-      return may === "no" ? SAID_NO.takeDraft : may === "unknown" ? OFF.takeDraft : null;
+      if (may !== "go") return may === "no" ? SAID_NO.takeDraft : OFF.takeDraft;
+      return body.voicePath && !(await saidYes(deps, user.userId)) ? NO_YES.takeVoice : null;
     };
     const refused = await refusal();
     if (refused) {
@@ -102,7 +103,8 @@ export const askHandlers: AskHandlers = {
       const late = await refusal();
       if (late) throw unavailable(late);
     }
-    const step = await paidStep(rt, user.userId, "asks", rt.est.takeDraft, async () => {
+    // Only a saved yes lets the words go to a model.
+    const step = !(await saidYes(deps, user.userId)) ? ({ ok: false, why: "no_yes" } as const) : await paidStep(rt, user.userId, "asks", rt.est.takeDraft, async () => {
       const r = await rt.tilly.takeHelper.draft({ authorId: user.userId, placeId: body.placeId, text: transcript });
       // A call that failed after it was sent may have been billed: the estimate stays booked.
       if (r.draft.maybeBilled) return { value: r.draft, actual: rt.est.takeDraft };
@@ -124,7 +126,7 @@ export const askHandlers: AskHandlers = {
         scores: [],
         tags: [],
         privacyWarnings: /(?:\+?254|\b0)[\s-]?(?:7|1)\d{2}[\s-]?\d{3}[\s-]?\d{3}\b/.test(transcript) ? ["Your note has a phone number. Remove it before posting?"] : [],
-        checks: ["Draft help is busy right now; this is your note with filler words removed."],
+        checks: [!step.ok && step.why === "no_yes" ? NO_YES.takeText : "Draft help is busy right now; this is your note with filler words removed."],
       };
     }
     return { heard, transcript: draft.transcript, text: draft.text, scores: draft.scores, tags: draft.tags, privacyWarnings: draft.privacyWarnings, checks: draft.checks };

@@ -148,9 +148,9 @@ test('the founder\'s company details are filled in; what is still open is marked
   assert.match(t, /Registered office: \[to be confirmed: address\]/);
   // PUBLIC_CONTACT_EMAIL is empty in this build, so the company inbox is used.
   assert.match(html, /<a href="mailto:support@nucleus\.business"[^>]*>support@nucleus\.business<\/a>/);
-  // AI providers are named (Apple 5.1.2(i)), none receives data yet, and the page does not promise "no training".
+  // AI providers are named (Apple 5.1.2(i)), a question goes to one only after a yes, and the page does not promise "no training".
   assert.match(t, /Groq, Inc\., Cerebras Systems Inc\. and Google LLC \(the Gemini API\)/);
-  assert.match(t, /Today no AI provider receives any of your data/);
+  assert.match(t, /your question can go to an outside AI model, but only after you say yes to Tilly\./);
   assert.match(t, /never get your phone number, your contacts or your precise location/);
   assert.ok(!/forbid training/.test(t), 'the page promises the AI providers will not train on the data');
   // No phone numbers.
@@ -203,6 +203,171 @@ test('delete-account words: what is called off, what stays, and the album goes w
   for (const file of ['privacy/app.astro', 'delete-account/index.astro']) {
     assert.match(readFileSync(join(site, 'src/pages', file), 'utf8'), /A party you host that others have joined or answered stays for them\./, file);
   }
+});
+
+test('the notices say what is so today about contacts, voice, Tilly, votes and who can reach the data', () => {
+  const app = text(read('privacy/app/index.html'));
+  assert.match(app, /today the app does not read your contacts/);
+  assert.ok(!/The app reads the numbers on your phone/.test(app), 'the page says contacts are read');
+  assert.match(app, /Voice notes, for Tilly and for reviews, are not switched on yet/);
+  assert.ok(!/answers we prepared in advance/.test(app), 'the page says the answers are prepared');
+  assert.match(app, /Tilly works by fixed rules on our own servers/);
+  assert.match(app, /Of the votes, only the totals\./);
+  assert.match(app, /Today our servers do not take them in or keep them\./);
+  assert.match(app, /App use events Not kept today\. Once our servers take them in: 30 days/);
+  assert.ok(!/only you can read/.test(app), 'the page says nobody at the company can reach the data');
+  assert.match(app, /The people who run our servers can reach the database\./);
+});
+
+test('the app notice covers Plansy in a browser', () => {
+  const html = read('privacy/app/index.html');
+  const app = text(html);
+  assert.match(html, /<h2 id="browser"[^>]*>Plansy in a browser<\/h2>/);
+  assert.match(app, /for Plansy in a browser, and for plan links/);
+  assert.match(app, /a cookie says so for up to 60 days/);
+  assert.match(app, /When a map loads, it gets your internet address and the part of the map you look at\./);
+  assert.match(app, /It never asks your browser for your position/);
+  assert.match(app, /The website does not ask you first\./);
+});
+
+test('the keep times the nightly clean-up holds are all in the table', () => {
+  const app = text(read('privacy/app/index.html'));
+  for (const row of [
+    /what it did 12 months\./, /We clear a review you delete after 14 days\./, /Posters you send us 30 days after we decide/,
+    /Testers' feedback 3 years/, /Testers' invite codes 30 days/, /Sign-in codes 1 day/, /Sign-ins that have ended 30 days/,
+    /to limit too many tries 2 days/, /to spot fake reviews 90 days/,
+  ]) assert.match(app, row);
+});
+
+test('the words on AI providers hold with live answers on and off, and everyone who has not said yes is left out', () => {
+  const app = text(read('privacy/app/index.html'));
+  // Whether live answers are on is a setting, so the page may not say that they are off.
+  assert.ok(!/Today no AI provider|None of them receives anything|When we switch live answers on/.test(app), 'the page rests on a setting');
+  assert.match(app, /If you said no, have not answered or are signed out, your question does not go to one\./);
+  assert.match(app, /help with writing a review: the words you give for it can go to the same providers, only after you say yes to Tilly\./);
+  assert.match(app, /a venue's answer to your table request, the same providers can get that answer and the date, the time and how many people\./);
+  assert.match(app, /Until you say yes, Tilly answers there by fixed rules only, and no AI provider gets your question\./);
+  assert.match(app, /only if we switch on live search, and only after you say yes to Tilly\./);
+  assert.match(app, /Only if we switch on live answers, and only after you say yes to Tilly\./);
+  assert.match(app, /if we switch on live web search, and only after you say yes to Tilly/);
+});
+
+test('what a browser keeps, and that picks made for you need a yes, are said in full', () => {
+  const app = text(read('privacy/app/index.html'));
+  assert.match(app, /the plan's title, its day and when you opened it\./);
+  assert.match(app, /places and events you save .*? the plan links you opened, and small settings and marks that make the site work, and, until you close the tab, what you typed before you sign in\./);
+  assert.match(app, /Only with your yes\. We also use the tastes you pick and the places you have been\./);
+});
+
+test('the website notice says that our email company may get a form, and that a person deletes entries once a month', () => {
+  const page = text(read('privacy/index.html'));
+  assert.match(page, /A notice of each form may also go to our own mail box, with what you sent in it\. So the company that carries our email may receive it too\./);
+  assert.match(page, /It may also get what you send by a form, because a notice of each form may go to our own mail box\./);
+  assert.ok(!/the company that runs our email if you write to us/.test(page), 'the page says our email company gets emails only');
+  assert.match(page, /we'll delete your details\. A person does that by hand, once a month\./);
+  assert.match(page, /No entry goes by itself\. A person deletes the entries at Netlify by hand, once a month\./);
+  assert.match(page, /that copy can stay longer, until a person deletes it\./);
+});
+
+test('the times on the removal page are those of the website notice', () => {
+  const privacy = text(read('privacy/index.html'));
+  const html = read('takedown/index.html');
+  const page = text(html);
+  const when = privacy.match(/we'll delete your details\. A person does that by hand, ([^.]+)\./)?.[1];
+  assert.equal(when, 'once a month');
+  const longest = privacy.match(/for up to about (a month) after the times above, or after you ask\./)?.[1];
+  assert.ok(longest);
+  // After sending, and beside the form: details typed into a form go by hand, at the time the notice gives.
+  const sent = text(html.match(/<div class="success"[\s\S]*$/)![0]);
+  assert.ok(sent.includes(`We delete waitlist details, and other details you sent with our forms, by hand, ${when}.`));
+  assert.ok(page.includes(`A person deletes waitlist details by hand, ${when}. So yours can stay for up to about ${longest} after you ask.`));
+  assert.ok(page.includes(`delete details you sent with another of our forms, a person does that by hand, ${when}.`));
+  // No sentence gives such details a time in hours; a listing keeps its 24.
+  for (const s of page.split(/(?<=[.?!])\s/)) if (/waitlist|details you sent/.test(s)) assert.doesNotMatch(s, /hour/, s);
+  assert.doesNotMatch(page, /act on this within/);
+  assert.match(sent, /We act on a listing, event, photo or text, or a page we read, within 24 hours\./);
+  assert.match(page, /Within 24 hours we remove or correct a listing, event, photo or text, or tell you why we can't\./);
+  assert.match(page, /stop reading your page or account, we stop within 24 hours, and for good\./);
+  assert.match(page, /Something else\? If it is about a listing, we act within 24 hours\./);
+  // The page on deleting an account names 14 days for the app, and the same time as the notice for the forms.
+  assert.ok(text(read('delete-account/index.html')).includes(`We do it within 14 days. What you sent with a form on our website can take longer: a person deletes that by hand, ${when}. ${MAIL_BOX}`));
+});
+
+const MAIL_BOX = 'If a notice of your form went to our mail box, that copy can stay longer';
+// A notice of a form can be in our mail box, so the month is not the whole of it. Every place that names the month says so.
+const MONTH_PAGES: Array<[string, number]> = [['takedown/index.html', 3], ['delete-account/index.html', 1]];
+
+test('wherever the month is named for details from a form, the page also says that a mailed copy can stay longer', () => {
+  const pages = readdirSync(out, { recursive: true, encoding: 'utf8' }).filter((p) => p.endsWith('.html'));
+  const naming = pages.filter((p) => /once a month/.test(text(read(p)))).map((p) => p.replace(/\\/g, '/')).sort();
+  assert.deepEqual(naming, [...MONTH_PAGES.map(([p]) => p), 'privacy/index.html'].sort());
+  for (const p of naming) assert.ok(text(read(p)).includes(MAIL_BOX), p);
+  // On the pages with a short text, each sentence with the month is followed by it.
+  for (const [p, n] of MONTH_PAGES) {
+    const t = text(read(p));
+    assert.equal(t.split('once a month').length - 1, n, `${p}: places that name the month`);
+    assert.equal(t.split(`${MAIL_BOX}.`).length - 1, n, `${p}: places that name the mail box`);
+  }
+});
+
+const REQUEST_KEPT = 'We keep a removal request itself, and what we did, for 7 years.';
+/** Both pages say how long a removal request is kept, once each, with the time that the website notice gives. */
+function requestKept(page: (p: string) => string) {
+  const notice = text(page('privacy/index.html'));
+  const years = notice.match(/We keep the request and what we did for (\d+ years), to show we acted\./)?.[1];
+  assert.ok(years && REQUEST_KEPT.endsWith(`for ${years}.`), 'the website notice gives another time');
+  const sent = text(page('takedown/index.html').match(/<div class="success"[\s\S]*$/)![0]);
+  return { sent: sent.split(REQUEST_KEPT).length - 1, deleteAccount: text(page('delete-account/index.html')).split(REQUEST_KEPT).length - 1 };
+}
+
+test('after sending a removal request, the page says how long the request is kept', () => {
+  assert.equal(requestKept(read).sent, 1);
+});
+
+test('delete-account says how long a removal request is kept', () => {
+  assert.equal(requestKept(read).deleteAccount, 1);
+});
+
+test('in the build with our own database, neither the month nor the mail box is named, and a removal request is kept as long', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'plansy-site-db-'));
+  try {
+    const build = spawnSync(process.execPath, [join(site, 'node_modules/astro/astro.js'), 'build', '--outDir', dir], {
+      cwd: site,
+      encoding: 'utf8',
+      env: { ...process.env, PUBLIC_CONTACT_EMAIL: '', PUBLIC_STORE: 'supabase', PUBLIC_SUPABASE_URL: 'https://db.example.test', PUBLIC_SUPABASE_ANON_KEY: 'made-up', PARTIES: '' },
+      timeout: 240_000,
+    });
+    assert.equal(build.status, 0, `astro build failed:\n${build.stdout}\n${build.stderr}`);
+    for (const p of readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.html'))) {
+      assert.doesNotMatch(text(readFileSync(join(dir, p), 'utf8')), /once a month|went to our mail box/, p);
+    }
+    const gone = text(readFileSync(join(dir, 'delete-account/index.html'), 'utf8')).replace(/ ([.,:])/g, '$1');
+    assert.match(gone, /What you sent with a form on our website can take longer\./);
+    assert.deepEqual(requestKept((p) => readFileSync(join(dir, p), 'utf8')), { sent: 1, deleteAccount: 1 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('no page says for a short time, or promises an automatic answer, and the community rules carry no note of ours', () => {
+  assert.doesNotMatch(text(read('privacy/app/index.html')), /for a short time/);
+  assert.doesNotMatch(text(read('takedown-policy/index.html')), /reference number|\(automatic\)/);
+  const rules = text(read('community-rules/index.html'));
+  assert.doesNotMatch(rules, /not live yet|you tell us who is in it|hide the photo at once/);
+  assert.match(rules, /use Report\s?\. A person checks your report\./);
+});
+
+test('the app notice names our email company, and rules only with live answers off', () => {
+  const app = text(read('privacy/app/index.html'));
+  assert.match(app, /With live answers off, Tilly works by fixed rules on our own servers, and picks from the places and events we list\. For that, no AI provider gets your question\./);
+  assert.match(app, /The company that carries our email What you write if you email us To read it and answer you\./);
+});
+
+test('the website notice says what comes with a form, and that booking requests have not started', () => {
+  const page = text(read('privacy/index.html'));
+  assert.match(page, /with the time you opened the form/);
+  assert.match(page, /your tick that you organise it or may list it/);
+  assert.match(page, /when booking requests start, to send them to you on WhatsApp, .*? We do not send them yet\./);
 });
 
 // The store pages (8 Dec 2026): Apple needs a support URL; Google needs a deletion page and child safety standards.

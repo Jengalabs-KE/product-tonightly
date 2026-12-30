@@ -5,6 +5,7 @@ import { Badge, ExploreSourceLine, Text, TrustLabel } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { SaveButton } from "@/src/consumer/components/PlaceActions";
 import type { CardView } from "./model";
+import "./ask.css";
 
 export function AskCard({ card }: { card: CardView }) {
   return (
@@ -18,7 +19,7 @@ export function AskCard({ card }: { card: CardView }) {
       </span>
       <Text variant="caption" color="muted" as="p">{card.checked ?? "Not checked"}</Text>
       {card.why ?<Text variant="body" color="text-2" as="p">{card.why}</Text> : null}
-      <div data-testid="card-sources" style={{ display: "flex", flexDirection: "column", gap: "0.125rem" }}>
+      <div data-testid="card-sources" className="c-ask-sources" style={{ display: "flex", flexDirection: "column", gap: "0.125rem" }}>
         {card.sources.map((s, i) => <ExploreSourceLine key={`${s.name}-${i}`} source={s.name} checked={s.checked} href={s.href} />)}
       </div>
       <div className="c-card-actions">

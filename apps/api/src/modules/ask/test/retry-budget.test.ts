@@ -6,7 +6,7 @@ import { compatFromEnv } from "../../../../../../services/agents/src/model/confi
 import { totalUsd } from "../agents";
 import { paidStep } from "../paid";
 import { setAskRuntime } from "../runtime";
-import { askEnv, call, member, seedTagged, type AskEnv } from "./helpers";
+import { askEnv, call, yesMember as member, seedTagged, type AskEnv } from "./helpers";
 
 let env: AskEnv;
 

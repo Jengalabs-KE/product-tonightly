@@ -40,7 +40,7 @@ export function TopBar() {
         </nav>
         <div className="c-top-ask"><AskForm id="top-ask" /></div>
         <div className="c-top-end">
-          <ButtonLink href="/get-the-app" variant="secondary" size="sm" icon="device-mobile" className="c-top-app">Get the app</ButtonLink>
+          <ButtonLink href="/get-the-app" variant="secondary" size="sm" icon="device-mobile" className="c-top-app">About the app</ButtonLink>
           {state.status === "signed-in" ? (
             <Link href="/me" className="c-avatar-link" aria-label={`Your profile, ${state.me.firstName ?? "you"}`}>
               <Avatar name={state.me.firstName ?? "You"} size={36} decorative />

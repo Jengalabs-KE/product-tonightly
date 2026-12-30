@@ -90,7 +90,7 @@ export function webLink(raw: string | null | undefined): string | null {
   if (u.protocol !== "https:" && u.protocol !== "http:") return null;
   if (u.username || u.password) return null;
   const host = u.hostname.replace(/\.$/, "");
-  if (!host.includes(".") || host.startsWith("[") || /^[\d.]+$/.test(host) || /\.(localhost|local|internal)$/.test(host)) return null;
+  if (!host.includes(".") || host.startsWith("[") || /^[\d.]+$/.test(host) || /(^|\.)(localhost|local|internal|intranet|private|home|lan|corp|home\.arpa|localdomain)$/.test(host)) return null;
   return u.toString();
 }
 

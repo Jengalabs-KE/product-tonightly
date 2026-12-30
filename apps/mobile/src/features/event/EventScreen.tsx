@@ -140,6 +140,10 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
   const start = cityParts(new Date(event.startsAt), event.timeZone);
   const fresh = checked(event.lastChecked, "event", now);
   const ticket = webLink(event.ticketUrl);
+  const source = event.source;
+  const sourceUrl = source?.url?.startsWith("https://") ? webLink(source.url) : null;
+  // With "via NAME" on the page, no other line says anything about a source.
+  const labelWords = !source ? LABEL_WORDS[event.label] : event.label === "found" ? "Check details before you buy." : event.label === "unconfirmed" ? LABEL_WORDS.unconfirmed : null;
   const status = STATUS[event.status];
   const ended = new Date(event.endsAt ?? event.startsAt).getTime() < now.getTime() - 3 * 3600_000;
   const target = { eventId: event.id };
@@ -156,6 +160,10 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
     analytics.track("ticket_link_tapped", { affiliate: false }, target);
     const ok = await openOut(ticket, "ticket", (kind) => analytics.track("outbound_link_tapped", { kind, affiliate: false }, target));
     if (!ok) setNotice("That link didn't open on this phone.");
+  };
+  const openSource = async () => {
+    // Not counted: the tracking plan has no kind for a source link.
+    if (sourceUrl && !(await openOut(sourceUrl, "ticket", () => undefined))) setNotice("That link didn't open on this phone.");
   };
   const share = async () => {
     const web = process.env.EXPO_PUBLIC_WEB_URL;
@@ -226,9 +234,16 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
           {!ended && !event.bookingNote && ticketAlertOffered(event, now) ? <FreedAlertRow target={{ kind: "ticket", eventId: event.id }} name={event.title} /> : null}
           <View style={{ gap: space[2] }}>
             <TrustMark kind={event.label} />
-            <Text variant="body" color="text-2">{LABEL_WORDS[event.label]}</Text>
+            {source ? (
+              sourceUrl ? (
+                <Pressable role="link" feedback="dim" aria-label={`via ${source.name}`} accessibilityHint="Opens the event there" onPress={() => void openSource()} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start", maxWidth: "100%" }} testID="event-source">
+                  <Text variant="body" color="primary-text" style={{ textDecorationLine: "underline" }}>{`via ${source.name}`}</Text>
+                </Pressable>
+              ) : <Text variant="body" color="text-2">{`via ${source.name}`}</Text>
+            ) : null}
+            {labelWords ? <Text variant="body" color="text-2">{labelWords}</Text> : null}
             <ProofLine text={fresh.text} stale={fresh.stale} />
-            <Text variant="footnote" color="text-muted">{`Source: ${event.organiserName ? brandWords(event.organiserName) : event.label === "found" ? "a public page" : event.label === "verified" ? "organiser not named" : "not confirmed yet"}`}</Text>
+            {source ? null : <Text variant="footnote" color="text-muted">{`Source: ${event.organiserName ? brandWords(event.organiserName) : event.label === "found" ? "a public page" : event.label === "verified" ? "organiser not named" : "not confirmed yet"}`}</Text>}
           </View>
           {notice ? <Notice tone="error" icon="warning-circle">{notice}</Notice> : null}
 

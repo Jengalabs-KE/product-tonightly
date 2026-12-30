@@ -80,6 +80,7 @@ NODE_PATH=../../node_modules/.pnpm/playwright-core@1.65.1/node_modules node src/
 
 ## Not done here
 
+- Tilly's request that was drafted and never sent is no booking (`serverBookings.ts`, `unsent`). What the page says for each state of the server is in `booking/words.ts` (`waitWords`, `endWords`), held by `__tests__/bookingStates.test.tsx`.
 - The server does not give the name of the person who recorded a booking, so "Booked by" names the plan's organiser.
 - Contact matching needs B09's `matchContacts` route; until then the phone hashes and sends nothing.
 - Tilly's picks show when Tilly (B28) adds them to the pool; the "3 similar places" re-plan option

@@ -1,5 +1,49 @@
 # Status
 
+## 30 Dec 2026: the small findings of the phone sign-up (pxwalk8)
+
+The phone's sign-up reads and works better in many small places, and its last page says what is still on this phone. A code that was refused too often is not offered as just sent. No limit on codes or tries changed. No server code, no database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk8-fix1.md`.
+
+## 30 Dec 2026: room under the size limit on Activity and Plans (pxsize2)
+
+The pages Activity and Plans of the website load about 42 KB less at the start, and so do the pages that share their code. Rules that check a kept plan are light and held to the full ones by a test. No server code, no database step, no new package. Three small findings have their rows in docs/OPEN-ITEMS.md. See `.handover/pxsize2.md`.
+
+## 30 Dec 2026: the small findings of finding places on the web (pxwalk1)
+
+Every list with a filter goes to its true end, page by page, and the words say only what is known. Pictures and areas read right. No server code, no database step. The search function itself still looks only at the nearest places before it filters; that is mended in its own piece before the test site is filled. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk1-fix2.md`.
+
+## 30 Dec 2026: room on the plan page of the website (pxsize)
+
+The plan page loads less before the first screen, so there is room under the size limit again. The question about the terms comes in time on a slow line, and a link opens at once. After a vote by key the keyboard goes on to the next card. No server code, no database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxsize-fix2.md`.
+
+## 30 Dec 2026: the phone says about a booking only what is so (pxtrue1)
+
+A request, a wait for the organiser's yes, a booking of one's own and a cancelled one each have their own true words, for the organiser and for friends. An offer that changes under the finger is not taken. The booking switch is off and was not touched. No database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxtrue1-fix2.md`.
+
+## 30 Dec 2026: the privacy pages say what is so (pxpriv1)
+
+The website, the app's notice and the web app name the same times and the same rules, and a test compares them. A person who said no to an outside service is told so by the server too. No database step. What is left has its rows in docs/OPEN-ITEMS.md; some points are for the advocate. See `.handover/pxpriv1-fix4.md`.
+
+## 30 Dec 2026: the small findings of finding places on the phone (pxwalk9)
+
+The way back stands under the status bar on every page of a search and can be tapped. "Write a Take" opens from a place, for that place, and sends once. Words in another alphabet get a true answer. No server code, no database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk9-fix1.md`.
+
+## 30 Dec 2026: an event says where it comes from (pxvia1)
+
+An event that came from a partner names that partner, and the name carries a link only when the link is that partner's own. No link leads into an inside network. No new package, no database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxvia1-fix2.md`.
+
+## 30 Dec 2026: form entries are kept as long as the privacy page says, and no longer (pxpriv2)
+
+One database step: 20261224090600. Each night the entries of the website's own forms lose their words and their contact when their time is over; what is still open, or belongs to a listing that shows, stays. No screen changes. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxpriv2-fix1.md`.
+
+## 30 Dec 2026: the open web page of a party guest (pxparty2)
+
+Parties stay switched off. The page of a guest and of a host says what is so in every state that the server can give, held by a table of 9,872 states, and the address shows only to those who may see it. Web app only: no server code, no database step. Before parties are switched on, the rows marked so in docs/OPEN-ITEMS.md must be done. See `.handover/pxparty2-fix2.md`.
+
+## 30 Dec 2026: the small findings of a first visit to the web app (pxwalk2)
+
+The terms open in a new tab, so a typed number stays. The link under an Ask card is easy to tap and covers nothing. "I'm interested" works when the plan answers late, and it is not offered to a web guest. "Get the app" is now "About the app", because there is no app yet. No server code, no database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk2-fix1.md`.
+
 ## 30 Dec 2026: the small findings of the staff console walk (pxwalk15)
 
 The console says things in words, not in codes, and a test holds it. A listing is found by its whole name, also with brackets or a comma. An appeal shows the reason of its own decision. Pausing everything and giving the founder role ask first; correcting a fact needs a reason. No role changed, no database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk15-fix1.md`.

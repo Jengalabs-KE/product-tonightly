@@ -1,6 +1,6 @@
 /**
  * The place page (screen 16, flow F-3): photo, name, badges, category, area, price, open now;
- * ratings by source and the freshness line; the action row (Book, Pitch to a plan, Save, Review,
+ * ratings by source and the freshness line; the action row (Book, Pitch to a plan, Save, Write a Take,
  * Directions); tabs Overview, Menu, Reviews, Events; "Report a problem" and "Claim this page" at the bottom.
  */
 import type { ResponseOf } from "@tonightly/contracts";
@@ -27,6 +27,7 @@ import type { MenuResponse, PlaceRatings, Take } from "../explore/hub/routes";
 import { useSaves } from "../explore/hub/saves";
 import { notifyAfterSaveScroll } from "../suggest/afterSave";
 import { agoText, shortDate } from "../explore/hub/time";
+import { nav } from "../me/nav";
 import { useAsync, useHubSource, useWho } from "../explore/hub/useHub";
 import { bookingWords, brandWords, categoryWord, checked, priceText, ratingText } from "../explore/hub/words";
 import { ItemRow } from "../explore/components/ItemCard";
@@ -88,11 +89,18 @@ export function PlaceScreen() {
   const c = useTheme().colors;
   const router = useRouter();
   if (data.status === "error") {
-    const gone = data.error instanceof ApiCallError && data.error.status === 404;
+    const status = data.error instanceof ApiCallError ? data.error.status : 0;
+    // 404: no such place now. 400: the address is not a place's address at all. Neither mends by trying again.
+    const dead = status === 404 ? "This place isn't listed any more. It may have closed or been taken down." : status === 400 ? "We can't find that page." : null;
     return (
       <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + space[2], paddingHorizontal: space.gutter, gap: space[4] }}>
         <IconButton icon="caret-left" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
-        {gone ? <Notice tone="plain" icon="info">This place isn't listed any more. It may have closed or been taken down.</Notice> : <LoadError error={data.error} onRetry={data.reload} />}
+        {dead ? (
+          <View style={{ gap: space[3] }}>
+            <Notice tone="plain" icon="info">{dead}</Notice>
+            <Button kind="tinted" icon="magnifying-glass" onPress={() => router.push("/search" as never)}>Search Plansy</Button>
+          </View>
+        ) : <LoadError error={data.error} onRetry={data.reload} />}
       </View>
     );
   }
@@ -308,7 +316,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], marginTop: space[1] }} role="group" aria-label="Actions">
             <Button size="sm" kind="tinted" icon="map-pin" onPress={() => void directions()}>Directions</Button>
             <Button size="sm" kind="tinted" icon="heart" selected={saved} onPress={toggleSave}>{saved ? "Saved" : "Save"}</Button>
-            <Button size="sm" kind="tinted" icon="pencil-simple-line" onPress={() => setNotice("Write a Take after you go: Plansy asks you the morning after a plan. Writing one from here comes soon.")}>Write a Take</Button>
+            <Button size="sm" kind="tinted" icon="pencil-simple-line" onPress={() => router.push(nav.write({ kind: "place", id: place.id, name: place.name }) as never)}>Write a Take</Button>
           </View>
           {notice ? <Notice tone="plain" icon="info">{notice}</Notice> : null}
           {saves.error ? <Notice tone="error" icon="warning-circle">{saves.error}</Notice> : null}
@@ -417,10 +425,12 @@ function Overview({ place, width }: { place: Place; width: number }) {
   const now = new Date();
   const lines = weekLines(place.hours, now);
   const stale = isPlaceStale(place.lastVerified, now);
-  const how = bookingWords(place.bookingMethod);
+  // A closed place shows no hours and no way to book it: each would read as if you could still go.
+  const closed = place.status === "closed_temporarily" || place.status === "closed_permanently";
+  const how = closed ? null : bookingWords(place.bookingMethod);
   const facts = [
     how,
-    place.groupCapacity ? `Groups up to ${place.groupCapacity}` : null,
+    !closed && place.groupCapacity ? `Groups up to ${place.groupCapacity}` : null,
     ageLabel(place.ageLimit),
     place.opensOn ? `Opens ${shortDate(place.opensOn)} (date may change)` : null,
   ].filter(Boolean) as string[];
@@ -429,7 +439,7 @@ function Overview({ place, width }: { place: Place; width: number }) {
     <View style={{ gap: space[4] }} testID="overview-tab">
       {place.description ? <Text variant="body">{brandWords(place.description)}</Text> : null}
       {facts.length ? <View style={{ gap: space[1] }}>{facts.map((f) => <Text key={f} variant="body" color="text-2">{`• ${f}`}</Text>)}</View> : null}
-      <View style={{ gap: space[2] }}>
+      {closed ? null : <View style={{ gap: space[2] }}>
         <Text variant="headline" heading>{lines && stale ? "Usual hours" : "Opening hours"}</Text>
         {lines ? lines.map((l) => (
           <View key={l.day} style={{ flexDirection: "row", justifyContent: "space-between" }}>
@@ -440,7 +450,7 @@ function Overview({ place, width }: { place: Place; width: number }) {
         {lines && stale ? (
           <Text variant="footnote" color="text-muted">{place.lastVerified ? `Last ${freshnessLine(place, now).text.replace("Checked", "checked")}. They may have changed${place.bookingNote ? "." : ": call ahead."}` : `We haven't checked these hours.${place.bookingNote ? "" : " Call ahead."}`}</Text>
         ) : null}
-      </View>
+      </View>}
       {place.address ? <Text variant="body" color="text-2">{place.address}</Text> : null}
       <Surface flat>
         <AreaMap pins={[{ item, lat: place.location.lat, lng: place.location.lng, label: place.name }]} selected={item.key} onSelect={() => undefined} width={width} height={MAP_HEIGHT} still />

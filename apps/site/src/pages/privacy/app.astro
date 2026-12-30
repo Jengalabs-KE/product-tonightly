@@ -7,8 +7,8 @@ import PageIntro from '../../components/PageIntro.astro';
 import { CONTACT_EMAIL as email, COMPANY } from '../../lib/company.ts';
 import { partiesOn } from '../../lib/parties.ts';
 const parties = partiesOn(process.env);
-const updated = '24 December 2026';
-const version = 'App notice, draft 0.4';
+const updated = '30 December 2026';
+const version = 'App notice, draft 0.5';
 
 // Anything not decided yet. While this list has an entry the page shows the "draft" line.
 const open: string[] = [
@@ -24,7 +24,7 @@ const open: string[] = [
 const draft = open.length > 0;
 ---
 <Base title="Privacy in the Plansy app" description="What the Plansy app collects, why, who gets it, how long we keep it, how to delete your account, and your rights under Kenya's Data Protection Act 2019, in plain words.">
-  <PageIntro overline="Privacy" title="Your details in the app, in plain words." lead={`This is the privacy notice for the Plansy app on iPhone and Android, and for plan links opened in a browser. Last updated ${updated}.`}>
+  <PageIntro overline="Privacy" title="Your details in the app, in plain words." lead={`This is the privacy notice for the Plansy app on iPhone and Android, for Plansy in a browser, and for plan links opened in a browser. Last updated ${updated}.`}>
     <p class="lead">Our website has a separate notice for its forms: <a href="/privacy/">privacy on the website</a>.</p>
   </PageIntro>
 
@@ -38,7 +38,7 @@ const draft = open.length > 0;
 
       <h2 id="short">The short version</h2>
       <ul>
-        <li>The app asks before it uses your location, your contacts or your microphone. It asks the first time you use that feature. You can say no and still use the rest of the app.</li>
+        <li>The app asks before it uses your location, your contacts or your microphone. It asks the first time you use that feature. You can say no and still use the rest of the app. Finding friends from your contacts and voice notes are not switched on yet, so today it uses neither.</li>
         <li>We never sell your data and we never use it for ads. The app has no ad tools and sends nothing to outside analytics tools.</li>
         <li>Your allergies, diet and faith are used only to filter places. They are never shown to friends or venues.</li>
         <li>Plansy is for people aged 13 and over. If you're under 18, use it with a parent's or guardian's permission.</li>
@@ -67,7 +67,7 @@ const draft = open.length > 0;
             <tr role="row">
               <td role="cell" data-label="Permission">Contacts</td>
               <td role="cell" data-label="What we use it for">To find friends who already use Plansy.</td>
-              <td role="cell" data-label="What leaves your phone">Nothing today. The app reads the numbers on your phone and scrambles each one on the phone. Matching them with Plansy users is not switched on yet. When it is, only the scrambled codes will be sent, and we will throw away every code that does not match a Plansy user. We never message anyone unless you pick them and tap Send.</td>
+              <td role="cell" data-label="What leaves your phone">Nothing. This is not switched on yet: today the app does not read your contacts. When it is on, and only after you say yes, the app will read the numbers and scramble each one on the phone. Only the scrambled codes will be sent, and we will throw away every code that does not match a Plansy user. We never message anyone unless you pick them and tap Send.</td>
               <td role="cell" data-label="If you say no">Share a plan link instead.</td>
             </tr>
             <tr role="row">
@@ -79,7 +79,7 @@ const draft = open.length > 0;
             <tr role="row">
               <td role="cell" data-label="Permission">Microphone</td>
               <td role="cell" data-label="What we use it for">For a voice note of up to 60 seconds: a spoken question to Tilly, or a spoken review.</td>
-              <td role="cell" data-label="What leaves your phone">Spoken questions to Tilly are switched off in this version of the app, and no speech-to-text provider receives any audio yet. When voice is switched on, a speech-to-text provider (<span class="tbc">[to be confirmed]</span>) will turn the recording into text. We delete it once your review is posted, or after 7 days at most if you don't post it. It is not used to train AI.</td>
+              <td role="cell" data-label="What leaves your phone">Nothing. Voice notes, for Tilly and for reviews, are not switched on yet, and no speech-to-text provider receives any audio. When voice is switched on, a speech-to-text provider (<span class="tbc">[to be confirmed]</span>) will turn the recording into text. We will delete it once your review is posted, or after 7 days at most if you don't post it. We will not use it to train AI.</td>
               <td role="cell" data-label="If you say no">Type instead.</td>
             </tr>
             <tr role="row">
@@ -120,10 +120,10 @@ const draft = open.length > 0;
             <tr role="row"><td role="cell" data-label="What">"We're here", "I'm home safe" and "Did you go?" taps</td><td role="cell" data-label="Why we need it">So the people in your plan can see you got there and got home. No position from your phone is sent or kept. "We're here", or yes to "Did you go?", also saves the place or event and the date as a visit.</td><td role="cell" data-label="Our reason under the Act">Our contract with you</td><td role="cell" data-label="Can you say no?">Yes. Just don't tap.</td></tr>
             <tr role="row"><td role="cell" data-label="What">Table bookings: the place, date and time, how many people, the first name for the table, any note you add, and what the venue answers</td><td role="cell" data-label="Why we need it">To book the table you ask for.</td><td role="cell" data-label="Our reason under the Act">Our contract with you</td><td role="cell" data-label="Can you say no?">Yes. Book with the venue yourself.</td></tr>
             <tr role="row"><td role="cell" data-label="What">Bill split ("Square up"): amounts, who owes whom, paid marks, and the M-Pesa number of the person who paid</td><td role="cell" data-label="Why we need it">To work out shares. Plansy does not take or move any money. The payer's number is shown to the plan while the split is open and cleared once it is settled or dropped.</td><td role="cell" data-label="Our reason under the Act">Our contract with you</td><td role="cell" data-label="Can you say no?">Yes. Settle up outside the app.</td></tr>
-            <tr role="row"><td role="cell" data-label="What">Picks made for you: what you open, save, vote for and book</td><td role="cell" data-label="Why we need it">To personalise your feed and suggestions.</td><td role="cell" data-label="Our reason under the Act">Your consent (its own screen)</td><td role="cell" data-label="Can you say no?">Yes. You see popular picks instead.</td></tr>
+            <tr role="row"><td role="cell" data-label="What">Picks made for you: what you open, save, vote for and book</td><td role="cell" data-label="Why we need it">To personalise your feed and suggestions. Only with your yes. We also use the tastes you pick and the places you have been.</td><td role="cell" data-label="Our reason under the Act">Your consent (its own screen)</td><td role="cell" data-label="Can you say no?">Yes. You see popular picks instead.</td></tr>
             <tr role="row"><td role="cell" data-label="What">Push address, phone type, app version</td><td role="cell" data-label="Why we need it">To send notifications.</td><td role="cell" data-label="Our reason under the Act">Your consent</td><td role="cell" data-label="Can you say no?">Yes.</td></tr>
             <tr role="row"><td role="cell" data-label="What">Random device ID (kept scrambled) and your internet address</td><td role="cell" data-label="Why we need it">To keep the app working and stop fraud, spam and abuse. The device ID is random. It is not a hardware ID and says nothing about you.</td><td role="cell" data-label="Our reason under the Act">Our legitimate interest in a safe, working service</td><td role="cell" data-label="Can you say no?">No, while you use the app.</td></tr>
-            <tr role="row"><td role="cell" data-label="What">App use events: which screens and actions, with a random ID and the area you pick, never free text</td><td role="cell" data-label="Why we need it">To fix and improve the app. They go to our own servers only.</td><td role="cell" data-label="Our reason under the Act">Our legitimate interest. Using them to build your profile needs your picks-made-for-you consent.</td><td role="cell" data-label="Can you say no?">No for the basic count. Yes for your profile.</td></tr>
+            <tr role="row"><td role="cell" data-label="What">App use events: which screens and actions, with a random ID and the area you pick, never free text</td><td role="cell" data-label="Why we need it">To fix and improve the app. They go to our own servers only. Today our servers do not take them in or keep them. Plansy in a browser does not send them.</td><td role="cell" data-label="Our reason under the Act">Our legitimate interest. Using them to build your profile needs your picks-made-for-you consent.</td><td role="cell" data-label="Can you say no?">No for the basic count. Yes for your profile.</td></tr>
             <tr role="row"><td role="cell" data-label="What">Reports you make, and people you block</td><td role="cell" data-label="Why we need it">To keep the community safe.</td><td role="cell" data-label="Our reason under the Act">Our legitimate interest; legal duty</td><td role="cell" data-label="Can you say no?">Yes.</td></tr>
             <tr role="row"><td role="cell" data-label="What">Your consent answers (what you agreed to, which words, when)</td><td role="cell" data-label="Why we need it">To prove you agreed, or took it back.</td><td role="cell" data-label="Our reason under the Act">Legal duty</td><td role="cell" data-label="Can you say no?">No.</td></tr>
           </tbody>
@@ -142,7 +142,7 @@ const draft = open.length > 0;
 
       <h2 id="people">People who are not users</h2>
       <ul>
-        <li><b>Your contacts.</b> Today the app does not send them to us. See the permissions table.</li>
+        <li><b>Your contacts.</b> Today the app does not read them or send them to us. See the permissions table.</li>
         <li><b>People in listings.</b> Plansy lists places and events from venues, open data and public sources. We keep business facts only: venue names, dates, prices and links. If you find your personal details in a listing, use the <a href="/takedown/">removal page</a> and we will act within 24 hours.</li>
         <li><b>Guests you add to a plan{parties && ' or party'}.</b> The names you type, used only for that plan{parties && ' or party'}.</li>
         <li><b>Friends who join by your plan link.</b> See the next section.</li>
@@ -151,20 +151,34 @@ const draft = open.length > 0;
       <h2 id="link-guests">If you join a plan by its link, without an account</h2>
       <ul>
         <li>We keep the first name you type and what you then do on that plan: whether you are in, your votes and times, what you can't eat, your budget and areas if you give them, your suggestions and typed words, your photos and your part of a bill.</li>
-        <li>Your browser keeps a cookie for up to 30 days, so the plan knows you, and a list of the plan links you opened. That list holds no names or answers.</li>
+        <li>Your browser keeps a cookie for up to 30 days, so the plan knows you, and a list of the plan links you opened. That list holds each link's code, the plan's title, its day and when you opened it. It holds no names or answers.</li>
+        <li>When you join, we may keep a scrambled code made from your internet address for about 2 days, to stop abuse.</li>
         <li>What you can't eat, budgets and typed suggestions are deleted 30 days after the plan date. If a suggestion is reported, our safety desk keeps a copy of the words for 3 years. We can take the words out sooner, for example if they hold a phone number or private details. The rest goes when the plan is deleted.</li>
         <li>To see or delete what we keep, open your plan link with <b>/my-data</b> added to the end, in the same browser you joined with. Or email us.</li>
+      </ul>
+
+      <h2 id="browser">Plansy in a browser</h2>
+      <p>The same account works on our website for planning. These things are different there:</p>
+      <ul>
+        <li>Your browser keeps what the site needs to work: your sign-in, a random number for this browser, light or dark, places and events you save and up to 5 plans you start before you sign in, the plan links you opened, and small settings and marks that make the site work, and, until you close the tab, what you typed before you sign in. Signing out clears your account's details from the browser.</li>
+        <li>If you turn on "I'm under 18", a cookie says so for up to 60 days, so pages leave 18+ and 21+ places out. It goes when you turn that off or sign out.</li>
+        <li>It never asks your browser for your position, your contacts, your camera or your microphone. You type an area instead.</li>
+        <li>Maps come from OpenFreeMap. When a map loads, it gets your internet address and the part of the map you look at.</li>
+        <li>You can ask Tilly a question there before you have said yes or no to Tilly. The website does not ask you first. Until you say yes, Tilly answers there by fixed rules only, and no AI provider gets your question. You can say yes or no in your privacy settings. After a no, Tilly does not answer you.</li>
+        <li>The things this notice says are under Settings in the app are under Me, then "Privacy and consents".</li>
       </ul>
 
       <h2 id="ai">Tilly and AI</h2>
       <ul>
         <li>Tilly suggests places and drafts replies. These are suggestions. They are not decisions about you.</li>
-        <li><b>Today no AI provider receives any of your data.</b> Tilly answers from answers we prepared in advance.</li>
-        <li>When we switch live answers on, Tilly will send your question to an outside AI model. The providers are Groq, Inc., Cerebras Systems Inc. and Google LLC (the Gemini API), tried in that order. All three are in the USA.</li>
-        <li>They get your question and the plan details Tilly needs, such as the area, the time, the budget and the group size. They never get your phone number, your contacts or your precise location.</li>
+        <li><b>With live answers off, Tilly works by fixed rules on our own servers,</b> and picks from the places and events we list. For that, no AI provider gets your question.</li>
+        <li><b>If we switch on live answers, your question can go to an outside AI model, but only after you say yes to Tilly.</b> You must be signed in, so that we can see your yes. If you said no, have not answered or are signed out, your question does not go to one. The providers are Groq, Inc., Cerebras Systems Inc. and Google LLC (the Gemini API), tried in that order. All three are in the USA. We name any other provider here before we use it.</li>
+        <li>The same rule holds if you ask for help with writing a review: the words you give for it can go to the same providers, only after you say yes to Tilly.</li>
+        <li>If we let an AI model read a venue's answer to your table request, the same providers can get that answer and the date, the time and how many people. The name on the table and any phone number are taken out first. This follows your tap to send the request, not your yes to Tilly.</li>
+        <li>With live answers on, they get your question and the plan details Tilly needs, such as the area, the time, the budget and the group size. They never get your phone number, your contacts or your precise location.</li>
         <li>Each provider handles what it receives under its own terms. That may include keeping it for a time and, for Google's free Gemini API tier, using it to improve Google's services. That is why we never send your name, phone number or contacts, and why we ask you not to type personal details into a question. A paid tier or a contract with no training is <span class="tbc">[to be confirmed]</span>.</li>
-        <li>The app asks you first. Before your first question goes to Tilly, a screen says what is sent and to whom. You can say no and still browse.</li>
-        <li>When we can't answer from our own places and events, Tilly can search the public web. We send the search words only, never your name or number. The search provider is Brave Search, when live search is switched on.</li>
+        <li>The app on your phone asks you first. Before your first question goes to Tilly, a screen says what is sent and to whom. You can say no and still browse.</li>
+        <li>When we can't answer from our own places and events, Tilly can search the public web. We send the search words only, never your name or number. The search provider is Brave Search. This happens only if we switch on live search, and only after you say yes to Tilly.</li>
         <li>You can ask a person to review any automated result that affects you. Email us.</li>
       </ul>
 
@@ -173,15 +187,18 @@ const draft = open.length > 0;
         <table role="table">
           <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Who</th><th scope="col" role="columnheader">What</th><th scope="col" role="columnheader">Why</th></tr></thead>
           <tbody role="rowgroup">
-            <tr role="row"><td role="cell" data-label="Who">Friends in your plan</td><td role="cell" data-label="What">Your name, photo, votes, pitches and plan chat. Never your budget, "not tonight" items or allergies.</td><td role="cell" data-label="Why">To plan together. You see the vote totals once you've voted, and everyone in the plan sees them once it is decided. The organiser can hide them from others until the vote closes. Totals don't show names, but a small plan is not anonymous: in a plan of two or three, the totals can show how each person voted.</td></tr>
+            <tr role="row"><td role="cell" data-label="Who">Friends in your plan</td><td role="cell" data-label="What">Your name, photo, whether you're coming, your suggestions, plan chat, your "We're here" and "I'm home safe" taps and your part of a shared bill. Of the votes, only the totals. Never your budget, "not tonight" items or allergies.</td><td role="cell" data-label="Why">To plan together. You see the vote totals once you've voted, and everyone in the plan sees them once it is decided. The organiser can hide them from others until the vote closes. Totals don't show names, but a small plan is not anonymous: in a plan of two or three, the totals can show how each person voted.</td></tr>
             <tr role="row"><td role="cell" data-label="Who">Anyone who has a plan's link</td><td role="cell" data-label="What">The plan's title, date, time, area and places, how many people are in, and the organiser's first name (on an "I decide" plan the organiser can keep it off). First names the organiser typed in may be listed, so those people can tap their own. After you say you're in, the first names of others who are in. Vote totals after you vote, unless the organiser hides them until the vote closes, and once it is decided.</td><td role="cell" data-label="Why">So friends without the app can join. Share the link only with people you want there.</td></tr>
             <tr role="row"><td role="cell" data-label="Who">Other people signed in to Plansy who open your profile</td><td role="cell" data-label="What">Your name, photo, city, bio, favourite food and how you like to go out. Never your number.</td><td role="cell" data-label="Why">So friends know who you are. Someone you block cannot open it. If you hide yourself from search, only people in your plans and crews can.</td></tr>
             <tr role="row"><td role="cell" data-label="Who">People who see your reviews</td><td role="cell" data-label="What">Your review, your name and the photos you posted</td><td role="cell" data-label="Why">You choose who: everyone, friends or only you.</td></tr>
             <tr role="row"><td role="cell" data-label="Who">Database and file hosting</td><td role="cell" data-label="What">All app data</td><td role="cell" data-label="Why">To run the app. Provider and region: <span class="tbc">[to be confirmed]</span>.</td></tr>
+            <tr role="row"><td role="cell" data-label="Who">The venue you book a table with</td><td role="cell" data-label="What">The date and time, how many people, the first name for the table and any note you add</td><td role="cell" data-label="Why">To hold the table you ask for.</td></tr>
+            <tr role="row"><td role="cell" data-label="Who">OpenFreeMap, for maps in a browser</td><td role="cell" data-label="What">Your internet address and the part of the map you look at</td><td role="cell" data-label="Why">To draw the map.</td></tr>
+            <tr role="row"><td role="cell" data-label="Who">The company that carries our email</td><td role="cell" data-label="What">What you write if you email us</td><td role="cell" data-label="Why">To read it and answer you.</td></tr>
             <tr role="row"><td role="cell" data-label="Who">SMS provider</td><td role="cell" data-label="What">Your phone number and the sign-in code</td><td role="cell" data-label="Why">To send the code. Provider: <span class="tbc">[to be confirmed]</span>.</td></tr>
-            <tr role="row"><td role="cell" data-label="Who">AI model providers: Groq, Cerebras and Google (Gemini API), in the USA</td><td role="cell" data-label="What">Your question to Tilly and plan details such as area, time, budget and group size. Never your phone number, contacts or precise location.</td><td role="cell" data-label="Why">To answer your questions, after you say yes. None of them receives anything yet.</td></tr>
+            <tr role="row"><td role="cell" data-label="Who">AI model providers: Groq, Cerebras and Google (Gemini API), in the USA</td><td role="cell" data-label="What">Your question to Tilly and plan details such as area, time, budget and group size, and the words you want help with for a review. Never your phone number, contacts or precise location.</td><td role="cell" data-label="Why">To answer your questions, or to help you write a review. Only if we switch on live answers, and only after you say yes to Tilly. A venue's answer to your table request is different: see "Tilly and AI" above.</td></tr>
             <tr role="row"><td role="cell" data-label="Who">Speech-to-text provider</td><td role="cell" data-label="What">Your voice note audio, once voice is switched on</td><td role="cell" data-label="Why">To turn it into text. Provider: <span class="tbc">[to be confirmed]</span>. None receives audio in this version.</td></tr>
-            <tr role="row"><td role="cell" data-label="Who">Brave Search</td><td role="cell" data-label="What">Search words only, when live web search is on</td><td role="cell" data-label="Why">To answer questions we can't answer ourselves.</td></tr>
+            <tr role="row"><td role="cell" data-label="Who">Brave Search</td><td role="cell" data-label="What">Search words only, if we switch on live web search, and only after you say yes to Tilly</td><td role="cell" data-label="Why">To answer questions we can't answer ourselves.</td></tr>
             <tr role="row"><td role="cell" data-label="Who">Expo, Apple and Google push services</td><td role="cell" data-label="What">Your push address and the notification</td><td role="cell" data-label="Why">To deliver notifications.</td></tr>
             <tr role="row"><td role="cell" data-label="Who">Authorities</td><td role="cell" data-label="What">Only what the law requires</td><td role="cell" data-label="Why">When a court order or the law requires it. We tell you unless the law forbids it.</td></tr>
           </tbody>
@@ -195,7 +212,7 @@ const draft = open.length > 0;
       <h2 id="abroad">Where your data is stored</h2>
       <p>
         Our servers are in <span class="tbc">[to be confirmed: region and country]</span>. Some of the services above are
-        in other countries, such as Apple, Google and Expo's push services, and the AI model providers in the USA once live answers are on. Sending data out of Kenya is called a
+        in other countries, such as Apple, Google and Expo's push services, and the AI model providers in the USA if live answers are on. Sending data out of Kenya is called a
         cross-border transfer under the Act. We only use providers who sign data protection terms with safeguards the ODPC
         accepts. Ask us for a copy of the safeguards.
       </p>
@@ -215,10 +232,19 @@ const draft = open.length > 0;
             <tr role="row"><td role="cell" data-label="Data">Visits ("We're here", yes to "Did you go?", or a booking check-in): the place or event and the date</td><td role="cell" data-label="Kept for">24 months</td></tr>
             <tr role="row"><td role="cell" data-label="Data">Voice note audio</td><td role="cell" data-label="Kept for">Deleted once your review is posted, or after 7 days at most</td></tr>
             <tr role="row"><td role="cell" data-label="Data">Your questions to Tilly (the words)</td><td role="cell" data-label="Kept for">90 days</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">What Tilly understood from a question, such as the area, day and budget, and what it did</td><td role="cell" data-label="Kept for">12 months. If you delete your account, it stays without your name.</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Reviews, comments, saves, who you follow and your crews</td><td role="cell" data-label="Kept for">Until you delete them or your account. We clear a review you delete after 14 days.</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Posters you send us</td><td role="cell" data-label="Kept for">30 days after we decide on the event, unless you agreed we can use the poster again</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Testers' feedback</td><td role="cell" data-label="Kept for">3 years, or until you delete your account</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Testers' invite codes</td><td role="cell" data-label="Kept for">30 days after they stop working</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Sign-in codes</td><td role="cell" data-label="Kept for">1 day</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Sign-ins that have ended</td><td role="cell" data-label="Kept for">30 days</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Scrambled code made from your internet address, to limit too many tries</td><td role="cell" data-label="Kept for">2 days</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Scrambled code for the phone and network a review came from, to spot fake reviews</td><td role="cell" data-label="Kept for">90 days</td></tr>
             <tr role="row"><td role="cell" data-label="Data">Bill splits</td><td role="cell" data-label="Kept for">24 months</td></tr>
             <tr role="row"><td role="cell" data-label="Data">Proof of your consents</td><td role="cell" data-label="Kept for">7 years</td></tr>
             <tr role="row"><td role="cell" data-label="Data">Notifications</td><td role="cell" data-label="Kept for">90 days</td></tr>
-            <tr role="row"><td role="cell" data-label="Data">App use events</td><td role="cell" data-label="Kept for">30 days in our main database, 24 months in our statistics store, then only totals</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">App use events</td><td role="cell" data-label="Kept for">Not kept today. Once our servers take them in: 30 days in our main database, 24 months in our statistics store, then only totals</td></tr>
             <tr role="row"><td role="cell" data-label="Data">Device records</td><td role="cell" data-label="Kept for">90 days after the device was last used</td></tr>
             <tr role="row"><td role="cell" data-label="Data">Reports</td><td role="cell" data-label="Kept for">3 years</td></tr>
             <tr role="row"><td role="cell" data-label="Data">Blocks</td><td role="cell" data-label="Kept for">Until you unblock the person or delete your account</td></tr>
@@ -292,7 +318,7 @@ const draft = open.length > 0;
       <h2 id="security">Security</h2>
       <p>
         The app talks to our servers over encrypted connections. Your sign-in is kept in your phone's secure storage.
-        Allergies, diet, faith and private plan answers sit in separate tables that only you can read. If a breach puts you
+        Allergies, diet, faith and private plan answers sit in separate tables. No other person who uses Plansy can read them. The people who run our servers can reach the database. If a breach puts you
         at risk, we tell the ODPC within 72 hours and tell you without undue delay, with what happened and what to do.
       </p>
 

@@ -57,6 +57,7 @@ const names = (list: string[]): string =>
  * all of them, and ask the host to check.
  */
 export const GET_A_NOTICE = "Guests with the app get a notice, unless they turned notices off.";
+export const LATER = "It can come later or show only in Activity.";
 const CHECK = "Check with anyone who doesn't answer you.";
 /** An open page may still show it: on the web until it is loaded again, on a phone until it is back in touch. */
 const ADDRESS_GOES = "The address goes from a guest's page when it loads again, and they may have seen it already.";
@@ -75,7 +76,11 @@ const concerns = (guests: readonly Guest[]) => guests.filter((g) => g.answer !==
 function whoIsTold(guests: readonly Guest[] | null): string {
   const to = guests && concerns(guests);
   // "Your list": somebody across a block is not on it, and nothing here says so.
-  if (to && !to.length) return "Nobody on your guest list said Going or Maybe, so there is nobody for you to tell.";
+  if (to && !to.length)
+    return guests.some((g) => g.answer !== "cant")
+      // All of them were told no. One who had been let in may not have read it yet, so there is somebody to check with.
+      ? "The guests who said Going or Maybe were told no by you. A notice may not have reached them. Check with anyone you took off the list."
+      : "Nobody on your guest list said Going or Maybe, so there is nobody for you to tell.";
   const app = `${GET_A_NOTICE} It goes to those who said Going or Maybe, and can come later or show only in Activity. ${CHECK}`;
   if (!to) return `${app} Anyone who answered on the web gets no notice. Tell them yourself.`;
   const web = to.filter(onWeb);
@@ -89,7 +94,7 @@ export const afterCallOff = (guests: readonly Guest[] | null): string => `You ca
 
 /** Before a guest who was let in is taken off the list. Somebody who can't come gets no notice, and needs none. */
 export function beforeTakeOff(g: Guest): string {
-  const told = g.answer === "cant" ? "" : onWeb(g) ? `${webWords([g])} ` : `${GET_A_NOTICE} It can come later or show only in Activity. ${CHECK} `;
+  const told = g.answer === "cant" ? "" : onWeb(g) ? `${webWords([g])} ` : `${GET_A_NOTICE} ${LATER} ${CHECK} `;
   return `${told}${ADDRESS_GOES}`;
 }
 

@@ -73,7 +73,8 @@ export interface TypeDef {
   /**
    * For a party's guests, who are not plan members. Who it still fits when it is sent: "answered" (going or
    * maybe, let in or waiting), "let_in" (going or maybe, and let in) or "refused". Anybody else, and anybody
-   * across a block with the host, does not get it.
+   * across a block with the host, does not get it. One exception: a call-off also fits a refused guest who never got
+   * the no (payload.noNotSent).
    */
   partyGuest?: "answered" | "let_in" | "refused";
   /**

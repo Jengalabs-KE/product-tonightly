@@ -67,6 +67,8 @@ added to an open report moves it up, and earlier words stay in the note, harassm
   is 409 with what happened, and nothing changes. The same answer twice tells the guest once. A new decision drops
   the guest's earlier "You're in" or "Not this time" if it has not gone out yet (`dropOldDecision`). A no to somebody
   who had been let in carries `wasLetIn`, so it stays a line in their Activity also when they turned the notice off.
+- **Called off before that no went out:** the no is dropped, because the party is off, so the guest gets the call-off
+  instead (`letInAndNotToldNo`; `noNotSent` in the payload). Somebody who has the no, as a notice or as a line, does not.
 - **The guest list** leaves out deleted accounts and anybody across a block with the host.
 - **Reminders:** `party.reminder` jobs, queued for the day before and 3 hours before, to the host and
   every accepted guest who is coming. A new time bumps `plans.state_version`, so old reminders do

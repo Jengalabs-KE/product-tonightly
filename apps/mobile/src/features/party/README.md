@@ -33,7 +33,8 @@ The route files are in `apps/mobile/app/`: `party/new.tsx`, `party/[planId].tsx`
 - Calling a party off goes through `cancelParty` and has no Undo. The host reads the names of the guests who answered
   on the web, because they get no notice.
 - No word says that a guest was told. Whether a notice arrives depends on the guest's phone and choices, and the host
-  never learns those (`logic/guests.ts`). The table of all cases is in `.handover/pxparty1-fix1.md`.
+  never learns those (`logic/guests.ts`). The table of all cases is in `.handover/pxparty1-fix1.md`, with one more
+  kind of guest in `.handover/pxparty1-fix2.md`.
 - When answers are lost on the way, the list is read again once the last tap is back, and only then is a tap called failed for good.
 - The form checks what the API would refuse (name, end after start, 24 hours at most, 30 minutes'
   notice, address length, up to 5 distinct questions) and says so in plain words.

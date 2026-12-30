@@ -7,7 +7,7 @@ import type { ApiCallError } from "@tonightly/contracts";
 import { isNetworkError, messageFor } from "@/src/shell/api";
 import { useApi } from "@/src/shell/Shell";
 import { say } from "../../plan/ui/say";
-import { afterNo, changedText, GET_A_NOTICE, guestName, inOrder, standingOf, type Guest, type Standing } from "./guests";
+import { afterNo, changedText, GET_A_NOTICE, guestName, inOrder, LATER, standingOf, type Guest, type Standing } from "./guests";
 
 export interface Guests {
   /** Null until the first answer. */
@@ -112,7 +112,7 @@ export function useGuests(planId: string | null, onDecided: () => void): Guests 
       mark(false);
       put(now);
       const changed = changedText(g, now);
-      const no = accept || now.answer === "cant" ? null : (afterNo(now) ?? GET_A_NOTICE);
+      const no = accept || now.answer === "cant" ? null : (afterNo(now) ?? `${GET_A_NOTICE} ${LATER}`);
       note(id, [changed, accept ? null : afterNo(now)].filter(Boolean).join(" ") || null);
       say([changed ?? (accept ? `${name} is on the list.` : now.answer === "cant" ? `${name} is off the list.` : `You said not this time to ${name}.`), no].filter(Boolean).join(" "));
       onDecided();

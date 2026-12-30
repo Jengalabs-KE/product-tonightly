@@ -114,11 +114,12 @@ const KINDS: [string, Kind, { sent: number; line: number }][] = [
   ["answered on the web", { o: { kind: "guest", devices: 0, notifications: null } }, { sent: 0, line: 1 }],
   ["across a block with the host", { block: true }, { sent: 0, line: 0 }],
 ];
-const NEWS = [["party_cancelled", "cancelled", "let_in", {}], ["party_declined", "gathering", "refused", { wasLetIn: true }]] as const;
+// pxparty1-fix2: the third is a call-off for a guest who was let in, then told no, and never got that no.
+const NEWS = [["party_cancelled", "cancelled", "let_in", {}], ["party_declined", "gathering", "refused", { wasLetIn: true }], ["party_cancelled", "cancelled", "refused", { noNotSent: true }]] as const;
 const turnOff = (p: Person, type: string) => owner()`insert into public.notification_prefs (user_id, type, push, whatsapp) values (${p.id}, ${type}, false, false)`;
 const linesOf = async (p: Person, now = at("15:00")) => (await listActivity(service(), p.id, { limit: 30, now })).items.map((i) => i.type).filter((t) => t.startsWith("party_"));
 
-describe.each(NEWS)("%s, for each kind of guest", (type, status, standing, extra) => {
+describe.each(NEWS)("%s, party %s, guest %s, for each kind of guest", (type, status, standing, extra) => {
   it.each(KINDS)("%s", async (_name, k, want) => {
     const host = await person("Zawadi");
     const guest = await person("Otieno", k.o);
@@ -144,6 +145,25 @@ describe.each(NEWS)("%s, for each kind of guest", (type, status, standing, extra
     await run(at("09:05", "2027-02-06"));
     expect([push.sent.length, await linesOf(guest, at("09:06", "2027-02-06"))]).toEqual([1, [type]]);
   });
+});
+
+it("a no that waits for the morning is dropped when the party is called off, and the call-off goes in its place", async () => {
+  const guest = await person("Otieno");
+  const p = await party(await person("Zawadi"));
+  await answer(p.id, guest, "going", "refused");
+  const add = (type: string, payload: Record<string, unknown>, when: Date) =>
+    owner()`insert into public.notifications (user_id, type, payload, created_at) values (${guest.id}, ${type}, ${owner().json({ planId: p.id, ...payload } as never)}, ${when})`;
+  const push = new MockPush();
+  const run = (now: Date) => new Notifier({ db: service(), push, whatsapp: new MockWhatsApp(), clock: () => now, config: DEFAULT_CONFIG }).drain(100, { userId: guest.id });
+  await add("party_declined", { wasLetIn: true }, at("23:30"));
+  await run(at("23:31"));
+  await owner()`update public.plans set status = 'cancelled' where id = ${p.id}`;
+  await add("party_cancelled", { noNotSent: true }, at("23:40"));
+  await run(at("23:41"));
+  expect(push.sent).toEqual([]);
+  await run(at("09:05", "2027-02-06"));
+  expect(push.sent.map((m) => (m as unknown as { title: string }).title)).toEqual(["Party called off"]);
+  expect(await linesOf(guest, at("09:06", "2027-02-06"))).toEqual(["party_cancelled"]);
 });
 
 describe("a line that stays though the notice is off", () => {

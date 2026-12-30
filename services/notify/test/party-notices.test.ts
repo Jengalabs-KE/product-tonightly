@@ -72,6 +72,14 @@ describe("whom they fit when they are sent", () => {
     // No answer any more, or a block with the host.
     expect(outcome(facts(type, null))).toBe("stale");
   });
+  it("a guest who never got the no: the call-off fits, and nothing else changes for them", () => {
+    const missed = { noNotSent: true };
+    expect(outcome(facts("party_cancelled", refused, {}, missed))).toBe("send");
+    // Said they can't come since, no answer any more, or a block with the host.
+    expect(outcome(facts("party_cancelled", { ...refused, coming: false }, {}, missed))).toBe("stale");
+    expect(outcome(facts("party_cancelled", null, {}, missed))).toBe("stale");
+    for (const type of ["party_accepted", "party_updated", "party_message"]) expect(outcome(facts(type, refused, {}, missed)), type).toBe("stale");
+  });
   it("a party called off meanwhile: only the call-off still goes", () => {
     for (const type of GUEST.filter((t) => t !== "party_cancelled")) {
       expect(outcome(facts(type, type === "party_declined" ? refused : letIn, {}, { status: "cancelled" })), type).toBe("stale");

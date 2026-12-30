@@ -119,7 +119,8 @@ export interface ActivityItem {
 /**
  * The Activity tab: everything we have for the person, newest first, including messages that were
  * held back from the lock screen (limits, quiet hours, no device) or that no phone took, but not
- * ones that no longer apply or that the person turned off. A message past its expiry is left out, so
+ * ones that no longer apply or that the person turned off, except two party notices that are kept also then
+ * (`keepsLine` in the catalogue): a call-off, and a no to a guest who had been let in. A message past its expiry is left out, so
  * "tonight" or "has a table for 4" is not read days later as news. "How was it?" stays: its expiry only
  * stops delivery, and the ask is still true the next day. An older idea or alert about an 18+ place is
  * left out while the person says they are under 18, so a page can be shorter than its limit. A message about

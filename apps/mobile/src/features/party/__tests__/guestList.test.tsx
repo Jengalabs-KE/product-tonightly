@@ -33,6 +33,7 @@ const APP_ONE = "Guests with the app get a notice, unless they turned notices of
 const WEB = (name: string) => `${name} answered on the web and gets no notice. Tell this guest yourself.`;
 const ADDRESS = "The address goes from a guest's page when it loads again, and they may have seen it already.";
 const NOBODY = "Nobody on your guest list said Going or Maybe, so there is nobody for you to tell.";
+const ALL_REFUSED = "The guests who said Going or Maybe were told no by you. A notice may not have reached them. Check with anyone you took off the list.";
 const id = (n: number) => `aaaaaaaa-0000-4000-8000-00000000000${n}`;
 const [OTIENO, GRACE, HALIMA, JUMA] = [id(1), id(2), id(3), id(4)] as const;
 const rsvp = (name: string, o: Partial<Rsvp> = {}): Rsvp => ({ name, answer: "going", accepted: false, plusOnes: 0, at: "2030-01-01T10:00:00.000Z", ...o });
@@ -252,7 +253,7 @@ describe("Let in and Not this time", () => {
     await act(async () => { fireEvent.click(notNow(OTIENO)!); });
     await act(async () => { fireEvent.click(notNow(GRACE)!); });
     await waitFor(() => expect(aloud.mock.calls.map((c) => c[0])).toEqual([
-      "You said not this time to Otieno. Guests with the app get a notice, unless they turned notices off.",
+      "You said not this time to Otieno. Guests with the app get a notice, unless they turned notices off. It can come later or show only in Activity.",
       `You said not this time to Grace. ${WEB("Grace")}`,
     ]));
     aloud.mockRestore();
@@ -279,6 +280,18 @@ describe("calling it off", () => {
     expect(api.calls.filter((c) => c.method === "POST").map((c) => c.path)).toEqual([expect.stringMatching(/^\/parties\/[^/]+\/cancel$/)]);
     expect(document.body.textContent).not.toMatch(/undo it|Bring it back|Everyone in it was told/i);
     expect(letIn(GRACE)).toBeNull();
+  });
+
+  it("the only guest was let in and then told no: the host is asked to check, never that there is nobody to tell", async () => {
+    await open({ [OTIENO]: rsvp("Otieno", { accepted: true }), [JUMA]: rsvp("Juma", { answer: "cant" }) });
+    fireEvent.click(notNow(OTIENO)!);
+    await act(async () => { fireEvent.click(await screen.findByTestId("party-take-off")); });
+    await waitFor(() => expect(row(OTIENO).textContent).toContain("Going · You said not this time"));
+    fireEvent.click(screen.getByTestId("party-call-off"));
+    expect(await screen.findByText(`${ALL_REFUSED} ${ADDRESS} You can't undo this.`)).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByTestId("party-call-off-confirm")); });
+    expect((await screen.findByTestId("party-ended")).textContent).toBe(`You called this party off. ${ALL_REFUSED} The link no longer takes RSVPs.`);
+    expect(document.body.textContent).not.toContain("nobody for you to tell");
   });
 
   it("the answer was lost but the server took it: the question goes, and the page says it is off", async () => {
@@ -400,6 +413,30 @@ describe("the rules in words and numbers", () => {
     // Can't come: the server sends nothing, and nothing is to be told.
     expect(afterNo(g("Grace", { kind: "guest", answer: "cant" }))).toBeNull();
     expect(beforeTakeOff(g("Grace", { kind: "guest", answer: "cant", accepted: true }))).toBe(ADDRESS);
+  });
+  // Let in, then told no, and the party called off before that no went out: they get the call-off, maybe late or only
+  // in Activity. The phone can't tell them from a guest who has read the no.
+  it.each(["going", "maybe"] as const)("true for a guest who said %s, was let in and then told no", (answer) => {
+    const x = g("Otieno", { answer, declined: true });
+    const cant = g("Juma", { answer: "cant" });
+    for (const list of [[x], [x, cant], [x, g("Grace", { declined: true, kind: "guest" })]]) {
+      expect(beforeCallOff(list)).toBe(`${ALL_REFUSED} ${ADDRESS} You can't undo this.`);
+      expect(afterCallOff(list)).toBe(`You called this party off. ${ALL_REFUSED}`);
+    }
+    // With others on the list the usual words stand: they leave room for this guest too, and promise nothing.
+    for (const said of [beforeCallOff([x, g("Halima", { accepted: true })]), afterCallOff([x, g("Halima", { accepted: true })])]) {
+      expect(said).toContain(APP);
+      expect(said).not.toMatch(PROMISE);
+      expect(said).not.toContain("nobody");
+    }
+    expect(beforeTakeOff({ ...x, accepted: true, declined: false })).toBe(`${APP_ONE} ${ADDRESS}`);
+    expect(afterNo(x)).toBeNull();
+  });
+  it("nobody to tell is said only when nobody said Going or Maybe, those told no included", () => {
+    for (const list of [[], [g("a", { answer: "cant" })], [g("a", { answer: "cant", declined: true }), g("b", { answer: "cant", accepted: true })]]) {
+      expect(beforeCallOff(list)).toBe(`${NOBODY} ${ADDRESS} You can't undo this.`);
+      expect(afterCallOff(list)).toBe(`You called this party off. ${NOBODY}`);
+    }
   });
   it("true with somebody across a block, who is not on the list: only the list is spoken of", () => {
     for (const said of [beforeCallOff([]), afterCallOff([])]) {

@@ -68,6 +68,25 @@ export async function dropOldDecision(tx: Tx, planId: string, userId: string): P
               and (state = 'queued' or (state = 'suppressed' and channel = 'in_app'))`;
 }
 
+/**
+ * Guests who were let in and then told no, where that "Not this time" has reached them in no way: it still waits (quiet
+ * hours), is on its way, or was dropped because its moment passed. A line in Activity counts as reached. Only their
+ * newest no counts: an older one was replaced by it. Never somebody who can't come, or is across a block with the host.
+ */
+export async function letInAndNotToldNo(tx: Tx, planId: string): Promise<string[]> {
+  const rows = await tx<{ userId: string }[]>`
+    select r.user_id from public.party_rsvps r join public.users u on u.id = r.user_id
+      join public.plans p on p.id = r.plan_id
+      join lateral (select n.state, n.channel, n.payload from public.notifications n
+                     where n.user_id = r.user_id and n.type = 'party_declined' and n.payload ->> 'planId' = ${planId}
+                     order by n.created_at desc, n.id desc limit 1) no on true
+     where r.plan_id = ${planId} and r.answer in ('going', 'maybe') and r.declined and u.deleted_at is null
+       and not private.is_blocked_between(p.organiser_id, r.user_id)
+       and no.payload -> 'wasLetIn' = 'true'::jsonb
+       and (no.state in ('queued', 'sending') or (no.state = 'suppressed' and no.channel is null))`;
+  return rows.map((r) => r.userId);
+}
+
 export const partyJobHandlers: Record<string, JobHandler> = {
   "party.reminder": (deps: Deps, job) =>
     // PARTIES off: a reminder would lead to a page that is not there.

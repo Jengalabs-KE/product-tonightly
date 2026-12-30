@@ -199,7 +199,7 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
       const madeFor = dateIn(p, "start");
       const startMoved = madeFor !== null && (start === null || Math.abs(madeFor.getTime() - start.getTime()) > 60_000);
       // pb2b: nobody is on Plus yet (no payment exists), so every organiser's plan is Free.
-      plan = { status: r.status, start, date: r.planDate, member, partyGuest, isOrganiser, startMoved, eventOff: r.eventOff === true, remind: { rank: r.remindRank, limit: remindLimitFor("free") } };
+      plan = { status: r.status, start, date: r.planDate, member, partyGuest, noNotSent: p.noNotSent === true, isOrganiser, startMoved, eventOff: r.eventOff === true, remind: { rank: r.remindRank, limit: remindLimitFor("free") } };
       const ask = askOf(r);
       renderPlan = {
         id: r.id, kind: r.kind, title: r.title, occasion: r.occasion, start, deadline: r.deadline, placeName: r.placeName,

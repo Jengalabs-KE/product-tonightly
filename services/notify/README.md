@@ -198,6 +198,7 @@ Sunday 7 Feb
    unless they no longer apply, the person switched them off, or they are offers without the
    marketing consent. Two party notices are a line in Activity also when switched off (`keepsLine` in the
    catalogue): the party is called off, and "Not this time" to a guest who had been let in. Blocks still hold.
+   If the party is called off before that no went out, the guest gets the call-off instead (`noNotSent` in its payload).
 7. **Ideas and new-near-you come from B25's feeds** (`ranking.feed`, `this_weekend` and
    `new_this_week`), so the person's hard limits always apply. Favourite-place events check age
    limits here the way B25 does: nobody is asked their age, so only "I'm under 18" or a date of birth

@@ -257,6 +257,86 @@ describe("a decision turned round before the notice went out", () => {
   });
 });
 
+describe("let in, then told no, and called off before that no went out", () => {
+  /** A guest who was let in and knows it, and has just been told no. That no still waits. */
+  async function takenOff(p: Awaited<ReturnType<typeof party>>, name: string) {
+    const g = await guest(p, name);
+    await decide(p.h, p.planId, g.userId, true);
+    await env.admin.sql`update public.notifications set state = 'sent', channel = 'push', sent_at = now(), content = '{"title":"t","body":"b","url":"u"}' where user_id = ${g.userId}`;
+    await decide(p.h, p.planId, g.userId, false);
+    return g;
+  }
+  const theNo = (g: Who, state: string, channel: string | null = null) => env.admin.sql`
+    update public.notifications set state = ${state}, channel = ${channel}, suppression_reason = ${state === "suppressed" ? (channel ? "type_off" : "stale") : null},
+           content = '{"title":"t","body":"b","url":"u"}' where user_id = ${g.userId} and type = 'party_declined'`;
+  const calledOff = async (g: Who) => (await notes(g.userId)).filter((t) => t === "party_cancelled").length;
+  const off = (p: Awaited<ReturnType<typeof party>>) => p.h.client.call("cancelParty", { params: { planId: p.planId } });
+
+  it("gets the call-off and its line in Activity, once, and never the late no", async () => {
+    const p = await party();
+    const g = await takenOff(p, "Otieno");
+    await off(p);
+    await off(p);
+    const { rows, pushed } = await delivered([g]);
+    expect(rows.filter((r) => r.content).map((r) => [r.type, r.content!.title])).toEqual([["party_accepted", "t"], ["party_cancelled", "Party called off"]]);
+    expect(JSON.stringify(rows) + pushed).not.toContain(STREET);
+    expect(await address(g, p.planId)).toBeNull();
+    // Delivered by day or held for the morning: this makes it the first, so Activity is the same at any hour.
+    await env.admin.sql`update public.notifications set state = 'sent', channel = 'push' where user_id = ${g.userId} and type = 'party_cancelled' and state = 'queued'`;
+    expect((await g.client.call("listActivity", { query: {} })).items.map((i) => i.type)).toEqual(["party_cancelled", "party_accepted"]);
+  });
+
+  it("with all notices off: the call-off is a line in Activity", async () => {
+    const p = await party();
+    const g = await takenOff(p, "Otieno");
+    await env.admin.sql`insert into public.notification_prefs (user_id, type, push, whatsapp) values (${g.userId}, 'all', false, false)`;
+    await off(p);
+    const { pushed } = await delivered([g]);
+    expect((await g.client.call("listActivity", { query: {} })).items.map((i) => i.type)).toEqual(["party_cancelled", "party_accepted"]);
+    expect(pushed).not.toContain("called off");
+  });
+
+  it("only while the no has not reached them: on its way, or dropped because its moment passed, counts as not", async () => {
+    const p = await party();
+    const other = await party();
+    const [onItsWay, dropped, sent, failed, line, twice, elsewhere] = [
+      await takenOff(p, "Otieno"), await takenOff(p, "Grace"), await takenOff(p, "Halima"), await takenOff(p, "Imani"), await takenOff(p, "Juma"), await takenOff(p, "Kendi"), await takenOff(p, "Lulu")];
+    await theNo(onItsWay, "sending", "push");
+    await theNo(dropped, "suppressed");
+    await theNo(sent, "sent", "push");
+    await theNo(failed, "failed", "push");
+    await theNo(line, "suppressed", "in_app");
+    // Let in again and told no again: the older no was sent, the newest waits.
+    await theNo(twice, "sent", "push");
+    await decide(p.h, p.planId, twice.userId, true);
+    await decide(p.h, p.planId, twice.userId, false);
+    // The no of this party was sent; one of another party waits, and says nothing about this one.
+    await theNo(elsewhere, "sent", "push");
+    await elsewhere.client.call("rsvpParty", { params: { planId: other.planId }, body: { linkCode: other.code, answer: "going", plusOnes: 0, answers: {} } });
+    await decide(other.h, other.planId, elsewhere.userId, true);
+    await decide(other.h, other.planId, elsewhere.userId, false);
+    await off(p);
+    const got = [];
+    for (const g of [onItsWay, dropped, twice, sent, failed, line, elsewhere]) got.push(await calledOff(g));
+    expect(got).toEqual([1, 1, 1, 0, 0, 0, 0]);
+  });
+
+  it("not somebody who was never let in, who can't come, or is across a block", async () => {
+    const p = await party();
+    const never = await guest(p, "Otieno");
+    await decide(p.h, p.planId, never.userId, false);
+    const [cant, blocked, blocks] = [await takenOff(p, "Grace"), await takenOff(p, "Halima"), await takenOff(p, "Imani")];
+    await env.admin.sql`update public.party_rsvps set answer = 'cant' where plan_id = ${p.planId} and user_id = ${cant.userId}`;
+    // The row itself, so this is the call-off's own rule and not the block route's.
+    await block(p.h, blocked);
+    await block(blocks, p.h);
+    await off(p);
+    const got = [];
+    for (const g of [never, cant, blocked, blocks]) got.push(await calledOff(g));
+    expect(got).toEqual([0, 0, 0, 0]);
+  });
+});
+
 describe("a guest who turned notices off", () => {
   const activity = async (g: Who) => (await g.client.call("listActivity", { query: {} })).items.map((i) => i.type).filter((t) => t.startsWith("party_"));
   const off = (g: Who) => env.admin.sql`insert into public.notification_prefs (user_id, type, push, whatsapp) values (${g.userId}, 'all', false, false)`;

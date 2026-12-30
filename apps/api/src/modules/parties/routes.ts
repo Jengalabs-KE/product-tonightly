@@ -14,7 +14,7 @@ import { handler, type Handlers } from "../../lib/http";
 import { countingLinkMisses } from "../../lib/link-misses";
 import { hasLines, joinNotes } from "../../lib/report-note";
 import { dueTimes } from "../takes/shared";
-import { dropOldDecision, notifyAll, partyAudience, scheduleReminders } from "./jobs";
+import { dropOldDecision, letInAndNotToldNo, notifyAll, partyAudience, scheduleReminders } from "./jobs";
 import {
   approvalNeeded,
   blockedWithHost,
@@ -304,8 +304,11 @@ export const partyHandlers: Handlers = {
       if (partyStatus(p) === "over") throw new ApiError(409, "plan_closed", "This party is over.");
       // Everyone who said going or maybe hears, also those still waiting for the host.
       const to = await partyAudience(tx, p.id, { hosts: false, waiting: true });
+      // So does a guest who still believes they are in: their "Not this time" waits, and does not go out for a party that is off.
+      const unaware = await letInAndNotToldNo(tx, p.id);
       await tx`update public.plans set status = 'cancelled', state_version = state_version + 1, updated_at = now() where id = ${p.id}`;
       await notifyAll(tx, to, "party_cancelled", { planId: p.id });
+      await notifyAll(tx, unaware, "party_cancelled", { planId: p.id, noNotSent: true });
     });
     return deps.db.service(user.userId, (tx) => partyView(tx, params.planId, user.userId));
   }),

@@ -91,6 +91,10 @@ Types (`tsc --noEmit`) and lint (`eslint .`) on the website app: both exit 0, no
 - Not looked at on a real phone or with a screen reader.
 - The assigned branch name does not follow rule 8 of the repository's rules. Rename it when landing.
 
+- The message of the merge commit that started this work (3d6c4aa25) is git's own, and it carries the two branch
+  names, prefix and all. It was pushed with the first step and was not rewritten (no force-push). No other commit
+  here has such a word.
+
 ## What is left
 
 - One new row in `docs/OPEN-ITEMS.md`: the guest note on the account page still says "Get the app".

@@ -15,7 +15,7 @@ import {
 } from "@tonightly/contracts";
 import { DEFAULT_TZ, isoAt, minutesOf } from "../logic/time";
 import type { BookingDetails } from "../logic/invite";
-import type { Booking, BookingPort, BookingState } from "./booking";
+import { mustBeRead, type Booking, type BookingPort, type BookingState } from "./booking";
 
 type Req = { params?: Record<string, string>; body?: unknown };
 /** Calls one route of `tillyBookingRoutes` (or the name-change tap, which every booking shares) and returns its parsed answer. */
@@ -86,6 +86,8 @@ interface Known {
   details: BookingDetails;
   decision: string | null;
   createdAt: number;
+  /** When it went, once this phone has seen it go. A tap at night goes out in the morning. */
+  wentAt: number | null;
 }
 
 export interface TillyBookingsDeps {
@@ -124,10 +126,11 @@ export function tillyBookings(d: TillyBookingsDeps): BookingPort {
     const seen = b.status.steps.find((s) => s.id === "seen")?.done ?? false;
     const asked = b.status.steps.find((s) => s.id === "asked")?.done ?? false;
     const updatedAt = Date.parse(b.updatedAt);
+    // The last change is the time it went only while nothing came after it.
+    if (mine && b.state === "sent") mine.wentAt ??= updatedAt;
     return {
       id: b.id, planId: b.planId, pitchId: mine?.pitchId ?? b.placeId, route: "whatsapp", state, details,
-      // The last change is the time it went only while nothing came after it.
-      sentAt: asked ? mine?.createdAt ?? (b.state === "sent" ? updatedAt : null) : null,
+      sentAt: asked ? mine?.wentAt ?? (b.state === "sent" ? updatedAt : null) : null,
       seenAt: seen ? updatedAt : null,
       counterTime: counter ? minutesOf(counter.slot, planDate) : null,
       counterSize: counter?.partySize ?? null,
@@ -142,6 +145,7 @@ export function tillyBookings(d: TillyBookingsDeps): BookingPort {
       on: b.state,
       canCancel: b.status.actions.some((a) => a === "withdraw" || a === "cancel"),
       deposit: b.status.deposit,
+      hadTable: b.state === "cancelled_by_user",
       toldVenue: b.state === "cancelled_by_user" || b.state === "withdrawn" ? b.status.detail || null : null,
     };
   };
@@ -179,8 +183,9 @@ export function tillyBookings(d: TillyBookingsDeps): BookingPort {
     },
     async send(planId, pitchId, details, decision = null) {
       // The sheet knows the venue by name; Tilly's list maps it to the place it may book.
-      const place = (await bookable()).find((p) => p.name === details.venue);
-      if (!place) throw new Error("Tilly can only book its demo venues for now. Book this one yourself.");
+      const [place, twin] = (await bookable()).filter((p) => p.name === details.venue);
+      // Two of that name: the request could go to the one the person did not mean.
+      if (!place || twin) throw new Error("Tilly can only book its demo venues for now. Book this one yourself.");
       const drafted = (await d.call("draftTillyBooking", {
         params: { planId },
         body: {
@@ -188,29 +193,31 @@ export function tillyBookings(d: TillyBookingsDeps): BookingPort {
           tableName: details.name, ...(details.notes.trim() ? { notes: details.notes.trim() } : {}),
         },
       })) as { booking: TillyBookingT };
-      known.set(planId, { bookingId: drafted.booking.id, pitchId, details, decision, createdAt: now() });
+      known.set(planId, { bookingId: drafted.booking.id, pitchId, details, decision, createdAt: now(), wentAt: null });
       const approvalId = await tap(drafted.booking, "booking_send");
       return after(await d.call("sendTillyBooking", { params: params(drafted.booking), body: { approvalId } }));
     },
     recordOwn(planId, pitchId, details, route, outcome, decision) {
       return d.fallback.recordOwn(planId, pitchId, details, route, outcome, decision);
     },
-    async acceptCounter(planId) {
+    async acceptCounter(planId, read) {
       const b = await must(planId);
-      if (b.state !== "counter_offered") throw new Error("There's no other time to accept.");
+      mustBeRead(read, toBooking(b), "counter");
       const approvalId = await tap(b, "counter_accept");
       return after(await d.call("answerTillyCounter", { params: params(b), body: { accept: true, approvalId } }));
     },
-    async cancel(planId) {
+    async cancel(planId, read) {
       const b = await must(planId);
+      mustBeRead(read, toBooking(b), "cancel");
       if (b.state === "confirmed") {
         const approvalId = await tap(b, "booking_cancel");
         return after(await d.call("cancelTillyBooking", { params: params(b), body: { approvalId } }));
       }
       return after(await d.call("withdrawTillyBooking", { params: params(b) }));
     },
-    async tellNameChange(planId) {
+    async tellNameChange(planId, read) {
       const b = await must(planId);
+      mustBeRead(read, toBooking(b), "name");
       await d.call("tellNameChange", { params: params(b) });
       return toBooking(await must(planId));
     },
@@ -218,9 +225,15 @@ export function tillyBookings(d: TillyBookingsDeps): BookingPort {
       // The status changes on the server (the venue answers, timers fire): fetch it again every few seconds.
       let last = "";
       let stopped = false;
+      let reads = 0;
+      let drawn = 0;
       const poll = async () => {
+        const n = ++reads;
         try {
           const b = await fetchRaw(planId);
+          // A read that set out later was drawn already.
+          if (n < drawn) return;
+          drawn = n;
           // None on the server: the plan's booking, if any, is a do-it-yourself one on the fallback.
           if (!b) return;
           const sig = `${b.id}:${b.state}:${b.updatedAt}:${b.handoff?.line ?? ""}`;

@@ -281,7 +281,7 @@ describe("switch on: today's words", () => {
     a.asked();
     a.open(<PlanDirectionsScreen />);
     await screen.findByText("Booking request sent. Waiting for the venue.");
-    a.h.api.plans.get(a.planId)!.bookings!.at(-1)!.state = "cancelled_by_user";
+    a.h.api.plans.get(a.planId)!.bookings!.at(-1)!.state = "withdrawn";
     a.h.api.plans.get(a.planId)!.status = "locked";
     a.open(<PlanBookingScreen />);
     expect((await screen.findByTestId("replan")).textContent).toContain("The request was cancelled.");
@@ -365,7 +365,7 @@ describe("switch off: the person's own booking against Tilly's", () => {
 
   it("Tilly's request that was taken back keeps its words", async () => {
     const a = await plan(false, "decided");
-    a.h.api.booked(a.planId, { placeId: PLACES[0]!.id, slot: slot(), route: "agent", state: "cancelled_by_user" });
+    a.h.api.booked(a.planId, { placeId: PLACES[0]!.id, slot: slot(), route: "agent", state: "withdrawn" });
     a.h.api.plans.get(a.planId)!.status = "locked";
     a.open(<PlanBookingScreen />);
     expect((await screen.findByTestId("replan")).textContent).toContain("The request was cancelled.");

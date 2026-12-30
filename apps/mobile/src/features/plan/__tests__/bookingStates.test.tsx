@@ -6,7 +6,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { TillyBookingT } from "@tonightly/contracts";
+import { BookingState, type TillyBookingT } from "@tonightly/contracts";
 import { PlanDirectionsScreen } from "@/src/features/night";
 import { ShellProvider } from "@/src/shell/Shell";
 import { localBookings } from "../data/booking";
@@ -14,6 +14,7 @@ import { LiveBookingPort } from "../data/bookingPort";
 import { forgetPlanMemory } from "../data/usePlan";
 import { addDays, dayOf, isoAt } from "../logic/time";
 import { PlanBookingScreen } from "../screens/Booking";
+import { PlanScreen } from "../screens/PlanHome";
 import { PlanResultScreen } from "../screens/Result";
 import { OTIENO, PLACES, WANJIRU, type BookingRow } from "./fakePlanApi";
 import { planHarness } from "./harness";
@@ -267,5 +268,217 @@ describe("a request or table that ended", () => {
     await shows("declined", { plan: "cancelled" });
     await screen.findByTestId("replan");
     expect(has("quick-revote") || has("book-runner-up") || has("try-again")).toBe(false);
+  });
+});
+
+/** What the night's card says for each state while there is no table: for the organiser, and for a friend where that differs. */
+const REQUEST_SENT = "Booking request sent. Waiting for the venue.";
+const NONE = "No booking saved on this phone.";
+const NIGHT: Record<State, string | [string, string]> = {
+  draft: NONE,
+  approved: "The booking request hasn't gone out yet. Nothing is booked.",
+  sending: "Sending the booking request. Nothing is booked yet.",
+  sent: REQUEST_SENT, delivered: REQUEST_SENT, read: REQUEST_SENT, waiting: REQUEST_SENT, followed_up: REQUEST_SENT,
+  clarifying: "The venue's answer wasn't clear, so we asked again. It isn't booked yet.",
+  needs_info: ["The venue asked something only you can answer. It isn't booked yet.", "The venue asked the organiser something. It isn't booked yet."],
+  counter_offered: "The venue offered another time. It isn't booked yet.",
+  deposit_info: "The venue asked for a deposit. It isn't booked yet.",
+  human_review: "Our desk is checking the venue's answer. It isn't booked yet.",
+  held: "The venue is holding the table. It isn't booked yet.",
+  handed_off: "Not booked yet.",
+  no_reply: "The venue gave no yes in time. There's no table yet.",
+  confirmed: "table", completed: "table",
+  declined: NONE, expired: NONE, send_failed: NONE, withdrawn: NONE, cancelled_by_user: NONE, cancelled_by_venue: NONE, venue_opted_out: NONE, no_show: NONE, released: NONE,
+};
+const offer = (h: number, partySize = 2) => {
+  const day = addDays(dayOf(new Date()), 7);
+  return { slot: isoAt(day, h * 60), partySize, expiresAt: isoAt(day, 0) };
+};
+
+describe("the night's card says what the exact state says", () => {
+  it.each(BookingState.options.flatMap((s) => [true, false].flatMap((live) => [false, true].map((friend) => [s, live, friend] as const))))("%s, switch on: %s, friend: %s", async (state, live, friend) => {
+    const t = await tilly(state, { live, friend, status: state === "counter_offered" ? { counter: offer(21) } : {} });
+    t.open(<PlanDirectionsScreen />);
+    const want = NIGHT[state];
+    if (want === "table") return void (await screen.findByTestId("booking-block"));
+    expect((await screen.findByTestId("not-booked")).textContent).toContain(typeof want === "string" ? want : want[friend ? 1 : 0]);
+    expect(has("booking-block")).toBe(false);
+    if (want !== NONE) expect(screen.getByTestId("go-booking").textContent).toBe("See the booking");
+  });
+
+  it("their other time that was taken, the desk, and a plan that moved have their own words", async () => {
+    const t = await tilly("counter_offered");
+    t.open(<PlanDirectionsScreen />);
+    await screen.findByText("Their other time was taken. Waiting for the venue to get the yes. It isn't booked yet.");
+    (await tilly("send_failed", { handoff: { withDesk: true, line: "Our desk has it.", nameChange: null } })).open(<PlanDirectionsScreen />);
+    await screen.findByText("Our desk has the booking request. It isn't booked yet.");
+    (await tilly("waiting", { handoff: { withDesk: false, line: "Your plan changed.", nameChange: null } })).open(<PlanDirectionsScreen />);
+    await screen.findByText("Nothing is booked. An earlier request is still open.");
+  });
+});
+
+describe("no state of the contract is called more than it is", () => {
+  const WENT_OUT: State[] = ["sent", "delivered", "read", "waiting", "followed_up", "clarifying", "needs_info", "counter_offered", "deposit_info", "human_review", "held"];
+  it.each(BookingState.options.flatMap((s) => [[s, false], [s, true]] as const))("%s, friend: %s", async (state, friend) => {
+    await shows(state, { friend });
+    const text = page();
+    expect(/Request sent/.test(text)).toBe(WENT_OUT.includes(state));
+    expect(has("booked")).toBe(state === "confirmed" || state === "completed");
+    expect(/was cancelled/.test(text)).toBe(state === "withdrawn" || state === "cancelled_by_user");
+    expect(/Our desk has it/.test(text)).toBe(state === "human_review");
+    if (friend) expect(text).not.toMatch(/Your request|only you can/);
+  });
+
+  it("handed off: nobody here knows the answer, and nothing says we asked", async () => {
+    await shows("handed_off");
+    expect(page()).toContain("It isn't booked yet");
+    expect(page()).toContain("Plansy doesn't know if they said yes.");
+    expect(page()).not.toMatch(/Seen by|Waiting for their reply/);
+  });
+});
+
+describe("a tap stands only for what was read", () => {
+  it.each([["another time", offer(22)], ["other seats", offer(21, 3)]])("%s offered since: nothing is sent, a line says why, and the new offer shows", async (_n, next) => {
+    const o: Parameters<typeof tilly>[1] = { status: { counter: offer(21) } };
+    const { calls } = await shows("counter_offered", o);
+    expect(screen.getByTestId("take-counter").textContent).toBe("Take 9:00pm for 2");
+    o.status = { counter: next };
+    fireEvent.click(screen.getByTestId("take-counter"));
+    await screen.findByText(/Their offer isn't the one you tapped any more\. Nothing was sent\./);
+    expect(calls).toEqual([]);
+    await waitFor(() => expect(screen.getByTestId("take-counter").textContent).toBe(next.partySize === 2 ? "Take 10:00pm for 2" : "Take 9:00pm"));
+    o.status = { counter: offer(23) };
+    fireEvent.click(screen.getByTestId("refuse-counter"));
+    await waitFor(() => expect(screen.getByTestId("take-counter").textContent).toBe("Take 11:00pm for 2"));
+    expect(calls).toEqual([]);
+  });
+
+  it("an offer after midnight names its day", async () => {
+    await shows("counter_offered", { status: { counter: offer(24.5) } });
+    expect(screen.getByTestId("take-counter").textContent).toMatch(/^Take \w+ \d.*, 12:30am for 2$/);
+  });
+
+  it("Cancel request on a table that was confirmed meanwhile cancels nothing, and the table shows", async () => {
+    const { row, calls } = await shows("waiting");
+    row.state = "confirmed";
+    fireEvent.click(screen.getByTestId("cancel-request"));
+    await screen.findByText(/This table is booked now\. Nothing was cancelled\./);
+    await screen.findByTestId("booked");
+    expect(calls).toEqual([]);
+  });
+
+  it.each(["answer-yes", "answer-no", "approve-booking"])("%s on another table than the one shown is not saved", async (button) => {
+    const t = await tilly("handed_off", { live: false });
+    Object.assign(t.row, button === "approve-booking" ? { route: "message", state: "draft", approvalNeeded: { reasons: ["party_size"] } } : { route: "message" });
+    t.open(<PlanBookingScreen />);
+    await screen.findByTestId(button);
+    t.row.slot = isoAt(t.day, 1260);
+    fireEvent.click(screen.getByTestId(button));
+    await screen.findByText(/This booking changed while you were reading\. Nothing was sent\./);
+    expect(page()).toContain("9:00pm");
+    expect(t.h.api.calls.filter((c) => /\/(answer|approve)$/.test(c.path))).toEqual([]);
+  });
+
+  it("a re-vote is not opened over a table that came in meanwhile", async () => {
+    const { h, row, planId } = await shows("declined");
+    row.state = "confirmed";
+    fireEvent.click(screen.getByTestId("quick-revote"));
+    await screen.findByText(/This booking changed while you were reading/);
+    expect(h.api.plans.get(planId)!.status).toBe("locked");
+  });
+
+  it("the form for another try goes when a yes comes in", async () => {
+    const t = await shows("declined");
+    fireEvent.click(screen.getByTestId("book-runner-up"));
+    await waitFor(() => expect(page()).toContain(SECOND.name));
+    t.row.state = "confirmed";
+    t.row.confirmedSlot = t.row.slot;
+    await waitFor(() => expect(has("booked")).toBe(true), { timeout: 8000 });
+    expect(page()).toContain(V);
+    expect(has("message-venue") || has("send-request")).toBe(false);
+  });
+});
+
+describe("words that hold for this booking", () => {
+  const MOVED = { withDesk: false, line: "The server's note.", nameChange: null };
+  it.each(["approved", "sending", "sent", "human_review", "no_reply"] as const)("%s beside the server's note promises nothing", async (state) => {
+    await shows(state, { handoff: MOVED });
+    expect(page()).toContain("The server's note.");
+    expect(page()).not.toMatch(/It goes to|Waiting for their reply|may still answer|Booking in progress|Our desk has it/);
+    expect(has("cancel-request")).toBe(true);
+  });
+
+  it.each([
+    ["approved", `This one can't be cancelled from your phone. ${V} hasn't got it yet.`],
+    ["sending", "This one can't be cancelled from your phone."],
+    ["waiting", `This one can't be cancelled from your phone. Call ${V} to cancel it.`],
+    ["no_reply", `This one can't be cancelled from your phone. Call ${V} to cancel it.`],
+  ] as const)("%s that can't be cancelled here says only what helps", async (state, line) => {
+    await shows(state, { live: false });
+    expect((await screen.findByTestId("cant-cancel")).textContent).toBe(line);
+    expect(has("cancel-request")).toBe(false);
+    // Still open, so no other place is asked beside it.
+    expect(has("book-runner-up")).toBe(false);
+  });
+
+  it("a question from the venue does not offer a cancel that is not there", async () => {
+    await shows("needs_info", { live: false });
+    expect(page()).toContain("Call them.");
+    expect(page()).not.toContain("or cancel the request");
+  });
+
+  it("a table that was booked and then cancelled is not called a request; a request taken back is", async () => {
+    await shows("cancelled_by_user");
+    expect(page()).toContain("The booking was cancelled.");
+    cleanup();
+    await shows("withdrawn");
+    expect(page()).toContain("The request was cancelled.");
+  });
+
+  it("the organiser's own table waits for their OK with the switch on too", async () => {
+    const t = await tilly("draft");
+    Object.assign(t.row, { route: "message", approvalNeeded: { reasons: ["party_size"] } });
+    t.open(<PlanDirectionsScreen />);
+    await screen.findByText("Not booked yet. It waits for the organiser's OK.");
+  });
+
+  it("with the switch off, no time is given for when the request went", async () => {
+    await shows("waiting", { live: false });
+    expect(page()).toMatch(/Request sent on WhatsAppSeen by/);
+  });
+
+  it("an own booking on a plan that is over has no answer buttons", async () => {
+    const t = await tilly("handed_off", { live: false, plan: "happened" });
+    t.row.route = "message";
+    t.open(<PlanBookingScreen />);
+    await screen.findByTestId("ask");
+    expect(has("answer-yes") || has("answer-no")).toBe(false);
+    expect(has("cancel-request")).toBe(true);
+  });
+
+  it("the result does not call a request the plan moved on from a booking in progress", async () => {
+    const t = await tilly("waiting", { handoff: MOVED });
+    t.open(<PlanResultScreen />);
+    await screen.findByText("Nothing is booked. An earlier request is still open.");
+    expect(screen.queryByText("Booking in progress.")).toBeNull();
+  });
+});
+
+describe("the plan's own steps after the night", () => {
+  it.each([["completed", true], ["no_show", true], ["declined", false], ["no_reply", false], ["cancelled_by_user", false]] as const)("%s: a Booked step %s", async (state, table) => {
+    const t = await tilly(state, { plan: "happened" });
+    t.open(<PlanScreen />);
+    await screen.findByLabelText("Decided: done");
+    if (table) await screen.findByLabelText("Booked: done");
+    else {
+      await new Promise((r) => setTimeout(r, 300));
+      expect(screen.queryByLabelText(/^Booked/)).toBeNull();
+      expect(screen.queryByText("Booked")).toBeNull();
+    }
+  });
+  it("while a table is being asked for, a screen reader hears that it is not booked yet", async () => {
+    const t = await tilly("waiting");
+    t.open(<PlanScreen />);
+    await screen.findByLabelText("Booked: not yet, in progress");
   });
 });

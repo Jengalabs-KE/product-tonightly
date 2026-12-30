@@ -22,15 +22,15 @@ import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi } from "@/src/shell/Shell";
 import { artFor } from "../logic/huddle";
 import { whatsappToUrl } from "../logic/invite";
-import { dayOf, dayText, minutesOf } from "../logic/time";
+import { addDays, dayOf, dayText, minutesOf } from "../logic/time";
 import type { Pitch, Place } from "../logic/types";
-import { REPLAN, WAITING, currentBooking, type Booking, type PreviewOutcome, type LocalBookings } from "../data/booking";
+import { REPLAN, WAITING, currentBooking, mustBeRead, planMovedOn, type Booking, type PreviewOutcome, type LocalBookings } from "../data/booking";
 import { bookingError } from "../data/bookingError";
 import { clearJustBooked, isJustBooked } from "../data/justBooked";
 import { useBooking, useBookings } from "../data/bookingPort";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { BeforeIBook } from "../booking/PlanForm";
-import { endWords, money, useBookingWords, waitWords } from "../booking/words";
+import { cantCancelWords, endWords, money, useBookingWords, waitWords } from "../booking/words";
 import { liveOnWeb, SAVING, say } from "../ui/say";
 import { Swap } from "../ui/swap";
 import { BookingSkeleton } from "../ui/skeletons";
@@ -41,10 +41,17 @@ const BOOKED = "You're booked.";
 /** The server takes no answer, OK or new booking on a plan that is called off or over. */
 const OVER: readonly string[] = ["cancelled", "expired", "happened"];
 
+/** The venue's other time as it is on the button: with its day when that is not the day asked for. */
+const offerClock = (b: Booking): string => {
+  const t = b.counterTime ?? b.details.time;
+  const days = Math.floor(t / 1440);
+  return days ? `${dayText(addDays(b.details.planDate, days))}, ${formatClock(t - days * 1440)}` : formatClock(t);
+};
+
 type Doing = "cancel" | "counter" | "revote" | "yes" | "no" | "approve";
 /** What the tap is doing, said at once. Never "booked" before the server says so (M8-04). */
-const doingWords = (what: Doing, counterTime: number | null) =>
-  what === "cancel" ? "Cancelling…" : what === "revote" ? "Opening the re-vote…" : what === "approve" ? "Sending your OK…" : what === "counter" && counterTime !== null ? `Taking ${formatClock(counterTime)}…` : SAVING;
+const doingWords = (what: Doing, b: Booking) =>
+  what === "cancel" ? "Cancelling…" : what === "revote" ? "Opening the re-vote…" : what === "approve" ? "Sending your OK…" : what === "counter" ? `Taking ${offerClock(b)}…` : SAVING;
 
 export function PlanBookingScreen() {
   const { planId, self, pitch } = useLocalSearchParams<{ planId: string; self?: string; pitch?: string }>();
@@ -70,12 +77,23 @@ function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; sel
   const [selfMode, setSelfMode] = useState(self);
   const plan = d.plan;
   const over = OVER.includes(plan.status);
-  const pitch = d.pitches.find((p) => p.id === (target ?? booking?.pitchId ?? winnerId)) ?? null;
+  // A form for another try is for a booking that ended. Once one is open or booked, the page is about that one.
+  const running = !!booking && !REPLAN.includes(booking.state);
+  if (running && (fresh || target)) {
+    setFresh(false);
+    setTarget(null);
+  }
+  const pitch = d.pitches.find((p) => p.id === ((running ? null : target) ?? booking?.pitchId ?? winnerId)) ?? null;
   const [loaded, setLoaded] = useState<{ id: string; place: Place | null } | null>(null);
   useEffect(() => {
     if (!pitch?.placeId) return;
     const id = pitch.placeId;
-    api.call("getPlace", { params: { placeId: id } }).then((r) => setLoaded({ id, place: r.place })).catch(() => setLoaded({ id, place: null }));
+    let live = true;
+    // The page moved to another place: this answer is not about what it shows now.
+    api.call("getPlace", { params: { placeId: id } }).then((r) => live && setLoaded({ id, place: r.place })).catch(() => live && setLoaded({ id, place: null }));
+    return () => {
+      live = false;
+    };
   }, [api, pitch?.placeId]);
   const place: Place | null | undefined = !pitch?.placeId ? null : loaded?.id === pitch.placeId ? loaded.place : undefined;
 
@@ -132,7 +150,7 @@ function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; sel
       </Screen>
     );
   }
-  const showForm = !booking || (!over && (fresh || (booking.pitchId !== pitch.id && REPLAN.includes(booking.state))));
+  const showForm = !booking || (!over && !running && (fresh || booking.pitchId !== pitch.id));
   if (showForm) {
     return <BeforeIBook q={q} d={d} pitch={pitch} place={place} self={selfMode} onSent={() => { setFresh(false); setTarget(null); void q.refresh(); }} sub={sub} />;
   }
@@ -166,7 +184,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
   const canCancel = iOrganise && booking.canCancel !== false;
   // No button here can take Tilly's request back: say who can.
   const cantCancel = iOrganise && !canCancel
-    ? <Text variant="caption" color="muted" style={{ marginTop: 10 }} testID="cant-cancel">{`This one can't be cancelled from your phone. Call ${venue} to cancel it.`}</Text>
+    ? <Text variant="caption" color="muted" style={{ marginTop: 10 }} testID="cant-cancel">{cantCancelWords(booking, venue)}</Text>
     : null;
   // The organiser books the table; the server keeps no other name with it.
   const host = plan.members.find((m) => m.role === "organiser");
@@ -181,16 +199,19 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
 
   const doit = async (what: Doing) => {
     setBusy(what);
-    say(doingWords(what, booking.counterTime));
+    say(doingWords(what, booking));
     setErr(null);
     try {
       if (what === "cancel") {
-        await port.cancel(plan.id);
+        await port.cancel(plan.id, booking);
         setCancelOpen(false);
-      } else if (what === "counter") await port.acceptCounter(plan.id);
-      else if (what === "yes" || what === "no") await port.answer?.(plan.id, what);
-      else if (what === "approve") await port.approve?.(plan.id);
+      } else if (what === "counter") await port.acceptCounter(plan.id, booking);
+      else if (what === "yes" || what === "no") await port.answer?.(plan.id, what, booking);
+      else if (what === "approve") await port.approve?.(plan.id, booking);
       else {
+        // The page said this one is over. If it is not any more, opening the vote could end a table.
+        const now = await port.get(plan.id);
+        if (now) mustBeRead(booking, now, "revote");
         analytics.track("replan_started", { reason: booking.state === "no_reply" ? "no_reply" : booking.state === "declined" ? "declined" : "cancelled" }, { planId: plan.id });
         // A quick re-vote: open the plan again for 10 minutes (docs/product/04 step 10).
         await api.call("reopenPlan", { params: { planId: plan.id }, body: { deadline: new Date(Date.now() + 10 * 60_000).toISOString() } });
@@ -209,7 +230,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
 
   const sending = !busy ? null : (
     <Text variant="caption" color="muted" style={{ marginTop: 10 }} testID="booking-sending" aria-live={liveOnWeb()}>
-      {doingWords(busy, booking.counterTime)}
+      {doingWords(busy, booking)}
     </Text>
   );
 
@@ -314,7 +335,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
       ...(w.out === "unknown" ? [] : [
         sent ? { label: "Request sent on WhatsApp", detail: at(booking.sentAt), state: "done" as const }
           : w.out === "sending" ? { label: `Sending the request to ${venue}`, state: "now" as const }
-            : { label: "The request hasn't gone out yet", detail: `It goes to ${venue} as soon as it can. Nothing is booked.`, state: "now" as const },
+            : { label: "The request hasn't gone out yet", detail: planMovedOn(booking) ? undefined : `It goes to ${venue} as soon as it can. Nothing is booked.`, state: "now" as const },
         // The time is when they saw it only while nothing came after it.
         { label: `Seen by ${venue}`, detail: booking.seenAt && (!booking.on || booking.on === "read") ? at(booking.seenAt) : undefined, state: w.seen ? "done" as const : sent ? "now" as const : "next" as const },
       ]),
@@ -338,7 +359,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
         </Card>
         {cantCancel}
         {sending}
-        <View style={{ marginTop: 12 }}><Notice tone="success" icon="seal-check">You haven't been charged. Your crew sees "Booking in progress".</Notice></View>
+        <View style={{ marginTop: 12 }}><Notice tone="success" icon="seal-check">{planMovedOn(booking) ? "You haven't been charged." : 'You haven\'t been charged. Your crew sees "Booking in progress".'}</Notice></View>
         {preview ? <View style={{ marginTop: 12 }}><Notice tone="warning" icon="info">Test mode: nothing was sent.</Notice></View> : null}
         {preview ? <PreviewLinks onPick={(o) => preview(plan.id, o)} /> : null}
         </Swap>
@@ -349,17 +370,18 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
   }
 
   if (booking.state === "counter_offered" && booking.counterTime !== null) {
+    const seats = booking.counterSize && booking.counterSize !== det.partySize ? ` for ${booking.counterSize}` : "";
     return (
       <Screen testID="plan-booking" tilly={tilly}>
         <PlanHeader title="Booking" sub={sub} onBack={back} />
         <Swap k={booking.state} entering={moved}>
         <Notice tone="warning" icon="calendar-x">{`${venue} can't do ${formatClock(det.time)}. You haven't been charged.`}</Notice>
-        <View style={{ marginTop: 14 }}><TillyBubble showName={false}>{`They can do ${formatClock(booking.counterTime)}${booking.counterSize && booking.counterSize !== det.partySize ? ` for ${booking.counterSize}` : ""}. Take it?`}</TillyBubble></View>
+        <View style={{ marginTop: 14 }}><TillyBubble showName={false}>{`They can do ${offerClock(booking)}${seats}. Take it?`}</TillyBubble></View>
         <HandOff booking={booking} />
         {iOrganise ? (
           <View style={{ gap: 8, marginTop: 14 }}>
             {sending}
-            <Button full loading={busy === "counter"} disabled={!!busy} onPress={() => void doit("counter")} testID="take-counter">{`Take ${formatClock(booking.counterTime)}`}</Button>
+            <Button full loading={busy === "counter"} disabled={!!busy} onPress={() => void doit("counter")} testID="take-counter">{`Take ${offerClock(booking)}${seats}`}</Button>
             {canCancel ? <Button variant="secondary" full loading={busy === "cancel"} disabled={!!busy} onPress={() => void doit("cancel")} testID="refuse-counter">No, find another way</Button> : null}
           </View>
         ) : <Text variant="caption" color="muted" style={{ marginTop: 10 }}>The organiser decides.</Text>}
@@ -373,9 +395,9 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
   // Re-plan (screen 32): the runner-up, a quick re-vote, or book it yourself.
   // Booking it moves the plan there for everyone. The server can't do that on a plan made before the group vote.
   const runnerUp = !plan.loop ? null : (d.result?.runnerUpIds ?? []).map((id) => d.pitches.find((p) => p.id === id)).find((p) => p && p.placeId && p.id !== pitch.id) ?? null;
-  const why = endWords(booking, venue, formatClock(det.time), words.ownCancelled);
+  const why = endWords(booking, venue, formatClock(det.time), words.ownCancelled, iOrganise);
   // No answer yet is still open: they may say yes later, and Tilly asks nobody else until it is taken back.
-  const open = booking.on === "no_reply" && !over && canCancel;
+  const open = booking.on === "no_reply" && !over && iOrganise;
   // The night has been, or the plan is over: nothing here can be booked or voted on again.
   const past = over || booking.on === "no_show";
   return (
@@ -393,8 +415,11 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
       ) : null}
       {open ? (
         <View style={{ marginTop: 14, gap: 8 }} testID="still-open">
-          <Text variant="caption" color="muted">They may still answer. Cancel the request before you ask another place.</Text>
-          <Button variant="danger" full loading={busy === "cancel"} disabled={!!busy} onPress={() => void doit("cancel")} testID="cancel-request">Cancel request</Button>
+          {/* With a note on the plan's change, a yes from them books nothing: only the note speaks of an answer. */}
+          {canCancel || !planMovedOn(booking) ? (
+            <Text variant="caption" color="muted">{[planMovedOn(booking) ? null : "They may still answer.", canCancel ? "Cancel the request before you ask another place." : null].filter(Boolean).join(" ")}</Text>
+          ) : null}
+          {canCancel ? <Button variant="danger" full loading={busy === "cancel"} disabled={!!busy} onPress={() => void doit("cancel")} testID="cancel-request">Cancel request</Button> : cantCancel}
         </View>
       ) : null}
       {past ? null : iOrganise ? (
@@ -432,18 +457,20 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
 function HandOff({ booking }: { booking: Booking }) {
   const port = useBookings();
   const [busy, setBusy] = useState(false);
-  const [told, setTold] = useState(false);
+  // Which words were told: a note that comes later is a new one.
+  const [told, setTold] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const handoff = booking.handoff;
   // Once told, only the desk's line is still true; the poll then brings the server's answer.
-  if (!handoff || (told && !handoff.withDesk)) return null;
-  const change = told ? null : handoff.nameChange;
+  const said = told !== null && handoff?.nameChange?.messageToSend === told;
+  if (!handoff || (said && !handoff.withDesk)) return null;
+  const change = said ? null : handoff.nameChange;
   const tell = async () => {
     setBusy(true);
     setErr(null);
     try {
-      await port.tellNameChange?.(booking.planId);
-      setTold(true);
+      await port.tellNameChange?.(booking.planId, booking);
+      setTold(change?.messageToSend ?? null);
     } catch (e) {
       setErr(bookingError(e));
     } finally {

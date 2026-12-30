@@ -47,6 +47,12 @@ describe("rules", () => {
     expect(planSteps({ status: "voting", agreedWindow: null }, 2).map((s) => s.state)).toEqual(["now", "done", "now", "next", "next"]);
     expect(planSteps({ status: "booked", agreedWindow: null }, 2).map((s) => s.state)).toEqual(["done", "done", "done", "done", "done"]);
   });
+  it("after the night, Booked is there only when there was a table", () => {
+    const over = { status: "happened" as const, agreedWindow: null };
+    expect(planSteps(over, 2).map((s) => s.key)).toEqual(["time", "pitch", "vote", "decided"]);
+    expect(planSteps(over, 2, true).at(-1)).toMatchObject({ key: "booked", state: "done" });
+    expect(planSteps({ status: "locked", agreedWindow: null }, 2, true).at(-1)!.state).toBe("next");
+  });
   it("member lines never carry a private answer", () => {
     const m = { state: "in" as const, answered: true, joinApproved: true, joinedVia: "app" };
     expect(memberLine(m, "works").text).toBe("Works for me");

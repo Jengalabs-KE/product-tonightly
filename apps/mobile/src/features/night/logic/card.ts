@@ -9,7 +9,7 @@
 import { comingGuests, comingOf, placeShutWord } from "@tonightly/contracts";
 import { addDays, dayOf, isoAt, minutesOf, DEFAULT_TZ } from "../../plan/logic/time";
 import { isDecided, occasionLabel } from "../../plan/logic/rules";
-import type { Booking } from "../../plan/data/booking";
+import { planMovedOn, type Booking } from "../../plan/data/booking";
 import type { Pitch, Plan, PlanStatus, Result } from "../../plan/logic/types";
 
 export const CARD_VERSION = 3;
@@ -50,6 +50,14 @@ export interface CardBooking {
   /** Booked and confirmed by the venue (or by the person, when they booked it themselves). */
   confirmed: boolean;
   state: Booking["state"];
+  /** The exact state on the server, so the card never says more than is so. Missing on a copy saved before this was kept, and in a test build. */
+  on?: Booking["on"];
+  /** A person on our desk has it. */
+  desk?: boolean;
+  /** The plan moved on from this request: it is no table for the plan as it is now. */
+  moved?: boolean;
+  /** The organiser took the venue's other time, and the venue has yet to get it. */
+  tookCounter?: boolean;
   code: string | null;
   freeCancelUntil: string | null;
   partySize: number;
@@ -132,7 +140,8 @@ export function winningPitch(result: Result | null, pitches: readonly Pitch[]): 
 export function nightPitch(result: Result | null, pitches: readonly Pitch[], booking: Booking | null | undefined, saved?: NightCard | null): Pitch | null {
   const win = winningPitch(result, pitches);
   if (!win) return null;
-  const live = booking && !ENDED_BOOKING.includes(booking.state) ? pitches.find((p) => p.id === booking.pitchId) : undefined;
+  // A request the plan moved on from is for another place or time: the night is at the plan's own place.
+  const live = booking && !ended(booking) && !(planMovedOn(booking) && booking.state !== "confirmed") ? pitches.find((p) => p.id === booking.pitchId) : undefined;
   if (live) return live;
   // No booking came back at all (a restart, a failed call): the saved card's booked place, if it is
   // still one of this plan's pitches (a runner-up booked after the winner said no).
@@ -146,13 +155,20 @@ export function nightPitch(result: Result | null, pitches: readonly Pitch[], boo
 
 const ENDED_BOOKING: readonly Booking["state"][] = ["withdrawn", "cancelled_by_user", "declined", "no_reply"];
 
+/** No answer in time is still open on the server: the card says so, and the way to it stays. */
+const ended = (b: Booking): boolean => ENDED_BOOKING.includes(b.state) && b.on !== "no_reply";
+
 /** A confirmed booking, or one waiting, is shown; history from an earlier decision is not (B14's rule). */
 function cardBooking(b: Booking | null | undefined): CardBooking | null {
   if (!b) return null;
-  if (ENDED_BOOKING.includes(b.state)) return null;
+  if (ended(b)) return null;
   return {
     confirmed: b.state === "confirmed",
     state: b.state,
+    on: b.on,
+    desk: b.handoff?.withDesk || undefined,
+    moved: (b.state !== "confirmed" && planMovedOn(b)) || undefined,
+    tookCounter: b.tookCounter || undefined,
     code: b.code,
     freeCancelUntil: b.freeCancelUntil,
     partySize: b.details.partySize,
@@ -191,7 +207,10 @@ export function buildCard(input: {
   // call or a restart never wipes the code the person needs at the door.
   // Only under the same decision: after a re-vote, an old booking is history (B14's currentBooking rule).
   const sameDecision = !!saved && saved.decision !== null && saved.decision === (result?.lockedAt ?? null);
-  const keepSaved = decided && input.booking === null && sameDecision && !!saved?.booking && !!win && saved!.venue?.placeId === (win.placeId ?? null) && saved!.venue?.eventId === (win.eventId ?? null);
+  // The plan was read just now: a kept request stands only while the plan is still booking, and a kept table
+  // only while the plan has one (or is over). Otherwise the copy is older than what the plan says.
+  const stands = saved?.booking?.confirmed ? plan.status !== "booking" && plan.status !== "locked" : plan.status === "booking";
+  const keepSaved = decided && stands && input.booking === null && sameDecision && !!saved?.booking && !!win && saved!.venue?.placeId === (win.placeId ?? null) && saved!.venue?.eventId === (win.eventId ?? null);
   if (keepSaved) booking = saved!.booking;
   const day = plan.planDate ?? (input.event ? dayOf(new Date(input.event.startsAt), tz) : null);
 

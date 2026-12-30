@@ -138,9 +138,11 @@ and test people live only inside the tests.
   the details of an approval goes too, unless `approval_kept` names it.
   A booking says whose name stands on it (`bookings.name_by`, set by a trigger; who asked, `requested_by`, typed
   the note), and `private.delete_account` clears by those two. For bookings from before that column the step worked it
-  out once, from what is on record (`private.name_older_bookings`); first names are not looked at. Where nothing on
-  record tells it, `bookings.name_could_be` has the accounts it can be: the name stays while one of them does, and the
-  sweep reports how many as `bookings.names_left`. A name whose account is gone goes the next night
+  out once, from what is on record and when it happened (`private.name_older_bookings`): who asked, who tapped Send,
+  who was told they organise now, when the desk took it, when it failed and when it was over. First names are not
+  looked at. It is not on record where a hand-over told nobody: after the night, for a request that had failed, or
+  longer ago than notices are kept (90 days). Then `bookings.name_could_be` has the accounts it can be: the name stays
+  while one of them does, and the sweep reports how many as `bookings.names_left`. A name whose account is gone goes the next night
   (`bookings.names_of_nobody`). Members cannot read `name_by`, `name_could_be` and `name_taken_over`,
   so their right to read `bookings` is by column: **a new column of `bookings` needs its own `grant select`.**
   A desk request loses the person and the note only when their account is deleted.

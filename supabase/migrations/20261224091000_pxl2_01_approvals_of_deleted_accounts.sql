@@ -140,6 +140,7 @@ create trigger bookings_name_by before insert or update of table_name on public.
 --    over. The new organiser is told ("you_organise"), if the plan is not closed and has a request that is more than a draft.
 --  * Any other hand-over leaves the name and marks the booking (name_change_due) until the organiser told the venue
 --    ("name_change_told"). The mark goes when the booking is over.
+--  * Once the plan has ended, nobody is told and nothing is marked.
 --  * When who asked deleted their account, the name went. That of who organised that day took its place, unless the mark was there.
 create or replace function private.name_older_bookings() returns jsonb
 language plpgsql security definer set search_path = '' as $$

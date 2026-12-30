@@ -100,7 +100,7 @@ export function GoodForChips({ value, onChange, groupSize, onGroupSize, label = 
       <Sheet open={open} title="How many of you?" onClose={() => setOpen(false)} inline={inline}>
         <View style={{ alignItems: "center", gap: 20, paddingHorizontal: tokens.space.gutter, paddingTop: 16 }}>
           <View role="group" aria-label="Group size" style={{ height: HIT, flexDirection: "row", alignItems: "center" }}>
-            <View aria-hidden pointerEvents="none" style={{ position: "absolute", left: 4, right: 4, top: (HIT - 36) / 2, height: 36, borderRadius: tokens.radius.pill, backgroundColor: c.fill }} />
+            <View aria-hidden pointerEvents="none" style={{ position: "absolute", left: 4, right: 4, top: (HIT - 36) / 2, height: 36, borderRadius: tokens.radius.pill, backgroundColor: c.fill, borderWidth: 1, borderColor: c["control-edge"] }} />
             <StepButton label="One fewer" icon="minus" off={n <= GROUP_SIZE.min} onPress={() => setN((v) => clampSize(v - 1))} />
             <View accessible aria-label={`${n} people`} aria-live="polite" style={{ minWidth: 28, alignItems: "center" }}>
               <Roll value={n}><Text variant="headline" style={{ fontVariant: ["tabular-nums"], textAlign: "center" }}>{String(n)}</Text></Roll>

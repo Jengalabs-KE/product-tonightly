@@ -5,6 +5,7 @@ import { eventDetail, staffNames } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, money, show } from "@/src/lib/format.ts";
 import { brandWords } from "@/src/lib/brandWords.ts";
+import { EVENT_STATUS, LISTING_STATUS, inWords } from "@/src/lib/words.ts";
 
 export const metadata = { title: "Event" };
 
@@ -21,8 +22,8 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
       <div className="spread">
         <h1>{String(e.title)}</h1>
         <div className="row">
-          <span className={`badge ${e.listing_status === "live" ? "ok" : "warn"}`}>{String(e.listing_status)}</span>
-          <span className={`badge ${e.status === "scheduled" ? "" : "bad"}`}>{String(e.status)}</span>
+          <span className={`badge ${e.listing_status === "live" ? "ok" : "warn"}`}>{inWords(LISTING_STATUS, e.listing_status)}</span>
+          <span className={`badge ${e.status === "scheduled" ? "" : "bad"}`}>{inWords(EVENT_STATUS, e.status)}</span>
           <span className="badge">{String(e.label)}</span>
           {d.tag ? <span className="badge warn">venue taken down</span> : null}
         </div>
@@ -97,7 +98,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
                   <tr key={String(h.history_id)}>
                     <td>{formatTime(h.valid_to as string)}</td>
                     <td>
-                      {String(h.op)} · status was {show((h.row_data as Record<string, unknown>)?.status)}
+                      {String(h.op)} · status was {inWords(EVENT_STATUS, (h.row_data as Record<string, unknown>)?.status)}
                     </td>
                     <td>{who(h.changed_by)}</td>
                   </tr>
@@ -114,7 +115,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
               <div className="field">
                 <select name="changes.status" aria-label="Status" defaultValue={String(e.status)}>
                   {["scheduled", "sold_out", "cancelled", "postponed", "moved", "expected"].map((s) => (
-                    <option key={s}>{s}</option>
+                    <option key={s} value={s}>{inWords(EVENT_STATUS, s)}</option>
                   ))}
                 </select>
               </div>

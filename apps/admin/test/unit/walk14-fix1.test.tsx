@@ -139,10 +139,7 @@ describe("signing in, after a wrong code", () => {
     await press("Send again");
     expect(text()).toContain(`Code sent to ${A}.`);
     await expect(press("Sign in", { code: "111111" })).rejects.toThrow("REDIRECT /");
-  });
-
-  it("another email, not sent: the page asks for the email, as no code went to it", async () => {
-    h.sendError = { message: "email rate limit exceeded", status: 429 };
+    // Another email that got no code: the page asks for the email.
     click("Use another email");
     await press("Send me a code", { email: B });
     expect(text()).toContain("Work email");

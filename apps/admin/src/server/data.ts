@@ -108,7 +108,7 @@ const ANY_ONE = /[(),*'‘’"“”]/g;
 
 /**
  * A typed search as the words themselves. %, _ and \ mean themselves. Spaces between words stand
- * for any signs, as a stored name may hold two where one is seen. A bracket,
+ * for any signs, as a stored name may hold two where one is seen; `namePattern` then lets only spaces through. A bracket,
  * comma or quote mark stands for any one sign, so a name holding one (straight or curly) is found, unless
  * nothing but such signs and spaces was typed (which would then match nearly everything). PostgREST reads
  * * as %, so it too stands for one sign, and alone it finds nothing.

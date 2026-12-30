@@ -497,6 +497,8 @@ describe("the repairs after the first check of pxwalk15", () => {
     const venues = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `v${i}`, name: `Made-up ${i}` }));
     h.data.placeSearch = venues(50);
     expect(await agentPage("made")).toContain("These are the first 50; type more of the name");
+    h.data.placeSearch = venues(60); // more than 50 carry the whole name
+    expect(await agentPage("made")).toContain("These are the first 60; type more of the name");
     h.data.placeSearch = venues(49);
     expect(await agentPage("made")).not.toContain("first 50");
   });

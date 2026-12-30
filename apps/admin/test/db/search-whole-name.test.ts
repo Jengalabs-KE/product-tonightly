@@ -72,6 +72,7 @@ const inTurn = async (work: () => Promise<void>) => {
 };
 
 beforeAll(async () => {
+  expect(new Set(NAMES).size).toBeGreaterThanOrEqual(40);
   db = new pg.Client({ connectionString: DB_URL });
   await db.connect();
   await db.query("begin");
@@ -92,8 +93,6 @@ afterAll(async () => {
 const names = (list: Row[]) => list.map((r) => String(r.name ?? r.title));
 
 describe(`the whole name, against ${COPIES} names that hold it`, () => {
-  it("has at least 40 names in the table", () => expect(new Set(NAMES).size).toBeGreaterThanOrEqual(40));
-
   it.each(NAMES)("%j comes first in every search", async (name) => {
     expect(names(await placeSearch(staff, name))[0]).toBe(name);
     expect(names(await eventList(staff, { q: name }))[0]).toBe(name);

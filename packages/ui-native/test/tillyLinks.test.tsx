@@ -1,7 +1,8 @@
 // The box where one writes to Tilly (open rows pui05 round 1): one table of texts, and what is reported for each.
 // A "paste" is one change that brings more than one letter; "typing" is one change per letter.
 import { act, useEffect, useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { AccessibilityInfo, Platform } from "react-native";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { TillySheet, type TillySheetProps } from "../src/v2";
 import { findWebLink, TILLY_MAX_LETTERS } from "../src/v2/tilly";
@@ -63,6 +64,9 @@ const toggle = () => fireEvent.click(screen.getByRole("button", { name: "toggle"
 /** The place just after the first "menu" in the field. */
 const afterMenu = () => field().value.indexOf("menu") + "menu".length;
 
+/** An address with a deeper path, and a query, to hang raw letters on. */
+const DEEP = `${A}/lunch`;
+
 type Row = [name: string, steps: (app: App) => void, reported: string[]];
 
 const TABLE: Row[] = [
@@ -123,6 +127,16 @@ const TABLE: Row[] = [
   ["many links, then send: still three", () => { set(`${A} ${B} ${C} ${D}`); send(); }, [A, B, C]],
   ["many closing brackets", () => set(`(${BAND}${")".repeat(50)}`), [BAND]],
   ["links and no words", () => set(`${A}   ${B}`), [A, B]],
+  ["raw letters after a slash in a path stay in it", () => set(`${A}/菜单 `), [`${A}/菜单`]],
+  ["raw letters after \"=\" in a query", () => set(`${A}?q=寿司`), [`${A}?q=寿司`]],
+  ["raw letters after \"-\" and \"_\"", () => set(`${A}-ดี ${B}_はい`), [`${A}-ดี`, `${B}_はい`]],
+  ["raw letters straight after the first slash, with more of the address following", () => set(`${HOST}/菜单/2`), [`${HOST}/菜单/2`]],
+  ["a question straight after the first slash is not the address", () => set(`${HOST}/这家好吗`), [`${HOST}/`]],
+  ["a question straight after a deeper slash goes with the address, as before", () => set(`${DEEP}/这家好吗`), [`${DEEP}/这家好吗`]],
+  ["a host that mixes Latin and Chinese before its first dot", () => set("https://shop店.example/a "), ["https://shop店.example/a"]],
+  ["a host that mixes Thai and Latin before its first dot", () => set("https://ร้านcafe.example "), ["https://ร้านcafe.example"]],
+  ["an address with raw letters, typed letter by letter", () => type(`${A}/菜单 `), [`${A}/菜单`]],
+  ["a host that begins with \"-\" or \"@\" has its card", () => set("https://-x.example https://@y.example"), ["https://-x.example", "https://@y.example"]],
   ["pasted over one of the same length", () => { set("https://abc.example"); set("https://xyz.example"); }, ["https://abc.example", "https://xyz.example"]],
   ["pasted over, then the first put back", () => { set(A); set(B); set(A); }, [A, B, A]],
   ["pasted over by a longer one", () => { set(A); set(`${A}/lunch`); }, [A, `${A}/lunch`]],
@@ -242,6 +256,62 @@ describe("thousands of closing brackets", () => {
     const started = performance.now();
     expect(findWebLink(text)).toBe(A);
     expect(performance.now() - started).toBeLessThan(500);
+  });
+});
+
+describe("a text over 200 letters is not sent cut", () => {
+  const note = () => screen.getByTestId("tilly-limit").textContent;
+  const LONG = `${A}?${"q".repeat(300)}`;
+  const WORDY = "table ".repeat(40).trim();
+
+  it.each([
+    ["a shorter text put over a longer one", () => { set(LONG); set(WORDY); }],
+    ["an address broken by an edit", () => { set(`hi ${LONG}`); set(`hi ${LONG.replace("https://", "https:/")}`); }],
+  ])("%s: Send sends nothing, the text stays and the line says so", (_name, steps) => {
+    const onSend = vi.fn();
+    render(<Owner onSend={onSend} onPasteLink={noop} />);
+    steps();
+    const before = field().value;
+    expect(before.length).toBeGreaterThan(TILLY_MAX_LETTERS);
+    expect(note()).toBe("200 letters at most.");
+    send();
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(onSend).not.toHaveBeenCalled();
+    expect(field().value).toBe(before);
+    expect(note()).toBe("Not sent: 200 letters at most.");
+    set("Table for six?");
+    expect(note()).toBe("");
+    send();
+    expect(onSend).toHaveBeenCalledWith("Table for six?");
+  });
+});
+
+describe("a refusal is spoken where the live line is not", () => {
+  const spy = () => vi.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(noop);
+  afterEach(() => { vi.restoreAllMocks(); Platform.OS = "web"; });
+
+  it("once for each text not added and each text not sent", () => {
+    const spoken = spy();
+    render(<Owner onSend={noop} />);
+    set("Where?");
+    expect(spoken).not.toHaveBeenCalled();
+    set("a".repeat(TILLY_MAX_LETTERS + 1));
+    set("b".repeat(TILLY_MAX_LETTERS + 1));
+    expect(spoken.mock.calls).toEqual([["Not added: 200 letters at most."], ["Not added: 200 letters at most."]]);
+    set(`${A}?${"q".repeat(300)}`);
+    set("table ".repeat(40));
+    spoken.mockClear();
+    send();
+    send();
+    expect(spoken.mock.calls).toEqual([["Not sent: 200 letters at most."], ["Not sent: 200 letters at most."]]);
+  });
+
+  it("not on Android, which speaks the live line itself", () => {
+    const spoken = spy();
+    Platform.OS = "android";
+    render(<Owner />);
+    set("a".repeat(TILLY_MAX_LETTERS + 1));
+    expect(spoken).not.toHaveBeenCalled();
   });
 });
 

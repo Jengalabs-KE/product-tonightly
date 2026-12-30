@@ -117,10 +117,13 @@ const END_MARKS = ".,;:!?'\"`…‘’“”«»‹›。、，！？．：；�
 const OPENS: Record<string, string> = { ")": "(", "]": "[", "}": "{", ">": "<", "）": "（", "】": "【", "」": "「", "』": "『", "》": "《", "〉": "〈", "〕": "〔", "］": "［", "｝": "｛" };
 /** An address that is a scheme and a host, then "'s": only there is the "'s" the sentence's. */
 const HOST_WITH_S = /^https?:\/\/[^/?#]+['’]s$/i;
+/** A scheme and something of a host. "-" or "@" alone is none; before a name they stay part of the address. */
+const HAS_HOST = /^https?:\/\/[-@]*[^\s/?#.@:-]/i;
 
 /**
- * The address ends where a script with no spaces begins: what follows is the person's words. A host name written in
- * such a script (at the start of the host, or of a part of it after a dot) is part of the address.
+ * The address ends where a script with no spaces begins: what follows is the person's words. Such letters are part of
+ * the address in a host name (before its first dot, at its start, or after a dot), and straight after "/", "=", "-" or
+ * "_" in what follows the host. Straight after the first slash they are so only when more of an address follows.
  */
 function beforeWords(run: string): string {
   const host = run.indexOf("//") + 2;
@@ -128,7 +131,8 @@ function beforeWords(run: string): string {
   const hostEnd = past < 0 ? run.length : host + past;
   const named = run.slice(host, hostEnd).includes("@");
   for (const { index } of run.matchAll(SPACELESS)) {
-    if (index < hostEnd && (named || index === host || run[index - 1] === ".")) continue;
+    if (index < hostEnd && (named || index === host || run[index - 1] === "." || !run.slice(host, index).includes("."))) continue;
+    if (index > hostEnd && /[/=_-]/.test(run[index - 1]!) && (index > hostEnd + 1 || /[/?=&%]/.test(run.slice(index)))) return run;
     return run.slice(0, index);
   }
   return run;
@@ -171,7 +175,7 @@ type Run = { at: number; raw: string; url: string | null };
 function addressRuns(text: string): Run[] {
   return runs(text).map(({ at, raw }) => {
     const url = trimAddress(raw);
-    return { at, raw, url: /^https?:\/\/[^\s/?#.@:-]/i.test(url) ? url : null };
+    return { at, raw, url: HAS_HOST.test(url) ? url : null };
   });
 }
 

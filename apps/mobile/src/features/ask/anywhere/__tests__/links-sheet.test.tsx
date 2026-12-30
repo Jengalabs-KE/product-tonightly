@@ -302,6 +302,79 @@ describe("a link that comes again, many links, links and no words", () => {
   });
 });
 
+describe("raw letters, a long text, a second tap on an answer", () => {
+  const start = async () => {
+    const s = await setup({ signedIn: false });
+    render(s.wrap(<TillyHeaderButton context={contextFor("activity")} />));
+    await open();
+  };
+  const sendIt = () => fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  /** A Tilly that answers the first question at once and never the next. */
+  const thenSilent = (first: TillyPort["ask"]) => {
+    let calls = 0;
+    const ask = vi.fn<TillyPort["ask"]>((...args) => (calls++ === 0 ? first(...args) : new Promise<never>(() => undefined)));
+    hold.port = { ...hold.port!, ask };
+    return ask;
+  };
+
+  it("a social address with raw letters in its path: one card, the field empties, nothing is asked", async () => {
+    await start();
+    paste("https://www.instagram.com/p/abc/菜单");
+    await screen.findByTestId("link-social");
+    expect(field()).toHaveProperty("value", "");
+    await tick();
+    expect(hold.ask).not.toHaveBeenCalled();
+    expect(net).not.toHaveBeenCalled();
+  });
+
+  it("a host that begins with \"-\" keeps a card, and nothing of it is asked", async () => {
+    await start();
+    paste("https://-x.example/a");
+    expect((await screen.findByTestId("link-refused")).textContent).toBe("I can't open that page.");
+    expect(field()).toHaveProperty("value", "");
+    expect(hold.ask).not.toHaveBeenCalled();
+  });
+
+  it("a text over 200 letters put over a longer one is not sent, and stays", async () => {
+    await start();
+    paste(`hi https://www.lantern-house.example/menu?${"q".repeat(300)}`);
+    const words = "table ".repeat(40).trim();
+    paste(words);
+    sendIt();
+    await tick();
+    expect(hold.ask).not.toHaveBeenCalled();
+    expect(field()).toHaveProperty("value", words);
+    expect(screen.getByTestId("tilly-limit").textContent).toBe("Not sent: 200 letters at most.");
+  });
+
+  it("a double tap on one of Tilly's answer buttons asks once", async () => {
+    const ask = thenSilent(answerWithQuestion().getMockImplementation()!);
+    await start();
+    paste("Somewhere tonight");
+    sendIt();
+    const answer = await screen.findByRole("button", { name: "Dinner" });
+    fireEvent.click(answer);
+    fireEvent.click(answer);
+    await tick();
+    expect(ask).toHaveBeenCalledTimes(2);
+    // The other answer is still asked.
+    fireEvent.click(screen.getByRole("button", { name: "Drinks" }));
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(3));
+  });
+
+  it("a double tap on \"Try again\" asks once", async () => {
+    const ask = thenSilent(async () => { throw new Error("boom"); });
+    await start();
+    paste("Somewhere tonight");
+    sendIt();
+    const again = await screen.findByRole("button", { name: "Try again" });
+    fireEvent.click(again);
+    fireEvent.click(again);
+    await tick();
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("a photo in the sheet", () => {
   it("signed out: one line and a Sign in button, with no picker and no page change", async () => {
     const s = await setup({ signedIn: false });

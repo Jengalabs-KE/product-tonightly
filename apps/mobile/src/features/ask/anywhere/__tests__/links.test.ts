@@ -239,6 +239,19 @@ const SAME: ReadonlyArray<[string, string | null]> = [
   ["https://😀.example/x", "https://😀.example/x"],
   [`${X}/Jazz_(band)))))`, `${X}/Jazz_(band)`],
   ["https://- https://@", null],
+  [`${X}/a/菜单`, `${X}/a/菜单`],
+  [`${X}/a?q=寿司`, `${X}/a?q=寿司`],
+  [`${X}/a-ดี ${X}`, `${X}/a-ดี`],
+  [`${X}/a_はい`, `${X}/a_はい`],
+  [`${X}/菜单/2`, `${X}/菜单/2`],
+  [`${X}/菜单?x=1`, `${X}/菜单?x=1`],
+  [`${X}/这家好吗`, `${X}/`],
+  [`${X}/a/这家好吗`, `${X}/a/这家好吗`],
+  ["https://shop店.example/a 好", "https://shop店.example/a"],
+  ["https://ร้านcafe.example", "https://ร้านcafe.example"],
+  ["https://-x.example/a", "https://-x.example/a"],
+  ["https://@x.example", "https://@x.example"],
+  ["https://-@ https://@-.", null],
   ["no address", null],
 ];
 
@@ -265,6 +278,103 @@ describe("scripts without spaces, and addresses with no words", () => {
     expect(wordsWithoutLinks("(https://a.example), https://b.example/x.\nhttps://c.example")).toBeNull();
     expect(wordsWithoutLinks("https://a.example https://b.example https://c.example https://d.example")).toBe("https://d.example");
     expect(wordsWithoutLinks("see https://a.example https://b.example")).toBe("see https://b.example");
+  });
+});
+
+describe("raw letters in an address: what is left to ask", () => {
+  it("nothing of the address is asked, a social or private one too", () => {
+    for (const url of ["https://instagram.com/p/菜单", "http://192.168.1.4/a/?q=寿司", "https://shop店.localhost/x", "https://-x.example/a", "https://@x.example"]) {
+      expect(wordsWithoutLinks(url), url).toBeNull();
+      expect(wordsWithoutLinks(`open today? ${url}`), url).toBe("open today?");
+    }
+  });
+});
+
+/*
+ * Made-up texts from a fixed start: words in several scripts, marks, emoji and one to three addresses, with and
+ * without spaces. The measure is the rule the app had before this box: a run of letters up to a space, less its
+ * closing marks. Where that rule reads an address whole, this one must too.
+ */
+describe("mixed texts", () => {
+  const WORDS = ["table", "for six?", "这家好吗", "こんにちは", "ดีไหม", "مرحبا", "नमस्ते", "привет", "ρε", "אוכל", "맛집", "😀", "'s"];
+  const MARKS = [".", ",", "?", "!", "(", ")", "“", "”", "「", "」", "。", "，", "؟", "।"];
+  const RAW = ["菜单", "メニュー", "รายการ", "寿司"];
+  const open = ["https://lantern.example", "https://www.rooftop.example"];
+  const held = ["https://instagram.com", "http://192.168.1.4", "https://intranet.local"];
+  type Made = { url: string; raw: string[]; held: boolean };
+
+  function maker(seed: number) {
+    let state = seed;
+    const below = (n: number) => {
+      // A small fixed generator, so every run makes the same texts.
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return Math.floor((state / 4294967296) * n);
+    };
+    const pick = <T,>(list: readonly T[]) => list[below(list.length)]!;
+    const address = (): Made => {
+      const isHeld = below(3) === 0;
+      const host = pick(isHeld ? held : open);
+      const raw = pick(RAW);
+      const kind = below(8);
+      const url = [
+        `${host}/a`,
+        host,
+        `${host}/a/${raw}`,
+        `${host}/a?q=${raw}`,
+        `${host}/a-${raw}`,
+        `${host}/a_${raw}`,
+        `${host}/${raw}/2`,
+        // Raw letters in the host, before its first dot.
+        host.replace(/:\/\/(www\.)?/, `://ab${raw}`),
+      ][kind]!;
+      return { url, raw: url.includes(raw) ? [raw] : [], held: isHeld };
+    };
+    return () => {
+      const made = Array.from({ length: 1 + below(3) }, address);
+      let text = "";
+      for (const a of made) {
+        for (let i = below(3); i > 0; i--) text += pick(below(3) === 0 ? MARKS : WORDS) + (below(2) ? " " : "");
+        text += a.url;
+        if (below(3) === 0) text += pick(MARKS);
+        if (below(3) > 0) text += " ";
+      }
+      if (below(2)) text += pick(WORDS);
+      return { text, made };
+    };
+  }
+
+  const before = (text: string): string | null => {
+    const found = /\bhttps?:\/\/\S+/i.exec(text);
+    if (!found) return null;
+    let url = found[0];
+    while (/[.,;:!?'"]$/.test(url) || (url.endsWith(")") && !url.includes("("))) url = url.slice(0, -1);
+    return url;
+  };
+
+  it("an address the old rule read whole is read whole, by the box and the app, and none of it is asked", () => {
+    const next = maker(20261222);
+    const cut: string[] = [];
+    const differ: string[] = [];
+    const asked: string[] = [];
+    let whole = 0;
+    let heldBack = 0;
+    for (let i = 0; i < 20_000; i++) {
+      const { text, made } = next();
+      const first = made[0]!;
+      if (findWebLink(text) !== linkIn(text)) differ.push(text);
+      if (before(text) !== first.url) continue;
+      whole++;
+      if (linkIn(text) !== first.url) cut.push(text);
+      // Its raw letters are its own: the words around it are in other letters or in other places.
+      if (first.held && first.raw.length && made.length === 1) {
+        heldBack++;
+        if ((wordsWithoutLinks(text) ?? "").includes(first.raw[0]!)) asked.push(text);
+      }
+    }
+    expect({ cut: cut.slice(0, 3), differ: differ.slice(0, 3), asked: asked.slice(0, 3) }).toEqual({ cut: [], differ: [], asked: [] });
+    // The texts do reach the cases.
+    expect(whole).toBeGreaterThan(5_000);
+    expect(heldBack).toBeGreaterThan(200);
   });
 });
 

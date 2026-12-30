@@ -177,6 +177,14 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
     aiRun(() => void runAsk(prompt, opts));
   }, [aiRun, aiHeld, runAsk]);
 
+  /** A second tap on what is being answered (a suggestion, an answer button, "Try again") asks nothing: the first one stands. */
+  const askOnce = (prompt: string, opts?: { followUp?: boolean }) => {
+    const running = inflight.current;
+    // One that was given up on (too slow) is not being answered any more.
+    if (running?.prompt === prompt && !running.ctrl.signal.aborted) return;
+    void ask(prompt, opts);
+  };
+
   const leave = (href: string) => {
     inflight.current?.ctrl.abort();
     onClose();
@@ -205,9 +213,9 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
       else setSaved((s) => new Set(s).add(o.refId));
     },
     onLink: (url: string) => openLink(url),
-    onFollowUp: (t: string) => void ask(t, { followUp: true }),
+    onFollowUp: (t: string) => askOnce(t, { followUp: true }),
     onFeedback: (t: Turn) => setFeedbackFor(t),
-    onRetry: (t: Turn) => void ask(t.text),
+    onRetry: (t: Turn) => askOnce(t.text),
     onNav: (href: string) => leave(href),
   };
 
@@ -225,10 +233,7 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
         context={ctx ? { label: ctx.label } : null}
         onClearContext={() => setCtx(null)}
         prompts={offline ? [] : promptsFor(ctx)}
-        onPrompt={(p) => {
-          // A second tap on a suggestion that is being answered asks nothing: the first one stands.
-          if (inflight.current?.prompt !== p) void ask(p);
-        }}
+        onPrompt={(p) => askOnce(p)}
         value={text}
         onChangeText={setText}
         onSend={(t) => {

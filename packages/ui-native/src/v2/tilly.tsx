@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { TextInput, View } from "react-native";
+import { AccessibilityInfo, Platform, TextInput, View } from "react-native";
 import { tokens } from "./tokens";
 import { typeStyle, useTheme } from "./theme";
 import { GlassButton, Icon, Text } from "./base";
@@ -51,10 +51,13 @@ const END_MARKS = ".,;:!?'\"`…‘’“”«»‹›。、，！？．：；�
 const OPENS: Record<string, string> = { ")": "(", "]": "[", "}": "{", ">": "<", "）": "（", "】": "【", "」": "「", "』": "『", "》": "《", "〉": "〈", "〕": "〔", "］": "［", "｝": "｛" };
 /** An address that is a scheme and a host, then "'s": only there is the "'s" the sentence's. */
 const HOST_WITH_S = /^https?:\/\/[^/?#]+['’]s$/i;
+/** A scheme and something of a host. "-" or "@" alone is none; before a name they stay part of the address. */
+const HAS_HOST = /^https?:\/\/[-@]*[^\s/?#.@:-]/i;
 
 /**
- * The address ends where a script with no spaces begins: what follows is the person's words. A host name written in
- * such a script (at the start of the host, or of a part of it after a dot) is part of the address.
+ * The address ends where a script with no spaces begins: what follows is the person's words. Such letters are part of
+ * the address in a host name (before its first dot, at its start, or after a dot), and straight after "/", "=", "-" or
+ * "_" in what follows the host. Straight after the first slash they are so only when more of an address follows.
  */
 function beforeWords(run: string): string {
   const host = run.indexOf("//") + 2;
@@ -62,7 +65,8 @@ function beforeWords(run: string): string {
   const hostEnd = past < 0 ? run.length : host + past;
   const named = run.slice(host, hostEnd).includes("@");
   for (const { index } of run.matchAll(SPACELESS)) {
-    if (index < hostEnd && (named || index === host || run[index - 1] === ".")) continue;
+    if (index < hostEnd && (named || index === host || run[index - 1] === "." || !run.slice(host, index).includes("."))) continue;
+    if (index > hostEnd && /[/=_-]/.test(run[index - 1]!) && (index > hostEnd + 1 || /[/?=&%]/.test(run.slice(index)))) return run;
     return run.slice(0, index);
   }
   return run;
@@ -102,7 +106,7 @@ type Address = { at: number; raw: string; url: string; spaced: boolean };
 function addresses(text: string): Address[] {
   return runs(text)
     .map(({ at, raw }) => ({ at, raw, url: trimAddress(raw), spaced: at + raw.length < text.length }))
-    .filter((a) => /^https?:\/\/[^\s/?#.@:-]/i.test(a.url));
+    .filter((a) => HAS_HOST.test(a.url));
 }
 
 /** Only the first few addresses of a text are reported; the others stay words. */
@@ -172,6 +176,19 @@ function finished(prev: string, next: string, reported: ReadonlySet<string>): { 
   const due = now.filter((a) => (changed.includes(a) ? pasted(a) || spacedNow(a) : a.spaced));
   // While an address is being edited, what was reported is kept: put right again, it is not reported twice.
   return { now, due, settled: changed.length === 0 || changed.some(pasted) };
+}
+
+/**
+ * Says the line about the limit to VoiceOver, as the kit's controls do: a live line speaks on Android only,
+ * so Android is skipped here.
+ */
+function announce(line: string) {
+  if (Platform.OS === "android") return;
+  try {
+    AccessibilityInfo.announceForAccessibility?.(line);
+  } catch {
+    // No screen reader bridge (tests, web preview).
+  }
 }
 
 /* ---------------- the Tilly sheet ---------------- */
@@ -269,9 +286,14 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
   const [focused, setFocused] = useState(false);
   const text = value ?? own;
   const canSend = text.trim().length > 0;
-  /** The text that stayed when a longer one was not taken. */
-  const [keptAt, setKeptAt] = useState<string | null>(null);
-  const limit = keptAt === text ? `Not added: ${TILLY_MAX_LETTERS} letters at most.` : letters(text) >= TILLY_MAX_LETTERS ? `${TILLY_MAX_LETTERS} letters at most.` : null;
+  /** The text that stayed when a longer one was not taken, or when it was too long to send, and the line that says which. */
+  const [kept, setKept] = useState<{ text: string; line: string } | null>(null);
+  const limit = kept?.text === text ? kept.line : letters(text) >= TILLY_MAX_LETTERS ? `${TILLY_MAX_LETTERS} letters at most.` : null;
+  const refuse = (not: "added" | "sent") => {
+    const line = `Not ${not}: ${TILLY_MAX_LETTERS} letters at most.`;
+    setKept({ text, line });
+    announce(line);
+  };
   const listening = voice === "listening";
 
   // A field that holds other words than the ones sent may be sent again.
@@ -287,8 +309,8 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
 
   const change = (next: string) => {
     // A change that would pass the limit is not taken at all: nothing is cut, and no half of an address is left.
-    if (next.length > text.length && letters(next) > TILLY_MAX_LETTERS) return setKeptAt(text);
-    setKeptAt(null);
+    if (next.length > text.length && letters(next) > TILLY_MAX_LETTERS) return refuse("added");
+    setKept(null);
     const memory = memoryRef.current;
     // The app changed the field itself: what it took out is forgotten.
     if (text !== memory.typed) forget(memory, addresses(text));
@@ -307,6 +329,8 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
     const trimmed = text.trim();
     // A second tap with nothing changed since the first sends nothing.
     if (!trimmed || trimmed === memory.sent) return;
+    // Too long to ask whole: it is not sent cut, and it stays.
+    if (letters(trimmed) > TILLY_MAX_LETTERS) return refuse("sent");
     memory.sent = trimmed;
     firstLinks(addresses(trimmed)).forEach(report);
     if (onSend?.(trimmed) === false) memory.sent = null;

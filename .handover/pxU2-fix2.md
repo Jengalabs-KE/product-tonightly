@@ -1,7 +1,7 @@
 # pxU2-fix2: the night's ways to help, on the phone
 
 Status: finished
-Branch: `claude/pxu2-fix2-42w3gs`, from `bc79aedbf` joined with `origin/main` at `16cf127`. In `STATUS.md` both entries are kept. The report of round 2 is copied to `.review/pxU2-r2.md`.
+Branch: the one this session was given, from `bc79aedbf` joined with `origin/main` at `16cf127`. In `STATUS.md` both entries are kept. The report of round 2 is copied to `.review/pxU2-r2.md`.
 Model and effort: the ones the brief sets (effort medium). No helpers.
 
 ## Founder said

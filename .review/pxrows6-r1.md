@@ -52,7 +52,7 @@ Not worth a row: a worker that dies in the instant between taking the send key a
 | Own hours, one minute before they begin | sent at once |
 | Weekend ideas, in the person's own hours | held, no try used up |
 
-**A stop at each step.** The worker was stopped before and after every single database step of the job, picked up at 22:58 and at 23:05: 74 stops. Another worker took the job ten minutes later.
+**A stop at each step.** The worker was stopped before and after every single database step of the job, picked up at 22:58 and at 23:05: 70 stops. Another worker took the job ten minutes later.
 - Never twice, and never between 23:00 and 09:00.
 - Once each time, but for the one instant named above.
 
@@ -110,7 +110,7 @@ The red ones are the ones it names. "Starts at the first page" was green on main
 | Feed: a reaction lost to a late read / neither shown nor saved | 1 / 2 |
 | Night: maps by name / the ride app without the place / "Leave now" opens nothing | 3 / 2 / 1 |
 | Night: the card is not saved | 2 |
-| Square up: never "Copied" / a double tap sends twice / a failure says nothing / the changed bill is not looked at | 1 / 1 / 1 / 3 |
+| Square up: never "Copied" / a double tap sends twice / a failure says nothing / the bill they saw is not sent along | 1 / 1 / 1 / 3 |
 | A tile does not answer a touch / a row does not light up | 2 / 1 |
 | Second Next: empties the list / goes nowhere | 1 / 1 |
 | Me: no line for friends only / the plain button / food not read again / one of the two rows without its words | 1 / 2 / 1 / 1 |
@@ -120,7 +120,7 @@ The red ones are the ones it names. "Starts at the first page" was green on main
 | Finder: the mark at the reading / the deep share / the deep month / the last deep one / the count | 2 / 1 / 1 / 1 / 6 |
 | Finder: a short "nothing found" kept / a short answer with places kept / nothing kept at all | 10 / 3 / 14 |
 
-- Four breaks were green, because the app does the same thing in a second place: the first look at the WhatsApp row, one of two ways a reaction is shown, one of two ways the changed bill is said, one of two reads of the food details. With both places broken, each is red. The three on the phone are green on main as well.
+- Four breaks were green, because the app does the same thing in a second place: the first look at the WhatsApp row, one of two ways a reaction is shown, one of two ways the changed bill is said, one of two reads of the food details. With both places broken, the first, the second and the fourth are red. For the third I did not break both; its other half, the bill they saw not sent along, is red. The three on the phone are green on main as well, so this work did not cause it.
 - **No expectation is weaker, by reading.** Every old one is still there. Some are now waited for. New ones were added: the cards are watched the whole time.
 - **No wait is longer.** No time limit changed. Two fixed pauses are gone. Nothing is skipped.
 

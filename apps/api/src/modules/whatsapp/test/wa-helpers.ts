@@ -39,9 +39,15 @@ export async function waEnv(env: Record<string, string> = {}): Promise<WaEnv> {
   const wa = loadWhatsappConfig(base.config, { ...WA_TEST_KEYS, WA_VENUE_PHONE_NUMBER_ID: VENUE_NUMBER_ID, WA_VENUE_DISPLAY_NUMBER: "15550100099", ...env });
   mountWhatsapp(base.app, base.deps, wa);
   const graph = new FakeGraph([wa.gateway.phoneNumberId, VENUE_NUMBER_ID]);
+  // The pretend host counts its message ids from 1. A message is saved under its id, so on a used database
+  // a new one would be written over an older one. Start from the clock instead.
+  Reflect.set(graph, "seq", Date.now() * 1000);
   const holder = `wa-${randomUUID().slice(0, 8)}`;
   // Each test env takes the gateway over from earlier ones (their leases are released in close()).
   await base.admin.sql`delete from public.whatsapp_lease`;
+  // And leaves earlier files' and runs' waiting jobs behind: on a used database they are sealed with other
+  // keys or wait on a step that is not installed, and each try drops the gateway in the middle of a test.
+  await base.admin.sql`delete from public.jobs where kind like 'whatsapp.%' and state in ('queued', 'running')`;
   const e = base as WaEnv;
   e.wa = wa;
   e.graph = graph;

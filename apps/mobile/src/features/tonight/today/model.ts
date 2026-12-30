@@ -19,11 +19,14 @@ export async function loadToday(s: HubSource, where: Where, chip?: TodayChipKey,
 /** How many rows are held while Today loads (F20): two fill a phone's first screen, and the server may send few. */
 export const HELD_ROWS = 2;
 
-/** An event on the day the chip is about (a night runs to 5am). The weekend is Friday to Sunday. */
+/** An event on the day the chip is about (a night runs to 5am). The weekend is Friday to the Sunday of this week, never the next. */
 function onDay(chip: TodayChipKey, startsAt: string, at: Date): boolean {
   const night = nightOf(new Date(startsAt)), today = nightOf(at);
   if (chip === "tomorrow") return night === addDays(today, 1);
-  if (chip === "weekend") return [5, 6, 0].includes(new Date(`${night}T12:00:00Z`).getUTCDay()) && night >= today && night <= addDays(today, 7);
+  if (chip === "weekend") {
+    const weekday = (d: string) => new Date(`${d}T12:00:00Z`).getUTCDay();
+    return [5, 6, 0].includes(weekday(night)) && night >= today && night <= addDays(today, (7 - weekday(today)) % 7);
+  }
   return night === today;
 }
 

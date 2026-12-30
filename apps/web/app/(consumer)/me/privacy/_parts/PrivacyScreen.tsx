@@ -13,7 +13,7 @@ import { GroupHead, Panel, stateWords } from "@/src/consumer/me/parts";
 import { errorText, useSession } from "@/src/consumer/session/SessionProvider";
 import { latestConsents, onAgainNote } from "@/src/consumer/me/consentFlow";
 import { DataRights } from "./DataRights";
-import { AnswersFailed, PrivacyConsents } from "./PrivacyConsents";
+import { PrivacyConsents } from "./PrivacyConsents";
 import { useAnswers } from "./useAnswers";
 
 type Profile = ResponseOf<"getMyProfile">;
@@ -70,7 +70,7 @@ export function PrivacyScreen({ parties = false }: { parties?: boolean }) {
   const [profileFailed, setProfileFailed] = useState(false);
   const answers = useAnswers();
   const latest = latestConsents(answers.rows);
-  // A switch moves at the tap; what it says is dropped again once the answer is recorded, or refused.
+  // A switch moves at the tap, and goes back when the answer is refused. Its words say only what is on record.
   const [tapped, setTapped] = useState<Partial<Record<ConsentType, boolean>>>({});
   // What happened to the last tap, said in the card that was used (the top of the page is off screen).
   const [note, setNote] = useState<{ card: "who" | "allow"; tone: "success" | "error"; text: string } | null>(null);
@@ -152,12 +152,15 @@ export function PrivacyScreen({ parties = false }: { parties?: boolean }) {
       ) : null}
       <PrivacyConsents answers={answers} />
       <section id="allow" aria-label="What else you allow">
-        {answers.status === "failed" ? <><GroupHead>What else you allow</GroupHead><AnswersFailed answers={answers} /></> : (
+        {answers.status === "failed" ? (
+          // The same answers, so the same error: it stands once, above, with its button (F19).
+          <><GroupHead>What else you allow</GroupHead><Text3 variant="footnote" as="p" className="lg3-f">These didn&apos;t load either.</Text3></>
+        ) : (
           <ListGroup header="What else you allow" footer="Each one is separate. Saying no never stops you using Plansy.">
             {CONSENTS.map((c) => {
               if (answers.status !== "ready") return <ListRow key={c.type} title={c.label} subtitle={c.description} />;
-              const on = tapped[c.type] ?? latest.get(c.type)?.granted;
-              return <ListRow key={c.type} title={c.label} subtitle={`${stateWords(on)} ${c.description}`} toggle={{ checked: on === true, onChange: (v) => void setConsent(c.type, v) }} />;
+              const kept = latest.get(c.type)?.granted;
+              return <ListRow key={c.type} title={c.label} subtitle={`${stateWords(kept)} ${c.description}`} toggle={{ checked: (tapped[c.type] ?? kept) === true, onChange: (v) => void setConsent(c.type, v) }} />;
             })}
           </ListGroup>
         )}

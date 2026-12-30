@@ -54,3 +54,12 @@ describe("delete my account, in words", () => {
     expect(words()).not.toContain("We keep only what the law needs");
   });
 });
+
+it.each([["a server error", (x: ReturnType<Awaited<ReturnType<typeof b17Harness>>["hold"]>) => x.refuse(500)], ["a page that names itself", (x: ReturnType<Awaited<ReturnType<typeof b17Harness>>["hold"]>) => x.refuse(500, "We couldn't load this.")]])("when the page can't load, it does not call votes and plans safe: they go with the account (%s)", async (_n, fail) => {
+  const h = await b17Harness();
+  const held = h.hold("GET /me/account-deletion");
+  render(h.wrap(<SettingsScreen page="delete" />));
+  fail(held);
+  await screen.findByText("Try again");
+  expect(words()).not.toMatch(/safe/i);
+});

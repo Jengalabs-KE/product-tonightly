@@ -2,6 +2,7 @@ import { useCallback, type ReactElement, type ReactNode } from "react";
 import { View } from "react-native";
 import { isNetworkError, messageFor } from "@/src/shell/api";
 import { useOffline } from "@/src/shell/OfflineBanner";
+import { useSafeLine } from "@/src/shell/Shell";
 import { CardRow, EmptyCopy, ListRowSkeleton, LoadingState, SectionHeader, Text, space, type EmptyKind } from "@/src/ui";
 import { ErrorState as KitErrorState } from "@tonightly/ui-native/v2";
 import { itemKey, type HubItem } from "../hub/cards";
@@ -67,19 +68,20 @@ export function Loading({ label = "Loading", height = 120 }: { label?: string; h
   );
 }
 
-/** What a failed load never touches: it only reads. */
-export const SAFE = "Your votes and plans are safe.";
-
 /**
- * A failed load (F19): what did not load, why, what is safe, and one button. The offline words only when the phone is
+ * A failed load (F19): what did not load, why, what is safe (said only to somebody signed in), and one button. The offline words only when the phone is
  * offline. `what`: "Today", "your search".
  */
 export function LoadError({ error, onRetry, what = "this" }: { error: unknown; onRetry: () => void; what?: string }) {
   const offline = useOffline();
+  const safe = useSafeLine();
   if (offline && isNetworkError(error)) return <KitErrorState kind="network" onAction={onRetry} />;
   const why = isNetworkError(error) ? "We can't reach Plansy right now." : brandWords(messageFor(error));
-  return <KitErrorState title={`We couldn't load ${what}`} body={why} safe={SAFE} onAction={onRetry} />;
+  return <KitErrorState title={`We couldn't load ${what}`} body={why} safe={safe} onAction={onRetry} />;
 }
+
+/** A row under the page's one error: said in a line, not with a second error (F19). */
+export const ROW_FAILED = "This didn't load either.";
 
 /** Said under a list that came from the basic routes rather than B25's ranking. */
 export function ModeNote({ mode }: { mode: Mode }) {

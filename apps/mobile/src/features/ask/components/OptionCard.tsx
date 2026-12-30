@@ -60,23 +60,29 @@ function LinkHidden({ o }: { o: AskOption }) {
   return canOpen(o) || o.sources[0]?.url !== "" ? null : <Text variant="footnote" color="text-muted">The link is hidden in this test.</Text>;
 }
 
-/** One small line: "Checked 10 days ago · their website". With a link, the line itself opens the source. */
+/**
+ * One small line about where it is from. Ours: "Checked 10 days ago · their website". A find on the web says that it is
+ * one, "Found on the ticket page, just now", and never "checked": nobody at Plansy did. With a link, the line opens the source.
+ */
 function Proof({ o, now, onLink }: { o: AskOption; now: number; onLink: (url: string) => void }) {
   const src = o.sources[0];
   const href = src ? safeUrl(src.url) : null;
-  const text = sentence(o.freshness.label);
-  const source = src ? sourceWords(src.label) : undefined;
+  // A find with only a source's date says "not checked yet" itself (U30).
+  const found = o.origin === "live" && !o.freshness.seenOnly;
+  const from = src ? sourceWords(src.label) : undefined;
+  const text = found ? `Found on ${from ?? "the web"}, ${o.freshness.label.replace(/^checked /i, "")}` : sentence(o.freshness.label);
+  const source = found ? undefined : from;
   // Nobody checked a "seen only" find (U30): its label carries the source's date and nothing says "checked".
   const line = <ProofLine text={text} stale={!!o.freshness.seenOnly || isStale(o, now)} source={source} linked={!!href} />;
   if (!href) return line;
   return (
-    <Pressable role="link" feedback="dim" aria-label={`${text}. Open the source: ${source}`} onPress={() => onLink(href)} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }} testID="option-source">
+    <Pressable role="link" feedback="dim" aria-label={`${text}. Open the source: ${from}`} onPress={() => onLink(href)} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }} testID="option-source">
       {line}
     </Pressable>
   );
 }
 
-/** Only a warning is said about trust: "Verified" and "Found" repeat what the check line says (F8, F11). */
+/** Only a warning is said about trust here: whether it was checked or found on the web is what the line below says (F8, F11). */
 function Doubt({ o }: { o: AskOption }) {
   return o.trust === "unconfirmed" ? <TrustMark kind="unconfirmed" /> : null;
 }

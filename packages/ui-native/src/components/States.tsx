@@ -28,9 +28,9 @@ export function EmptyState({ kind, onAction, title, body, action }: EmptyStatePr
 const errorIcon: Record<ErrorKind, IconName> = { network: "wifi-slash", "booking-failed": "calendar-x", "payment-declined": "warning-circle", broke: "warning-circle" };
 
 /** `title` and `body`: the page's own words ("We couldn't load this plan"); left out, the kind's. */
-export type ErrorStateProps = { kind: ErrorKind; title?: string; body?: string; onAction?: (index: number) => void; actions?: string[] };
+export type ErrorStateProps = { kind: ErrorKind; title?: string; body?: string; onAction?: (index: number) => void; actions?: string[]; /** What is safe, on its own line: only the page knows whether it is so for this person. */ safe?: string };
 
-export function ErrorState({ kind, title, body, onAction, actions }: ErrorStateProps) {
+export function ErrorState({ kind, title, body, onAction, actions, safe }: ErrorStateProps) {
   const c = useTheme().colors;
   const e = ERROR_COPY[kind];
   const labels = actions ?? [...e.actions];
@@ -43,6 +43,7 @@ export function ErrorState({ kind, title, body, onAction, actions }: ErrorStateP
       <View accessible role="alert" style={{ alignItems: "center", gap: 8 }}>
         <Text variant="title-3" style={{ textAlign: "center" }}>{title ?? e.title}</Text>
         <Text variant="body" color="text-2" style={{ textAlign: "center" }}>{body ?? e.body}</Text>
+        {safe ? <Text variant="body" color="text-2" style={{ textAlign: "center" }}>{safe}</Text> : null}
       </View>
       {onAction ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, justifyContent: "center", marginTop: 8 }}>

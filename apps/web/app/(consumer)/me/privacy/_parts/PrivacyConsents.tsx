@@ -45,7 +45,7 @@ function Panel({ title, testId, onClose, children, form }: { title: string; test
 }
 
 /** Said in place of the switches when the answers could not be loaded: never a switch with a guessed answer. */
-export function AnswersFailed({ answers }: { answers: Answers }) {
+function AnswersFailed({ answers }: { answers: Answers }) {
   const { state } = useSession();
   const leaving = state.status === "signed-in" && !!state.me.deleteAt;
   return (
@@ -76,7 +76,9 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
     if (status !== "ready") return OPENS_SOON[t] ?? line;
     // Tilly without an answer has a sentence of its own, which says more than "Not answered yet."
     if (t === "ai_assistant" && !latest.has(t)) return `${line} ${TILLY_UNANSWERED}`;
-    return `${stateWords(latest.get(t)?.granted)} ${OPENS_SOON[t] ?? line}`;
+    // A part that is not open yet is not on: a yes to it is said as what it is, an answer.
+    if (OPENS_SOON[t]) return `${isOn(t) ? "You said yes." : stateWords(latest.get(t)?.granted)} ${OPENS_SOON[t]}`;
+    return `${stateWords(latest.get(t)?.granted)} ${line}`;
   };
 
   const tap = (t: ConsentKind) => {

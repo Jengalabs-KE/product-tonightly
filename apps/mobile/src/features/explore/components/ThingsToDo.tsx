@@ -4,6 +4,7 @@ import { View } from "react-native";
 import { useApi } from "@/src/shell/Shell";
 import { Pressable, Surface, Text, space } from "@/src/ui";
 import { thingPrice } from "../../thing/words";
+import { useOneError } from "../hub/oneError";
 import { useAsync } from "../hub/useHub";
 import { SectionHead } from "./Parts";
 
@@ -12,6 +13,8 @@ export function ThingsToDo() {
   const router = useRouter();
   const data = useAsync("things-to-do", () => api.call("listActivities", { query: { city: "nairobi", limit: 6 } }));
   const things = data.data?.activities ?? [];
+  // Never an error of its own; things in view do mean that not all of Explore failed.
+  useOneError("things", things.length ? data : null);
   if (!things.length) return null;
   return (
     <View testID="things-to-do">

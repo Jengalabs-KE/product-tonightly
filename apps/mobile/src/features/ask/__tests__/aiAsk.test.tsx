@@ -1,9 +1,11 @@
-// The C-AI ask on the Ask page: two facts first, every agreed word one tap away, a no as easy as a yes. And the answer
-// cards: four lines, what is further away apart (F11). Made-up data only.
+// The C-AI ask on the Ask page: every agreed word in view, a no as easy as a yes. And the answer cards: four lines,
+// what is further away apart (F11), and a find on the web never like our own checked record. Made-up data only.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppTheme } from "@/src/shell/AppTheme";
-import { AI_FACTS, AiAsk } from "../components/AiAsk";
+import { AiAsk } from "../components/AiAsk";
 import { OptionRow, PickCard } from "../components/OptionCard";
 import { byArea } from "../components/TurnView";
 import { C_AI } from "../aiConsent";
@@ -11,34 +13,29 @@ import type { AskOption } from "../model/contract";
 
 afterEach(cleanup);
 
+/** The agreed text as docs/legal/07 has it, under the heading of one version. */
+function agreed(version: number) {
+  const doc = readFileSync(join(__dirname, "../../../../../../docs/legal/07-consent-wording.md"), "utf8");
+  const part = doc.split(/^## /m).find((x) => x.startsWith(`C-AI v${version}:`))!;
+  return { title: /\*\*Title:\*\* (.*)/.exec(part)![1]!, body: /\*\*Body:\*\* (.*)/.exec(part)![1]! };
+}
+
 describe("the ask before Tilly's first question", () => {
-  it("opens with two facts, and Read more shows the full agreed words", () => {
+  it("has the whole agreed text open, of the version that is kept, and no other words", () => {
     render(<AppTheme theme="light"><AiAsk onAnswer={() => undefined} /></AppTheme>);
-    expect(AI_FACTS).toHaveLength(2);
-    for (const f of AI_FACTS) expect(screen.getByText(f.text)).toBeTruthy();
-    expect(screen.queryByText(C_AI.body)).toBeNull();
-    fireEvent.click(screen.getByTestId("ask-ai-more"));
-    expect(screen.getByText(C_AI.body)).toBeTruthy();
-    // Both answers stay there with the full words open.
-    expect(screen.getByTestId("ask-ai_assistant-yes")).toBeTruthy();
-    expect(screen.getByTestId("ask-ai_assistant-no")).toBeTruthy();
+    const text = agreed(Number(/^c-ai-(\d+)$/.exec(C_AI.version)![1]));
+    expect({ title: C_AI.title, body: C_AI.body }).toEqual(text);
+    expect(screen.getByText(text.body)).toBeTruthy();
+    expect(screen.getByTestId("ask-ai_assistant").textContent).toBe(`${text.title}${text.body}${C_AI.yes}${C_AI.no}`);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([C_AI.yes, C_AI.no]);
   });
 
-  it("names every service that the agreed words name, what is not sent, and that they may keep it", () => {
-    const facts = AI_FACTS.map((f) => f.text).join(" ");
-    for (const word of ["Groq", "Cerebras", "Google Gemini", "Brave Search", "outside AI service", "details", "may keep", "name, phone number or contacts", "leave personal details out"]) {
-      expect(C_AI.body).toContain(word);
-      expect(facts).toContain(word);
-    }
-  });
-
-  it("yes and no are the same button, and nothing is answered by reading more", () => {
+  it("yes and no are the same button, and each gives its own answer", () => {
     const answer = vi.fn();
     render(<AppTheme theme="light"><AiAsk onAnswer={answer} /></AppTheme>);
     const [yes, no] = ["yes", "no"].map((k) => screen.getByTestId(`ask-ai_assistant-${k}`));
     expect(yes!.className).toBe(no!.className);
     expect(yes!.getAttribute("style")).toBe(no!.getAttribute("style"));
-    fireEvent.click(screen.getByTestId("ask-ai-more"));
     expect(answer).not.toHaveBeenCalled();
     fireEvent.click(no!);
     expect(answer).toHaveBeenLastCalledWith(false);
@@ -66,6 +63,35 @@ describe.each([["pick", PickCard], ["row", OptionRow]] as const)("an answer card
   it("still shows every caution, and that a find is not confirmed", () => {
     render(<AppTheme theme="light"><Card o={option({ trust: "unconfirmed" })} now={NOW} h={h} /></AppTheme>);
     for (const line of ["Allergy info not confirmed by the venue", "18+", "Unconfirmed"]) expect(screen.getByText(line)).toBeTruthy();
+  });
+});
+
+describe.each([["pick", PickCard], ["row", OptionRow]] as const)("a find on the web beside our own record, %s", (_kind, Card) => {
+  const ours = (over: Partial<AskOption> = {}) => option({ refId: "ours", title: "Our Record", trust: "verified", freshness: { checkedAt: "2026-12-10T15:00:00Z", label: "checked just now" }, sources: [{ label: "Ticket page", url: "https://made-up.example/a", seenAt: "2026-12-10T15:00:00Z" }], ...over });
+  const web = (over: Partial<AskOption> = {}) => option({ refId: "live:web", origin: "live", title: "Web Find", trust: "found", freshness: { checkedAt: "2026-12-10T15:00:00Z", label: "checked just now" }, sources: [{ label: "Ticket page", url: "https://made-up.example/b", seenAt: "2026-12-10T15:00:00Z" }], ...over });
+  const both = (a: AskOption, b: AskOption, onLink: (url: string) => void = () => undefined) => render(<AppTheme theme="light"><Card o={a} now={NOW} h={{ ...h, onLink }} /><Card o={b} now={NOW} h={{ ...h, onLink }} /></AppTheme>);
+
+  it("each says its own: ours was checked, the other was found on its page", () => {
+    const opened = vi.fn();
+    both(ours(), web(), opened);
+    expect(screen.getAllByRole("link").map((l) => l.textContent)).toEqual(["Checked just now\u00b7 the ticket page", "Found on the ticket page, just now"]);
+    expect(screen.getAllByText(/checked/i)).toHaveLength(1);
+    fireEvent.click(screen.getByRole("link", { name: "Found on the ticket page, just now. Open the source: the ticket page" }));
+    expect(opened).toHaveBeenCalledWith("https://made-up.example/b");
+  });
+
+  it("our own record with the mark found keeps its source", () => {
+    both(ours({ trust: "found", sources: [{ label: "OpenStreetMap", url: "/places/ours", seenAt: "" }] }), web());
+    expect(screen.getByText("Checked just now")).toBeTruthy();
+    expect(screen.getByText("\u00b7 the OpenStreetMap")).toBeTruthy();
+    expect(screen.getByText("Found on the ticket page, just now")).toBeTruthy();
+  });
+
+  it("a find with no source, a hidden link or an older find is still a find, never checked", () => {
+    both(web({ sources: [] }), web({ sources: [{ label: "Venue page", url: "", seenAt: "" }], freshness: { checkedAt: "2026-12-10T12:00:00Z", label: "checked 3h ago" } }));
+    expect(screen.getByText("Found on the web, just now")).toBeTruthy();
+    expect(screen.getByText("Found on the venue page, 3h ago")).toBeTruthy();
+    expect(screen.queryByText(/checked/i)).toBeNull();
   });
 });
 

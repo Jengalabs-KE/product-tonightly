@@ -321,10 +321,10 @@ export function Stars({ value }: { value: number }) {
  * The small line every card has (docs/product/11): when it was checked, then where it came from. A stale check
  * is said in words and in the warning colour; the line wraps rather than cut the source short.
  */
-export function ProofLine({ text, stale, source, neutral, linked }: { text: string; stale?: boolean; source?: string; neutral?: boolean; /** The line is a link: the source is in the link colour. */ linked?: boolean }) {
+export function ProofLine({ text, stale, source, neutral, linked }: { text: string; stale?: boolean; source?: string; neutral?: boolean; /** The line is a link: the source is in the link colour, or the whole line when the source is part of it. */ linked?: boolean }) {
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space[1] }}>
-      <Text variant="caption" color={stale && !neutral ? "warning" : "text-muted"}>{text}</Text>
+      <Text variant="caption" color={stale && !neutral ? "warning" : linked && !source ? "primary-text" : "text-muted"} weight={linked && !source ? 600 : undefined}>{text}</Text>
       {source ? <Text variant="caption" color={linked ? "primary-text" : "text-muted"} weight={linked ? 600 : undefined}>{`· ${source}`}</Text> : null}
     </View>
   );

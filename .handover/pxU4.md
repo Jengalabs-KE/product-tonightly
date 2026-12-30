@@ -2,6 +2,8 @@
 
 Status: finished
 
+**Changed after round 1 of the check** (see `pxU4-fix1.md`). These lines below are no longer so: Ask shows the whole agreed text open, with no two short lines and no "Read more" (`AI_FACTS` is gone, so the owner has nothing to read there); an answer found on the web says "Found on the ticket page, just now"; "Your votes and plans are safe." is said only to somebody signed in whose account stays.
+
 Kind build, effort medium, model opus (one session, no helpers). Start: `oracle/pxwalk1-land` at 58fc73450 joined with `origin/main`. Review: `.review/dsPlansy1-r1.md` (copied in).
 
 ## What changed

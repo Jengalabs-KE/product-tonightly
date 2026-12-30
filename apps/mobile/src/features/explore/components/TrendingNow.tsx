@@ -14,9 +14,10 @@ import { useLowData } from "../hub/lowData";
 import { openItem } from "../hub/nav";
 import { saveNameOf, useSaves } from "../hub/saves";
 import { loadTrending, type TrendingKind } from "../hub/trending";
+import { useOneError } from "../hub/oneError";
 import { useAsync } from "../hub/useHub";
 import { ItemRow } from "./ItemCard";
-import { LoadError, RowsLoading, SectionHead } from "./Parts";
+import { LoadError, ROW_FAILED, RowEmpty, RowsLoading, SectionHead } from "./Parts";
 
 /** Nothing trends: nothing is drawn (F9). One kind trends: the strip opens on it, and the switch says the other has none. */
 export function TrendingNow({ compact = false, testID = "trending-now" }: { compact?: boolean; testID?: string }) {
@@ -34,8 +35,14 @@ export function TrendingNow({ compact = false, testID = "trending-now" }: { comp
   const kind: TrendingKind = picked ?? (none(events) && places.status === "ready" && places.data.rows.length > 0 ? "place" : "event");
   const data = kind === "event" ? events : places;
   const other = kind === "event" ? places : events;
+  const missing = data.status === "error" && !data.data && isMissingRoute(data.error);
+  const failure = useOneError("trending", missing ? null : data);
   // The route is not on this API yet: say nothing rather than show an error.
-  if (data.status === "error" && !data.data && isMissingRoute(data.error)) return null;
+  if (missing || failure?.show === "nothing") return null;
+  const again = () => {
+    failure?.retry();
+    if (other.status === "error") other.reload();
+  };
   const rows = (data.data?.rows ?? []).slice(0, compact ? 3 : 10);
   const head = trendingHead(data.data?.countedAt, new Date());
   // Hidden only when nothing trends at all: no events and no places. If one kind is empty and the other is not,
@@ -43,6 +50,8 @@ export function TrendingNow({ compact = false, testID = "trending-now" }: { comp
   if (none(events) && none(places)) return null;
   // Before the first tap: wait for the other kind rather than flash an empty note.
   const waiting = picked === null && none(data) && other.status === "loading";
+  if (data.status === "error" && failure?.page) return <View testID={testID}><LoadError what="Explore" error={data.error} onRetry={again} /></View>;
+  if (failure?.show === "line" && other.status !== "ready") return <View testID={testID}><SectionHead title={head.title} /><RowEmpty text={ROW_FAILED} /></View>;
   return (
     <View testID={testID}>
       <SectionHead title={head.title} sub={["From real saves, plans and buzz in Nairobi.", head.line].filter(Boolean).join(" ")} />
@@ -53,7 +62,7 @@ export function TrendingNow({ compact = false, testID = "trending-now" }: { comp
       </View>
       <View style={{ marginTop: space[3] }}>
         {data.status === "error" && !data.data ? (
-          <LoadError what="what is trending" error={data.error} onRetry={data.reload} />
+          <LoadError what="what is trending" error={data.error} onRetry={again} />
         ) : !data.data || waiting ? (
           <RowsLoading label="Loading Trending now" rows={3} picture={!lowData} />
         ) : rows.length === 0 ? (

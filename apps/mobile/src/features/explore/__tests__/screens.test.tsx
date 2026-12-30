@@ -168,6 +168,34 @@ describe("Trending now (pltrend)", () => {
     expect(screen.getByTestId("trending-now").textContent).toMatch(/Try again|again/i);
   });
 
+  it("when nothing on Explore loads, there is one error for the page, and Try again asks for every row (F19)", async () => {
+    const down = ["/feeds", "/trending", "/activities", "/places", "/events"];
+    const s = await setup({ down, trending: { events: 2, places: 2 } });
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    await screen.findByText("We couldn't load Explore");
+    await waitFor(() => expect(document.querySelectorAll("[aria-busy=true]")).toHaveLength(0));
+    expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(1);
+    expect(screen.getAllByText("Your votes and plans are safe.")).toHaveLength(1);
+    expect(screen.queryByText("This didn't load either.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "See all" })).toBeNull();
+    down.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByTestId("trending-now-event");
+    await waitFor(() => expect(screen.queryByText(/couldn't load|didn't load/)).toBeNull());
+    expect(screen.getByText("New this week")).toBeTruthy();
+  });
+
+  it("when some rows load, the first that failed has the error and the others one line", async () => {
+    const s = await setup({ down: ["/feeds/events_tonight", "/feeds/new_this_week", "/trending"] });
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    await waitFor(() => expect(screen.getAllByText("This didn't load either.")).toHaveLength(2));
+    expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(1);
+    expect(within(screen.getByTestId("row-events_tonight")).getByText("We couldn't load this row")).toBeTruthy();
+    expect(within(screen.getByTestId("row-new_this_week")).getByText("New this week")).toBeTruthy();
+  });
+
   it("Tonight has no trending strip of its own: trending is a Today row", async () => {
     const s = await setup({ trending: { events: 3, places: 0 } });
     restore = s.restore;

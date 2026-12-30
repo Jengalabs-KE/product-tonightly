@@ -3,7 +3,8 @@
 import { ThemeProvider as KitV2ThemeProvider } from "@tonightly/ui-native/v2";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadToday, matchLine, metaOf, type TodayData } from "../today/model";
+import { As } from "@/src/shell/__tests__/as";
+import { loadToday, matchLine, metaOf, rowsToDraw, type TodayData } from "../today/model";
 import { TodayRowsView } from "../today/TodayRowsView";
 
 afterEach(cleanup);
@@ -44,7 +45,7 @@ describe("Today rows (phone)", () => {
   });
 
   it("when every row failed, the page says so once and what is safe (F19)", () => {
-    show(<TodayRowsView state="ready" data={data([{ key: "whats_on", title: "What's on", cards: [], empty: null, failed: true }])} />);
+    show(<As who="signed in"><TodayRowsView state="ready" data={data([{ key: "whats_on", title: "What's on", cards: [], empty: null, failed: true }])} /></As>);
     expect(screen.getByText("We couldn't load Today")).toBeTruthy();
     expect(screen.getByText(/Your votes and plans are safe\./)).toBeTruthy();
     expect(screen.getAllByText("Try again")).toHaveLength(1);
@@ -60,6 +61,17 @@ describe("Today rows (phone)", () => {
     expect(screen.getByTestId("today-row-whats_on").textContent).toContain("Night 1");
     expect(screen.queryByText("Night 2")).toBeNull();
     expect(screen.getByText("Test Rooftop")).toBeTruthy();
+  });
+
+  it.each([
+    ["Friday", "2026-12-11T15:00:00Z", [11, 12, 13]],
+    ["Saturday", "2026-12-12T15:00:00Z", [12, 13]],
+    ["Sunday", "2026-12-13T15:00:00Z", [13]],
+    ["Monday", "2026-12-14T15:00:00Z", [18, 19, 20]],
+  ])("the weekend is this week's, never the next Friday too: on a %s", (_day, at, days) => {
+    const cards = [11, 12, 13, 14, 18, 19, 20].map((d) => card({ kind: "event", id: `00000000-0000-4000-8000-0000000000${d}`, startsAt: `2026-12-${d}T17:00:00Z` }));
+    const rows = rowsToDraw({ ...data([{ key: "picks", title: "Picks for you", cards, empty: null, failed: false }]), at, chip: "weekend" } as TodayData);
+    expect(rows.flatMap((r) => r.cards.map((c) => new Date(c.startsAt!).getUTCDate()))).toEqual(days);
   });
 
   it("has loading and error states, and retry works", () => {

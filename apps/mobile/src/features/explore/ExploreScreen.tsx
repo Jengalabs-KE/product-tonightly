@@ -13,13 +13,14 @@ import { CATEGORIES, FiltersSheet, filterCount } from "./components/FiltersSheet
 import { toggleQuick } from "./components/QuickChips";
 import { EVENT_TILE_WIDTH, ItemRow, ItemTile, TILE_WIDTH } from "./components/ItemCard";
 import { WhereChip } from "./components/LocationParts";
-import { Carousel, Empty, LoadError, ModeNote, RowEmpty, RowsLoading, SectionHead, tileRenderer } from "./components/Parts";
+import { Carousel, Empty, LoadError, ModeNote, ROW_FAILED, RowEmpty, RowsLoading, SectionHead, tileRenderer } from "./components/Parts";
 import { FEED_META, FeedScreen } from "./FeedScreen";
 import { TomorrowScreen } from "./TomorrowScreen";
 import { ExampleData } from "./v3/ExampleData";
 import { ExploreV3 } from "./v3/ExploreV3";
 import { isExploreV3 } from "./v3/flag";
 import { itemKey, itemKind, type HubItem } from "./hub/cards";
+import { OneErrorProvider, useOneError } from "./hub/oneError";
 import { loadFeed, search, type Filters } from "./hub/feeds";
 import { HubLocationProvider, useHubLocation } from "./hub/location";
 import { useLowData } from "./hub/lowData";
@@ -87,7 +88,11 @@ const ROWS: Array<FeedLink & { width?: number }> = [
   { feed: "deals" },
 ];
 
+/** Room the long hint needs, in points at the usual letter size. With less, large letters cut it in the middle of a word. */
+const HINT_NEEDS = 280;
+
 function ExploreHome({ onFullSearch }: { onFullSearch?: () => void }) {
+  const { width, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const c = useTheme().colors;
   const analytics = useAnalytics();
@@ -129,7 +134,7 @@ function ExploreHome({ onFullSearch }: { onFullSearch?: () => void }) {
             label="Search places, events, areas"
             hideLabel
             icon="magnifying-glass"
-            placeholder="Places, events, areas"
+            placeholder={width / fontScale < HINT_NEEDS ? "Search" : "Places, events, areas"}
             value={typed}
             onChangeText={setTyped}
             onSubmitEditing={() => setQ(typed.trim())}
@@ -188,9 +193,14 @@ type Section = { key: string; row?: (typeof ROWS)[number] };
 const rowSection = (row: (typeof ROWS)[number]): Section => ({ key: row.feed, row });
 const SECTIONS: Section[] = [{ key: "right-now" }, ...ROWS.slice(0, 2).map(rowSection), { key: "trending" }, { key: "things" }, ...ROWS.slice(2).map(rowSection)];
 const sectionKey = (s: Section) => s.key;
+const SECTION_ORDER = SECTIONS.map(sectionKey);
 
 /** The feeds list: one carousel per feed, each with See all. A list (M5-04), so a section loads when it nears the screen. */
 function Browse() {
+  return <OneErrorProvider order={SECTION_ORDER}><BrowseList /></OneErrorProvider>;
+}
+
+function BrowseList() {
   const router = useRouter();
   const pull = usePullRefresh(space[2]);
   const section = useCallback((s: Section) => {
@@ -246,16 +256,18 @@ export function FeedRow({ link, testID }: { link: FeedLink; testID?: string }) {
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [analytics, link.feed, lowData, router, saves.version, saves.canSave]);
+  const failure = useOneError(link.feed, data);
   const nothing = data.status === "ready" && (data.data.mode === "none" || data.data.items.length === 0);
   if (nothing && meta.quietWhenEmpty) return null;
+  if (failure?.show === "nothing") return null;
   const rowId = testID ?? `row-${link.feed}`;
   const seeAll = () => router.push(feedHref(link) as never);
   return (
     <View testID={rowId}>
       {data.status === "error" && !data.data ? (
         <>
-          <SectionHead title={meta.title} action="See all" onAction={seeAll} />
-          <LoadError what="this row" error={data.error} onRetry={data.reload} />
+          {failure?.page ? null : <SectionHead title={meta.title} action="See all" onAction={seeAll} />}
+          {failure?.show === "line" ? <RowEmpty text={ROW_FAILED} /> : <LoadError what={failure?.page ? "Explore" : "this row"} error={data.error} onRetry={failure?.retry ?? data.reload} />}
         </>
       ) : !data.data ? (
         <View role="region" aria-label={meta.title} aria-busy>

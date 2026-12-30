@@ -2,7 +2,7 @@
  * One party in the app (screen 38): for the host, the share link, counts and the address; for a
  * guest who answered in the app, their RSVP and, once accepted, the address. Reads getMyParty.
  */
-import { Badge, Button, Card, ErrorState, Icon, IconButton, Notice, Text, useTheme } from "@tonightly/ui-native";
+import { Badge, Button, Card, Icon, IconButton, Notice, Text, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Linking, Share, View } from "react-native";
@@ -11,7 +11,7 @@ import { Screen } from "@/src/shell/Screen";
 import { useApi, useSession } from "@/src/shell/Shell";
 import { Appear, Skeleton } from "@/src/ui";
 import { dayText, windowText } from "../../plan/logic/time";
-import { SectionLabel, useBack } from "../../plan/ui/parts";
+import { PageError, SectionLabel, useBack } from "../../plan/ui/parts";
 import { partyInvite, partyLink, partyTypeLabel, partyWhatsapp, statusLine, type PartyView } from "../logic/party";
 import { PartyHeader, tappedRow } from "../ui/shared";
 
@@ -57,7 +57,7 @@ export function PartyScreen() {
   if (state.kind === "missing")
     return page("party-missing", "Party", null, <Notice tone="warning">We can't find this party. It may have been removed, or it isn't yours to see.</Notice>);
   if (state.kind === "error")
-    return page("party-error", row?.title ?? "Party", soFar, <ErrorState kind={state.offline ? "network" : "broke"} onAction={retry} />);
+    return page("party-error", row?.title ?? "Party", soFar, <PageError offline={state.offline} onRetry={retry} />);
 
   const { party: p, role, rsvp, address, host } = state.view;
   const isHost = role === "host";

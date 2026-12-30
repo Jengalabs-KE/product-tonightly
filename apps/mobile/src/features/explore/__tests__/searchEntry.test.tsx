@@ -2,6 +2,7 @@
 // list, on the map and over the results. No second button floats over the page. Made-up data only.
 import { createAnalytics, memoryTransport } from "@tonightly/analytics";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import * as RN from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppTheme } from "@/src/shell/AppTheme";
@@ -81,4 +82,15 @@ describe("the full search is reached through Explore's filters (F5)", () => {
     await screen.findByTestId("result-0", undefined, { timeout: 10_000 });
     expect(await openFilters()).toBeTruthy();
   });
+});
+
+it.each([[320, 1, "Places, events, areas"], [320, 2, "Search"], [393, 1.3, "Places, events, areas"], [393, 2, "Search"]])("the hint fits its field: %s wide, letters %s times", async (width, fontScale, hint) => {
+  const spy = vi.spyOn(RN, "useWindowDimensions").mockReturnValue({ width, height: 640, scale: 2, fontScale });
+  try {
+    await show();
+    expect((await screen.findByTestId("explore-search")).getAttribute("placeholder")).toBe(hint);
+    expect(screen.getByLabelText("Search places, events, areas")).toBeTruthy();
+  } finally {
+    spy.mockRestore();
+  }
 });

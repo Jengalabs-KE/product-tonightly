@@ -3,6 +3,7 @@
  * (`./kit`: kit v2 and tokens). Nothing here draws its own colour, type size or radius.
  */
 import { useRouter } from "expo-router";
+import { useSafeLine } from "@/src/shell/Shell";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { FormSkeleton, ListRowSkeleton, Pressable, Skeleton, type HapticKind } from "@/src/ui";
@@ -118,12 +119,16 @@ export function Loading({ label = "Loading", shape = "rows", rows, lead = space[
   return <View style={out}><ListRowSkeleton label={label} rows={rows ?? 4} lead={lead} /></View>;
 }
 
-/** A failed load (F19): what did not load, the API's own sentence (or the offline one), and Try again. */
-export function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+/**
+ * A failed load (F19): what did not load, the API's own sentence (or the offline one), and Try again. What is safe is
+ * said only to somebody signed in; `safe={false}` leaves it out, on a page about an account that goes.
+ */
+export function LoadError({ message, onRetry, safe = true }: { message: string; onRetry: () => void; safe?: boolean }) {
+  const line = useSafeLine();
   // Some callers name the page themselves: "We couldn't load your privacy settings."
   const loads = /^We couldn't (load|find) /.test(message);
   return (
-    <KitErrorState title={loads ? message.replace(/\.$/, "") : "We couldn't load this"} body={loads ? "Your votes and plans are safe." : message || "Try again in a moment."}
-      safe={loads ? undefined : "Your votes and plans are safe."} onAction={onRetry} />
+    <KitErrorState title={loads ? message.replace(/\.$/, "") : "We couldn't load this"} body={loads || !message ? "Try again in a moment." : message}
+      safe={safe ? line : undefined} onAction={onRetry} />
   );
 }

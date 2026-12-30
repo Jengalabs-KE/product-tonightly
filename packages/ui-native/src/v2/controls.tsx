@@ -292,7 +292,7 @@ export type ErrorStateProps = {
   actions?: string[];
   onAction?: (index: number) => void;
   icon?: IconName;
-  /** What is safe, on its own line under the body: "Your votes and plans are safe." */
+  /** What is safe, on its own line under the body. Never by itself: only the page knows whether it is so for this person. */
   safe?: string;
 };
 

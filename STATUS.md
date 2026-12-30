@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: the phone's Ask, Today, Explore, map and settings, and My account on the web (pxU4)
+
+These pages are calmer: one way to search, one error at a time, one kind of switch. After the first check, Ask shows the whole agreed text at once, before the first question. An answer found on the web says so. "Your votes and plans are safe." is said only to somebody signed in whose account stays. No change to sign-in, the server or the database, and no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxU4.md` and `.handover/pxU4-fix1.md`.
+
 ## 30 Dec 2026: the small findings of the phone sign-up (pxwalk8)
 
 The phone's sign-up reads and works better in many small places, and its last page says what is still on this phone. A code that was refused too often is not offered as just sent. No limit on codes or tries changed. No server code, no database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk8-fix1.md`.

@@ -98,3 +98,20 @@ describe("pf22-fix1: what gets past the contract fits the database", () => {
     expect(webLink("https://local.example.com/")).toBe("https://local.example.com/");
   });
 });
+
+describe("names that only work inside a network", () => {
+  const inside = ["https://box.lan/x", "https://wiki.corp/x", "https://router.home.arpa/x", "https://home.arpa/x", "https://host.localdomain./x", "https://BOX.LAN/x",
+    "https://wiki.intranet/x", "https://nas.home/x", "https://box.private/x", "https://NAS.HOME./x"];
+
+  it("are refused, and no ticket button shows for one", () => {
+    for (const bad of inside) {
+      expect(webLink(bad), bad).toBeNull();
+      const event = EventRecord.parse({
+        id: "e1", name: "Benga Thursday", placeId: null, venueName: "Sauti Lounge", startsAt: "2026-12-11T18:00:00.000Z", endsAt: null,
+        priceMinor: 150_000, currency: "KES", ticketState: "on_sale", source: "ticket_seller", checkedAt: "2026-12-11T12:00:00.000Z", tags: [], ticketUrl: bad,
+      });
+      expect(buildEventView(event, ALL_ON, new Date("2026-12-11T13:00:00.000Z"))?.ticketUrl, bad).toBeNull();
+    }
+    for (const good of ["https://lan.example.com/x", "https://home.example.com/x", "https://myhome.example/x"]) expect(webLink(good)).toBe(good);
+  });
+});

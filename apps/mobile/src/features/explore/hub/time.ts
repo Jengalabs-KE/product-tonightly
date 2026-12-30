@@ -62,6 +62,14 @@ export function clock(minutes: number): string {
   return `${h12}${mm ? `:${String(mm).padStart(2, "0")}` : ""}${h < 12 ? "am" : "pm"}`;
 }
 
+/**
+ * The engine's reason line writes a time of day as "18:30" ("starts 18:30", "open from 10:00"). The app writes "6:30pm",
+ * so the line is put the app's way. Only those phrases are touched: other numbers are left alone.
+ */
+export function plainTimes(words: string): string {
+  return words.replace(/\b(starts|open at|open from) ([01]\d|2[0-3]):([0-5]\d)\b/g, (_, lead: string, h: string, m: string) => `${lead} ${clock(Number(h) * 60 + Number(m))}`);
+}
+
 /** The night an instant belongs to: anything before 5am counts as the night before. */
 export function nightOf(at: Date, tz: string = CITY_TZ): string {
   const p = cityParts(at, tz);

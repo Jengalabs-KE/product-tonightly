@@ -102,6 +102,7 @@ describe("a question after a no", () => {
 
   it("a no saved while the note is being heard: its words are not read", async () => {
     const m = await member(env);
+    await answer(m, true);
     const path = await note(m);
     const listen = env.stt.transcribe.bind(env.stt);
     env.stt.transcribe = async (input) => {
@@ -135,6 +136,7 @@ describe("help with a Take's words after a no", () => {
   it("no answer goes through, and a no saved while the note is being heard counts", async () => {
     const m = await member(env);
     expect((await draft(m)).status).toBe(200);
+    await answer(m, true);
     const path = await note(m);
     const read = env.model.calls.length;
     const listen = env.stt.transcribe.bind(env.stt);
@@ -144,6 +146,62 @@ describe("help with a Take's words after a no", () => {
     };
     expect((await draft(m, { voicePath: path })).status).toBe(503);
     expect(env.model.calls).toHaveLength(read);
+  });
+});
+
+describe("only a yes lets words go to an outside provider (live answers and live search on)", () => {
+  const said = { yes: true, no: false, none: null } as const;
+  const CASES = (["app", "web"] as const).flatMap((channel) => (["yes", "no", "none"] as const).map((a) => [channel, a] as const));
+
+  it.each(CASES)("a question from the %s, answer about Tilly: %s", async (channel, a) => {
+    const m = await member(env);
+    if (said[a] !== null) await answer(m, said[a]);
+    const r = await question(m, { text: SUSHI, channel });
+    expect(r.lines.at(-1).type).toBe(a === "no" ? "error" : "answer");
+    if (a === "yes") {
+      expect(env.model.calls.length).toBeGreaterThan(0);
+      expect(env.web.calls.length).toBeGreaterThan(0);
+    } else {
+      expect(env.model.calls).toHaveLength(0);
+      expect(env.web.calls).toHaveLength(0);
+    }
+  });
+
+  it.each(["app", "web"] as const)("signed out on the %s, where no yes can be seen: the rules answer", async (channel) => {
+    expect((await ask(env, { deviceId: `made-up-${channel}` }, { text: SUSHI, channel })).lines.at(-1).type).toBe("answer");
+    expect(env.model.calls).toHaveLength(0);
+    expect(env.web.calls).toHaveLength(0);
+  });
+
+  it("an answer made with no yes is not kept for somebody who said yes", async () => {
+    await question(await member(env));
+    const m = await member(env);
+    await answer(m, true);
+    await question(m);
+    expect(env.model.calls.length).toBeGreaterThan(0);
+    expect(env.web.calls.length).toBeGreaterThan(0);
+  });
+
+  it("a voice note with no yes is not listened to and not kept, for a question and for a Take", async () => {
+    const m = await member(env);
+    const asked = await note(m);
+    const r = await question(m, { mode: "voice", voicePath: asked });
+    expect(r.lines).toEqual([{ type: "error", message: expect.stringMatching(WHERE) }]);
+    const take = await note(m);
+    const d = await draft(m, { text: undefined, voicePath: take });
+    expect([d.status, messageOf(d)]).toEqual([503, expect.stringMatching(WHERE)]);
+    expect(env.stt.calls).toHaveLength(0);
+    expect(env.voice.files.size).toBe(0);
+  });
+
+  it("a Take's words with no yes are only tidied, by rules; with a yes the model helps", async () => {
+    const m = await member(env);
+    const none = await draft(m, { text: `um ${WORDS}` });
+    expect(none).toMatchObject({ status: 200, json: { text: "The cocktails were great", checks: [expect.stringMatching(WHERE)] } });
+    expect(env.model.calls).toHaveLength(0);
+    await answer(m, true);
+    expect((await draft(m)).status).toBe(200);
+    expect(env.model.calls).toHaveLength(1);
   });
 });
 
@@ -232,6 +290,7 @@ describe("a no saved while the answer is worked out", () => {
     expect(await kept(yes)).toEqual({ words: 1, read: 1 });
 
     const m = await member(env);
+    await answer(m, true);
     await env.rebuild({ recordings: { [classifyKey(SUSHI)]: parse({ intent: "food", categories: ["food"], tags: ["sushi"], area: "Westlands" }) } });
     whileRead(() => answer(m, false));
     const r = await question(m);

@@ -57,14 +57,23 @@ export function useBookings(): BookingPort {
   return useContext(Ctx) ?? shared;
 }
 
-/** The Plan's booking, kept current. `undefined` while loading. */
-export function useBooking(planId: string): Booking | null | undefined {
+/** The Plan's booking, kept current. `undefined` while loading, or with no plan to ask for. */
+export function useBooking(planId: string | null): Booking | null | undefined {
   const port = useBookings();
   const [b, setB] = useState<Booking | null | undefined>(undefined);
   useEffect(() => {
+    if (!planId) return;
     let live = true;
-    port.get(planId).then((x) => live && setB(x)).catch(() => live && setB(null));
-    const off = port.subscribe(planId, (x) => live && setB(x));
+    // What came while the first read was out is newer than it: that read is then dropped, also when it failed.
+    let newer = false;
+    const first = (x: Booking | null) => {
+      if (live && !newer) setB(x);
+    };
+    port.get(planId).then(first, () => first(null));
+    const off = port.subscribe(planId, (x) => {
+      newer = true;
+      if (live) setB(x);
+    });
     return () => {
       live = false;
       off();

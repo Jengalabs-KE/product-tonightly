@@ -2,7 +2,7 @@
 import { Button, Card, Countdown, EmptyState, Icon, Notice, SegmentedControl, Sheet, Text, TextField, useTheme } from "@tonightly/ui-native";
 import { Pressable } from "@tonightly/ui-native/v2";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
@@ -73,16 +73,20 @@ export function PlansScreen() {
   const [adding, setAdding] = useState<string | null>(null);
   const [ask, setAsk] = useState<string | null>(null);
 
+  // Only the read that set out last is drawn: an older one could bring back a table that is gone.
+  const reads = useRef(0);
   const load = useCallback(() => {
     if (!signedIn) return;
+    const n = ++reads.current;
     setError(null);
     setPlansFailed(false);
     setLoadFailed(false);
-    const mine = api.call("listPlans", {}).then((r) => setPlans(r.plans), (e) => {
-      setPlansFailed(true);
+    const mine = api.call("listPlans", {}).then((r) => { if (n === reads.current) setPlans(r.plans); }, (e) => {
+      if (n === reads.current) setPlansFailed(true);
       throw e;
     });
     void Promise.all([mine, api.call("listCrews").then((r) => setCrews(r.crews))]).catch((e) => {
+      if (n !== reads.current) return;
       setError(messageFor(e));
       setLoadFailed(true);
     });
@@ -149,7 +153,8 @@ export function PlansScreen() {
     if (already.length) return setAsk(id);
     if (unsure.length) {
       // So the list they are told to check is current. Quietly: a failed read must not replace this notice.
-      void api.call("listPlans", {}).then((r) => setPlans(r.plans), () => undefined);
+      const n = ++reads.current;
+      void api.call("listPlans", {}).then((r) => { if (n === reads.current) setPlans(r.plans); }, () => undefined);
       return setError("We couldn't tell if that plan was added. Check your plans first.");
     }
     if (left.length) setError("That plan couldn't be added. It's still on this phone. Try again in a moment.");

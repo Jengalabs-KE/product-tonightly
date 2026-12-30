@@ -408,7 +408,7 @@ async function heldByPause(tx: Tx, row: AgentRow): Promise<string | null> {
 
 /** The booking as one person sees it, with any hand-off (desk or new organiser). */
 export async function presentBooking(tx: Tx, row: AgentRow, isOrganiser: boolean) {
-  return bookingOut(row, isOrganiser, await handoffView(tx, row, isOrganiser), await movedLine(tx, row), await heldByPause(tx, row));
+  return bookingOut(row, isOrganiser, await handoffView(tx, row, isOrganiser), await movedLine(tx, row, isOrganiser), await heldByPause(tx, row));
 }
 
 export function bookingOut(row: AgentRow, isOrganiser: boolean, handoff: BookingHandoff | null = null, moved: Awaited<ReturnType<typeof movedLine>> = null, held: string | null = null) {

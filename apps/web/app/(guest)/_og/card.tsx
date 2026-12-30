@@ -50,6 +50,8 @@ export type CardSpec = {
   photo?: string | null;
   /** Leaves out "Everyone's in.", for a plan or an event that is called off. */
   noFooter?: boolean;
+  /** Three lines for the title, in smaller letters when it is long (place and event cards). */
+  longTitle?: boolean;
 };
 
 /**
@@ -75,7 +77,8 @@ export async function renderCard(spec: CardSpec): Promise<Response> {
 
 async function draw(spec: CardSpec): Promise<ImageResponse> {
   const f = await loadFonts();
-  const title = clampTitle(spec.title);
+  const title = clampTitle(spec.title, spec.longTitle ? 100 : undefined);
+  const small = spec.longTitle && title.length > 48;
   const photo = spec.photo || null;
   const footer = spec.noFooter || title === CARD_FOOTER ? null : CARD_FOOTER;
   const columnWidth = photo ? OG_SIZE.width - PHOTO_WIDTH : OG_SIZE.width;
@@ -88,7 +91,7 @@ async function draw(spec: CardSpec): Promise<ImageResponse> {
           </div>
           <div style={{ display: "flex", flexDirection: "column" }}>
             {spec.overline ? <div style={{ display: "flex", fontSize: 32, lineHeight: "40px", fontWeight: 600, color: C.text, marginBottom: 12 }}>{spec.overline}</div> : null}
-            <div style={{ display: "block", fontSize: 72, lineHeight: "76px", fontWeight: 800, color: C.title, lineClamp: 2, textOverflow: "ellipsis" }}>{title}</div>
+            <div style={{ display: "block", fontSize: small ? 56 : 72, lineHeight: small ? "62px" : "76px", fontWeight: 800, color: C.title, lineClamp: spec.longTitle ? 3 : 2, textOverflow: "ellipsis" }}>{title}</div>
             {spec.line ? <div style={{ display: "flex", fontSize: 32, lineHeight: "40px", fontWeight: 600, color: C.text, marginTop: 16 }}>{spec.line}</div> : null}
             {spec.pill ? (
               <div style={{ display: "flex", marginTop: 28 }}>

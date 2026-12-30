@@ -41,8 +41,8 @@ const updated = new Date(`${CONSENT_VERSION}T12:00:00Z`).toLocaleDateString('en-
           <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Form</th><th scope="col" role="columnheader">What we keep</th><th scope="col" role="columnheader">Why</th></tr></thead>
           <tbody role="rowgroup">
             <tr role="row"><td role="cell" data-label="Form">Waitlist</td><td role="cell" data-label="What we keep">Phone or email, area, which group fits you, your name if you add it, your referral code and the code you joined with</td><td role="cell" data-label="Why">To invite you, and to decide which areas to open first</td></tr>
-            <tr role="row"><td role="cell" data-label="Form">Venue claim</td><td role="cell" data-label="What we keep">Your name, role, phone or email, the venue's name, area and link, and whether you ticked the WhatsApp box</td><td role="cell" data-label="Why">To check the venue is yours and to talk to you about it. If you ticked the box, to send you booking requests on WhatsApp, which WhatsApp's owner, Meta, carries.</td></tr>
-            <tr role="row"><td role="cell" data-label="Form">Event</td><td role="cell" data-label="What we keep">Your phone or email, the organiser's name and the event's details</td><td role="cell" data-label="Why">To check the event and to contact you about it. Your contact is not shown on the listing.</td></tr>
+            <tr role="row"><td role="cell" data-label="Form">Venue claim</td><td role="cell" data-label="What we keep">Your name, role, phone or email, the venue's name, area and link, and whether you ticked the WhatsApp box</td><td role="cell" data-label="Why">To check the venue is yours and to talk to you about it. If you ticked the box: when booking requests start, to send them to you on WhatsApp, which WhatsApp's owner, Meta, carries. We do not send them yet.</td></tr>
+            <tr role="row"><td role="cell" data-label="Form">Event</td><td role="cell" data-label="What we keep">Your phone or email, the organiser's name, the event's details and your tick that you organise it or may list it</td><td role="cell" data-label="Why">To check the event and to contact you about it. Your contact is not shown on the listing.</td></tr>
             <tr role="row"><td role="cell" data-label="Form">Removal or correction</td><td role="cell" data-label="What we keep">Your phone or email, how you are connected to the item, and your request with any link you add</td><td role="cell" data-label="Why">To act on it and tell you what we did</td></tr>
           </tbody>
         </table>
@@ -56,15 +56,16 @@ const updated = new Date(`${CONSENT_VERSION}T12:00:00Z`).toLocaleDateString('en-
         </p>
       ) : (
         <p>
-          Netlify, the company that hosts this website, receives and keeps each form you send. It may also record your
+          Netlify, the company that hosts this website, receives and keeps each form you send, with the time you opened the form. We use that time to spot entries sent too fast to be a person. Netlify may also record your
           internet address and browser type with it, and in its server logs. It checks entries for spam with Akismet, a
-          service run by another company.
+          service run by another company. A notice of each form may also go to our own mail box, with what you sent
+          in it. So the company that carries our email may receive it too.
         </p>
       )}
       <p>If you email us, we keep your address and what you wrote, to answer you.</p>
 
       <h2>Our reason for using it</h2>
-      <p>Your consent: the box you tick on each form. You can take it back at any time, and we'll delete your details.</p>
+      <p>Your consent: the box you tick on each form. You can take it back at any time, and we'll delete your details.{!supabase && ' A person does that by hand, once a month.'}</p>
 
       <h2>Who else sees it</h2>
       {supabase ? (
@@ -75,7 +76,8 @@ const updated = new Date(`${CONSENT_VERSION}T12:00:00Z`).toLocaleDateString('en-
       ) : (
         <p>
           Netlify, which hosts this website and stores what you send through its forms; Akismet, which checks it for spam;
-          and the company that runs our email if you write to us.
+          and the company that carries our email. It gets what you write if you email us. It may also get what you send
+          by a form, because a notice of each form may go to our own mail box.
         </p>
       )}
       <p>
@@ -90,6 +92,13 @@ const updated = new Date(`${CONSENT_VERSION}T12:00:00Z`).toLocaleDateString('en-
         <li><b>Events:</b> while the listing is on Plansy. Your contact details go 12 months after we last spoke.</li>
         <li><b>Removal requests:</b> your contact details go 12 months after we close them. We keep the request and what we did for 7 years, to show we acted.</li>
       </ul>
+      {!supabase && (
+        <p>
+          No entry goes by itself. A person deletes the entries at Netlify by hand, once a month. So yours can stay there
+          for up to about a month after the times above, or after you ask. If a notice of your form went to our mail box,
+          that copy can stay longer, until a person deletes it.
+        </p>
+      )}
 
       <h2>Your rights</h2>
       <p>Kenya's Data Protection Act 2019 gives you the right to:</p>

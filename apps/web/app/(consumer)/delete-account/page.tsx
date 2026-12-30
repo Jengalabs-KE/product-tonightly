@@ -84,7 +84,7 @@ export default function DeleteAccount() {
         <li><strong>A Take or its photos:</strong> open the Take and choose Delete.</li>
         <li><strong>Allergies, diet and faith:</strong> Me, Settings, &quot;Allergies, diet and faith&quot;. Clear them, or take back your consent; they are deleted at once.</li>
         <li><strong>Permissions</strong> (location, contacts, microphone, personalised picks): Me, Settings, &quot;Permissions&quot;. Each switch turns one use off.</li>
-        <li><strong>Anything else:</strong> email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> and tell us what to delete. We do it within 14 days.</li>
+        <li><strong>Anything else:</strong> email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> and tell us what to delete. We do it within 14 days. What you sent with a form on our website can take longer: a person deletes that by hand, once a month. If a notice of your form went to our mail box, that copy can stay longer. We keep a removal request itself, and what we did, for 7 years.</li>
       </List>
 
       <Text variant="title-3" as="h2" id="more">More</Text>

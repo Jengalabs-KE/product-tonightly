@@ -83,10 +83,17 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
           bg=rgb(255,255,255)
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=me-food name="Taste and food needs" bg=rgba(243,244,246,0)
+      role=button id=me-interests name="Interests" bg=rgba(243,244,246,0)
+        bg=rgb(155,60,217)
+          id=phosphor-react-native-sparkle-regular
+        ink=rgb(243,244,246) "Interests"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(243,244,246,0.12)
+      role=button id=me-food name="Food needs" bg=rgba(243,244,246,0)
         bg=rgb(168,87,0)
           id=phosphor-react-native-fork-knife-regular
-        ink=rgb(243,244,246) "Taste and food needs"
+        ink=rgb(243,244,246) "Food needs"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
@@ -232,10 +239,17 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
           bg=rgb(255,255,255)
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=me-food name="Taste and food needs" bg=rgba(23,24,28,0)
+      role=button id=me-interests name="Interests" bg=rgba(23,24,28,0)
+        bg=rgb(155,60,217)
+          id=phosphor-react-native-sparkle-regular
+        ink=rgb(23,24,28) "Interests"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(23,24,28,0.12)
+      role=button id=me-food name="Food needs" bg=rgba(23,24,28,0)
         bg=rgb(168,87,0)
           id=phosphor-react-native-fork-knife-regular
-        ink=rgb(23,24,28) "Taste and food needs"
+        ink=rgb(23,24,28) "Food needs"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)

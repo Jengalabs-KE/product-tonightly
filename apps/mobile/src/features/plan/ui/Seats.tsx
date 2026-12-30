@@ -81,7 +81,7 @@ export function SeatsCard({ plan, onChanged }: { plan: Plan; onChanged: () => vo
           <Button variant="secondary" full disabled={typed === null} loading={busy === "limit"} onPress={() => typed !== null && void setLimit(typed)} testID="set-seat-limit">
             {seats?.limit != null ? "Change the limit" : "Set the limit"}
           </Button>
-          {raise ? <Button variant="secondary" full disabled={!!busy} onPress={() => void setLimit(raise)} testID="raise-limit">{`Raise the limit to ${raise}`}</Button> : null}
+          {raise ? <Button key={raise} variant="secondary" full disabled={!!busy} onPress={() => void setLimit(raise)} testID="raise-limit">{`Raise the limit to ${raise}`}</Button> : null}
           {seats?.limit != null ? <Button variant="ghost" full disabled={!!busy} onPress={() => void setLimit(null)}>No limit</Button> : null}
         </View>
       ) : null}

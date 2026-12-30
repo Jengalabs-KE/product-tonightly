@@ -14,10 +14,11 @@ export const PICK_HEAD = "Which place is it?";
 export const NOTHING_FOUND = "No match. Try the name of the place.";
 export const SEARCH_FAILED = "The search didn't work.";
 export const SAVE_LABEL = "Save to Want to go";
-export const SAVED_LINE = "Saved to Want to go.";
+export const savedLine = (place: string) => `Saved ${place} to Want to go.`;
 export const SIGN_IN_LINE = "Sign in to save places.";
 export const SAVE_FAILED = "We couldn't save that. Try again.";
 export const NOTE = "We keep the link as a note. We never open it.";
+export const NOT_A_POST = "Paste the link of a post.";
 
 export type Pasted =
   | { kind: "empty" }
@@ -28,7 +29,10 @@ export type Pasted =
 export function readPasted(raw: string): Pasted {
   if (raw.trim() === "") return { kind: "empty" };
   const r = readShare(raw);
-  return r.ok ? { kind: "ready", link: r.link, host: r.host, words: r.words } : { kind: "error", message: r.message };
+  if (!r.ok) return { kind: "error", message: r.message };
+  // The site's own address, with no post after it, points at nothing.
+  if (r.link === `https://${r.host}`) return { kind: "error", message: NOT_A_POST };
+  return { kind: "ready", link: r.link, host: r.host, words: r.words };
 }
 
 /** Text that arrived with an opened link or a share: the words first, then the link, as a share app sends them. */

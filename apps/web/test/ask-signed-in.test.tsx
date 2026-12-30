@@ -73,6 +73,14 @@ function held() {
 }
 
 const settle = () => act(async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); });
+/** Until the page is so, however long it takes on a busy computer. */
+async function until(is: () => boolean) {
+  const end = performance.now() + 4_000;
+  while (!is()) {
+    if (performance.now() > end) throw new Error(`Still not so: ${is}\n${box.textContent}`);
+    await settle();
+  }
+}
 async function open(q = "grill tonight") {
   const page = await AskPage({ searchParams: Promise.resolve({ q }) });
   root = createRoot(box);
@@ -269,6 +277,7 @@ describe("a sign-in that has ended", () => {
     replyRefresh = () => json(200, session({ accessToken: "made-up-new", refreshToken: "made-up-new-refresh" }));
     replyAsk = (h) => (h.get("authorization") ? ENDED() : ndjson(streamLines(LIMIT)));
     await open();
+    await until(() => !!box.querySelector('[data-testid="tilly-limit"]'));
     expect(sent()).toEqual(["Bearer made-up-access", "Bearer made-up-new", null]);
     expect(notice()).not.toBeNull();
     expect(box.querySelector('[data-testid="tilly-limit"]')).not.toBeNull();
@@ -324,6 +333,7 @@ describe("a passing fault is not an ended sign-in", () => {
     replyRefresh = () => json(200, session({ accessToken: "made-up-new", refreshToken: "made-up-new-refresh" }));
     replyAsk = (h) => (h.get("authorization") === "Bearer made-up-new" ? ndjson(streamLines(answerOf([GRILL]))) : ENDED());
     await open();
+    await until(() => box.textContent!.includes("Test Grill"));
     expect(sent()).toEqual(["Bearer made-up-access", "Bearer made-up-new"]);
     expect(box.textContent).toContain("Test Grill");
     expect(notice()).toBeNull();

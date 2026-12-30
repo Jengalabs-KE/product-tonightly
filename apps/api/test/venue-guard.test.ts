@@ -276,6 +276,16 @@ describe("each way out is refused for a real-looking venue", () => {
     expect(scrub({ activity: { id: "a", sources: [{ name: "Site", url: "https://realvenue.co.ke" }] } })).toHaveProperty("activity.sources", [{ name: "Site", url: null }]);
   });
 
+  it("the one source of an event: the name stays, the link only for a made-up venue and a made-up link", () => {
+    const event = (id: string, placeId: string, url: string | null) => scrub({ event: { id, placeId, source: { name: "Made-up Rooftop", url } } });
+    const shown = (url: string | null) => ["event.source", { name: "Made-up Rooftop", url }] as const;
+    expect(event(REAL_EVENT, REAL, "https://realvenue.co.ke/e/7")).toHaveProperty(...shown(null));
+    expect(event(REAL_EVENT, REAL, "https://rooftop.example/e/7")).toHaveProperty(...shown(null));
+    expect(event(DEMO, DEMO, "https://realvenue.co.ke/e/7")).toHaveProperty(...shown(null));
+    expect(event(DEMO, DEMO, "https://rooftop.example/e/7")).toHaveProperty(...shown("https://rooftop.example/e/7"));
+    expect(event(REAL_EVENT, REAL, null)).toHaveProperty(...shown(null));
+  });
+
   it("the texts written for the organiser to send", () => {
     const t = { messageToSend: "Hi, we no longer need the table" };
     expect(scrub({ booking: { id: "b", placeId: REAL }, ...t })).toHaveProperty("messageToSend", null);

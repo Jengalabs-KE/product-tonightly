@@ -17,6 +17,7 @@ import { openingMessage } from "../logic/invite";
 import { BUDGET_CAPS, canBringBack, isDecided, isOpen, money, NOT_TONIGHT, nobodyAnswered, organiserAlone, planSteps, sliderFor, UNDO_CALL_OFF_MS } from "../logic/rules";
 import { dayText, rangeText, windowMinutes, windowText, isoAt } from "../logic/time";
 import type { Needs, PlanMessage } from "../logic/types";
+import { useBooking } from "../data/bookingPort";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { CantMakeIt, IconTile, NoteLine, PlanFrame, PlanHeader, QueueNotice, Row, SectionLabel, StatusSteps, nameOf, useBack } from "../ui/parts";
 import { NotifyAsk } from "../ui/NotifyAsk";
@@ -55,7 +56,9 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   const open = isOpen(plan.status);
   const decided = isDecided(plan.status);
   const pitchCount = d.pitches.filter((p) => p.status === "active").length;
-  const steps = planSteps(plan, pitchCount);
+  // Once the night is over the plan no longer says if there was a table: the booking does.
+  const table = useBooking(plan.status === "happened" ? plan.id : null);
+  const steps = planSteps(plan, pitchCount, table?.state === "confirmed" || table?.on === "no_show");
   const allGone = allGoneText(plan, d.pitches);
   const iOrganise = plan.myRole === "organiser";
   const organiser = plan.members.find((m) => m.role === "organiser");

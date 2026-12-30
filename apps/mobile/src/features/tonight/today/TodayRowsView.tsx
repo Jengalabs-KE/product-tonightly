@@ -1,6 +1,6 @@
 /**
- * The Today rows, drawn from props (plan/17 F7, T22, T24). Every state is here: loading, error, the rows,
- * a row's own empty line, and PF21's stale, paused, error and quiet states (buildTodayStates). Kit parts only.
+ * The Today rows, drawn from props (plan/17 F7, T22, T24). Every state is here: loading, error, the rows, and PF21's
+ * stale, error and quiet states (buildTodayStates). A row with nothing in it is not drawn (F6). Kit parts only.
  * `todayBlocks` gives the same page as separate blocks, one per row, so the screen can draw it as a list (M5-03).
  */
 import { buildTodayStates, failedRowTitle, isMadeUpVenueName, MADE_UP_VENUE } from "@tonightly/contracts";
@@ -9,7 +9,9 @@ import { useCallback, type ReactElement } from "react";
 import { View } from "react-native";
 import { Notice, Surface } from "@/src/ui";
 import { CardPhoto, useCardPhoto } from "../../explore/components/CardPhoto";
-import { careLine, expectedRows, matchLine, metaOf, type TodayCard, type TodayData } from "./model";
+import { LoadError } from "../../explore/components/Parts";
+import { DarkTag } from "../../explore/components/ItemCard";
+import { HELD_ROWS, careLine, isSoldOut, matchLine, metaOf, rowsToDraw, type TodayCard, type TodayData } from "./model";
 
 export const TODAY_CARD_WIDTH = 272;
 
@@ -23,15 +25,17 @@ export type TodayRowsViewProps = {
   areaName?: string | null;
   /** A refresh failed and these rows are the ones already on screen. */
   refreshFailed?: boolean;
-  /** While loading: how many rows to hold a place for. Left out: what the server sends for the time now. */
-  rows?: number;
-  /** "See places instead" and the quiet area's way out. */
+  /** Why it did not load, when `state` is "error". */
+  error?: unknown;
+  /** The quiet area's way out. */
   onExplore?: () => void;
+  /** The way out when no row has anything: Tilly. */
+  onAsk?: () => void;
 };
 
 const GUTTER = { paddingHorizontal: tokens.space.gutter } as const;
 
-/** A card that says one thing and offers one way on (paused trends, a quiet area). */
+/** A card that says one thing and offers one way on (a quiet area). */
 function SayCard({ testID, title, body, action, onAction }: { testID: string; title: string; body: string; action: string; onAction?: () => void }) {
   return (
     <View testID={testID} style={{ ...GUTTER, marginTop: tokens.space[2] }}>
@@ -55,6 +59,7 @@ function CardCell({ c, data, onOpen }: { c: TodayCard; data: TodayData; onOpen?:
       <View>
         <ExploreCard kind={c.kind} title={c.name} meta={metaOf(c)} photo={null} warning={undefined} personalised={data.personal} locationOn={data.usedPosition}
           onPress={onOpen ? () => onOpen(c) : undefined} />
+        {isSoldOut(c) ? <View pointerEvents="none" style={{ position: "absolute", top: tokens.space[3], left: tokens.space[3] }}><DarkTag>Sold out</DarkTag></View> : null}
         {photo.claimed ? (
           <View pointerEvents="none" aria-hidden style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
             <CardPhoto photo={photo}><Photo uri={null} height={(TODAY_CARD_WIDTH * 3) / 4} /></CardPhoto>
@@ -74,45 +79,44 @@ function Cards({ cards, data, onOpen }: { cards: TodayCard[]; data: TodayData; o
   const draw = useCallback((c: TodayCard) => <CardCell c={c} data={data} onOpen={onOpen} />, [data, onOpen]);
   return <CardRow data={cards} keyOf={cardKey} renderItem={draw} />;
 }
+const noRetry = () => undefined;
 const cardKey = (c: TodayCard) => `${c.kind}-${c.id}`;
 
 /** One block of the Today page: a row, or a message that stands where rows would. */
 export type TodayBlock = { key: string; node: ReactElement };
 
-export function todayBlocks({ state, data, onOpen, onRetry, now = new Date(), areaName, refreshFailed, onExplore, rows }: TodayRowsViewProps): TodayBlock[] {
+export function todayBlocks({ state, data, onOpen, onRetry, now = new Date(), areaName, refreshFailed, onExplore, onAsk, error }: TodayRowsViewProps): TodayBlock[] {
   if (state === "loading") {
-    // One row-shaped place per row to come, so the rows land where they were held (M9-02). Said aloud once.
-    return Array.from({ length: rows ?? expectedRows(undefined, now) }, (_, i) => ({ key: `loading-${i}`, node: (
+    // Row-shaped places, so the rows land where they were held (M9-02). Said aloud once.
+    return Array.from({ length: HELD_ROWS }, (_, i) => ({ key: `loading-${i}`, node: (
       <View testID={i ? "today-skeleton" : "today-loading"} aria-hidden={i ? true : undefined} style={{ marginTop: tokens.space[6] }}>
         <CardRowSkeleton label="Loading Today" title count={2} width={TODAY_CARD_WIDTH} height={(TODAY_CARD_WIDTH * 3) / 4} />
       </View>
     ) }));
   }
   if (state === "error" || !data) {
-    return [{ key: "error", node: <View testID="today-error"><EmptyState compact title="We can't load Today right now." body="Check your connection and try again." action={onRetry ? "Try again" : undefined} onAction={onRetry} /></View> }];
+    return [{ key: "error", node: <View testID="today-error"><LoadError what="Today" error={error} onRetry={onRetry ?? noRetry} /></View> }];
   }
   const states = buildTodayStates({ data, now, areaName, near: true, refreshFailed });
   const { trends, quiet } = states;
   const blocks: TodayBlock[] = [];
+  const drawn = rowsToDraw(data);
+  const failed = drawn.filter((r) => r.failed);
+  if (failed.length && failed.length === data.rows.length) return todayBlocks({ state: "error", onRetry });
+  if (!drawn.length && !states.errorBanner) {
+    return [{ key: "all-empty", node: <View testID="today-all-empty"><EmptyState icon="compass" title="Quiet around here right now." body="Try another area or ask Tilly." action={onAsk ? "Ask Tilly" : undefined} onAction={onAsk} /></View> }];
+  }
   if (states.errorBanner) {
     blocks.push({ key: "banner", node: (
       <View testID="today-error-banner" style={{ ...GUTTER, marginTop: tokens.space[4], gap: tokens.space[2] }}>
-        <Notice tone="error">{states.errorBanner}</Notice>
+        {/* The one error on the page (F19): the rows that did not load are named here, not one by one below. */}
+        <Notice tone="error">{[states.errorBanner, ...failed.map(failedRowTitle)].join(" ")}</Notice>
         {onRetry ? <Button kind="plain" size="sm" onPress={onRetry}>Try again</Button> : null}
       </View>
     ) });
   }
-  for (const row of data.rows) {
-    if (trends.state === "paused" && trends.rowKey === row.key) {
-      blocks.push({ key: row.key, node: (
-        <View testID={`today-row-${row.key}`} style={{ marginTop: tokens.space[6] }}>
-          <SectionHeader title={row.title} />
-          <SayCard testID="today-paused" title={trends.title} body={trends.body} action={trends.action} onAction={onExplore} />
-        </View>
-      ) });
-      continue;
-    }
-    if (!states.rows.includes(row)) continue;
+  for (const row of drawn) {
+    if (row.failed) continue;
     const fullLine = (trends.state === "fresh" || trends.state === "stale") && trends.rowKey === row.key;
     const tagOnly = !fullLine && trends.state === "stale" && trends.tagRowKeys.includes(row.key);
     blocks.push({ key: row.key, node: (
@@ -125,17 +129,7 @@ export function todayBlocks({ state, data, onOpen, onRetry, now = new Date(), ar
             <Text variant="footnote" color={trends.state === "stale" ? "warning" : "text-muted"}>{trends.line}</Text>
           </View>
         ) : null}
-        {row.failed ? (
-          <View style={{ ...GUTTER, gap: tokens.space[2], alignItems: "flex-start" }}>
-            <Text variant="headline">{failedRowTitle(row)}</Text>
-            <Text variant="body" color="text-2">We can&apos;t load this row right now.</Text>
-            {onRetry ? <Button kind="tinted" size="sm" onPress={onRetry}>Try again</Button> : null}
-          </View>
-        ) : row.cards.length === 0 ? (
-          <View style={GUTTER}><Text variant="body" color="text-2">{row.empty}</Text></View>
-        ) : (
-          <Cards cards={row.cards} data={data} onOpen={onOpen} />
-        )}
+        <Cards cards={row.cards} data={data} onOpen={onOpen} />
       </View>
     ) });
   }

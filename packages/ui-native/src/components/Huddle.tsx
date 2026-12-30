@@ -26,6 +26,9 @@ const OPTIONS: Array<{ v: Vote; label: string; icon: IconName }> = [
   { v: "pass", label: "Pass", icon: "x" },
 ];
 
+/** In is green in light and dark alike, as on the guest page: white on it reads 5.2:1. */
+const IN_GREEN = tokens.color.vote.in;
+
 function VoteOption({ o, on, onPress }: { o: (typeof OPTIONS)[number]; on: boolean; onPress: () => void }) {
   const theme = useTheme();
   const c = theme.colors;
@@ -39,21 +42,21 @@ function VoteOption({ o, on, onPress }: { o: (typeof OPTIONS)[number]; on: boole
   const grow = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }), [scale]);
   const look = !on
     ? { bg: c["surface-2"], fg: c.text }
-    : o.v === "in" ? { bg: c.accent, fg: c["on-accent"] }
-    : o.v === "maybe" ? { bg: tokens.color.brand["glow-300"], fg: tokens.color.neutral.ink }
-    : { bg: c.text, fg: c.bg };
+    : o.v === "in" ? { bg: IN_GREEN, fg: "#FFFFFF" }
+    : o.v === "maybe" ? { bg: c["accent-soft"], fg: c["accent-text"] }
+    : { bg: c["text-2"], fg: c.surface };
   return (
     <Animated.View style={[{ flex: 1 }, grow]}>
       <Pressable role="radio" aria-checked={on} aria-label={o.label} onPress={onPress} haptic="selection" reduceMotion={theme.reduceMotion || undefined}
         style={{ minHeight: 44, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: look.bg }}>
-        <Icon name={o.icon} size={18} weight={on && o.v === "in" ? "fill" : "regular"} color={look.fg} />
+        <Icon name={on && o.v === "in" ? "check" : o.icon} size={18} weight={on ? "bold" : "regular"} color={look.fg} />
         <Text variant="label" color="inherit" style={[fontFor(theme, "body", 700), { color: look.fg }]}>{o.label}</Text>
       </Pressable>
     </Animated.View>
   );
 }
 
-/** In (Flare, heart), Maybe (Glow, palm), Pass (ink), as a radio group. The chosen one bounces to 1.03. */
+/** In (green, a tick), Maybe (light purple, palm), Pass (neutral grey), as a radio group (F25). The chosen one bounces to 1.03. */
 export function HuddleVote({ value, onChange, placeName }: { value: Vote | null; onChange?: (v: Vote) => void; placeName: string }) {
   return (
     <View role="radiogroup" aria-label={`Your vote for ${placeName}`} style={{ flexDirection: "row", gap: 8 }}>
@@ -81,8 +84,8 @@ export function RoundVoteButtons({ onVote, placeName }: { onVote?: (v: Vote) => 
     <View style={{ alignItems: "center", gap: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 22 }}>
         {btn("pass", 64, "x", "bold", c.surface, c["text-2"], `Pass on ${placeName}`)}
-        {btn("maybe", 56, "hand-palm", "bold", c.surface, c["glow-text"], `Maybe ${placeName}`)}
-        {btn("in", 78, "heart", "fill", c.accent, c["on-accent"], `In for ${placeName}`)}
+        {btn("maybe", 56, "hand-palm", "bold", c.surface, c["accent-text"], `Maybe ${placeName}`)}
+        {btn("in", 78, "check", "bold", IN_GREEN, "#FFFFFF", `In for ${placeName}`)}
       </View>
       <View aria-hidden style={{ flexDirection: "row", gap: 34 }}>
         <Text variant="caption" color="muted">Pass</Text><Text variant="caption" color="muted">Maybe</Text><Text variant="caption" color="muted">In</Text>

@@ -63,7 +63,7 @@ export function TomorrowScreen({ onBack }: { onBack: () => void }) {
           </View>
         )}
         ListEmptyComponent={
-          data.status === "error" && !data.data ? <LoadError error={data.error} onRetry={data.reload} />
+          data.status === "error" && !data.data ? <LoadError what="tomorrow" error={data.error} onRetry={data.reload} />
           : !data.data ? <RowsLoading label="Loading Events tomorrow" picture={!lowData} />
           : <Empty title="Nothing listed for tomorrow yet." body="Check back later, or try Explore." action="Back" onAction={onBack} />
         }

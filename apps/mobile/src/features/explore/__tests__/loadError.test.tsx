@@ -1,4 +1,4 @@
-// The offline words only when the phone is offline, and never a line about a vote (Today, Explore, search).
+// The offline words only when the phone is offline, and and one line on what is safe (F19; Today, Explore, search).
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ApiCallError } from "@tonightly/contracts";
 import { ThemeProvider } from "@tonightly/ui-native";
@@ -21,10 +21,12 @@ const show = (onRetry = vi.fn()) => {
 };
 
 describe("a load that could not reach us", () => {
-  it("with the phone online, does not say the person is offline or that a vote is saved", () => {
+  it("with the phone online, says what happened and what is safe, not that the person is offline or that a vote was just saved", () => {
     const retry = show();
-    expect(screen.getByText("We can't load this right now. Try again.")).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/offline|vote/i);
+    expect(screen.getByText("We couldn't load this")).toBeTruthy();
+    expect(screen.getByText("We can't reach Plansy right now.")).toBeTruthy();
+    expect(screen.getByText("Your votes and plans are safe.")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/offline|vote is saved|saved your vote/i);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalledTimes(1);
   });

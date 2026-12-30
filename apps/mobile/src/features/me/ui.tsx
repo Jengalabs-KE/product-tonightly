@@ -6,7 +6,8 @@ import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { FormSkeleton, ListRowSkeleton, Pressable, Skeleton, type HapticKind } from "@/src/ui";
-import { Button, Card, Icon, IconButton, Notice, Text, radius, space, useTheme, TAP, type IconName } from "./kit";
+import { ErrorState as KitErrorState } from "@tonightly/ui-native/v2";
+import { Card, Icon, IconButton, Notice, Text, radius, space, useTheme, TAP, type IconName } from "./kit";
 
 export { ago, artFor, nameOf, variantFor } from "./format";
 
@@ -117,15 +118,12 @@ export function Loading({ label = "Loading", shape = "rows", rows, lead = space[
   return <View style={out}><ListRowSkeleton label={label} rows={rows ?? 4} lead={lead} /></View>;
 }
 
-/**
- * A failed load: the API's own sentence (or the offline one), with Try again. Not the kit's network
- * ErrorState: its fixed words promise "your vote is saved", which is not true here.
- */
+/** A failed load (F19): what did not load, the API's own sentence (or the offline one), and Try again. */
 export function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  // Some callers name the page themselves: "We couldn't load your privacy settings."
+  const loads = /^We couldn't (load|find) /.test(message);
   return (
-    <View style={{ gap: space[3], marginTop: space[2] }}>
-      <Notice tone="error">{message}</Notice>
-      <Button variant="secondary" size="sm" onPress={onRetry} style={{ alignSelf: "flex-start" }}>Try again</Button>
-    </View>
+    <KitErrorState title={loads ? message.replace(/\.$/, "") : "We couldn't load this"} body={loads ? "Your votes and plans are safe." : message || "Try again in a moment."}
+      safe={loads ? undefined : "Your votes and plans are safe."} onAction={onRetry} />
   );
 }

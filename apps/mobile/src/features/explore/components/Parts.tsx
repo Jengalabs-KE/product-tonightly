@@ -2,7 +2,8 @@ import { useCallback, type ReactElement, type ReactNode } from "react";
 import { View } from "react-native";
 import { isNetworkError, messageFor } from "@/src/shell/api";
 import { useOffline } from "@/src/shell/OfflineBanner";
-import { Button, CardRow, EmptyCopy, ListRowSkeleton, LoadingState, Notice, SectionHeader, Text, space, type EmptyKind } from "@/src/ui";
+import { CardRow, EmptyCopy, ListRowSkeleton, LoadingState, SectionHeader, Text, space, type EmptyKind } from "@/src/ui";
+import { ErrorState as KitErrorState } from "@tonightly/ui-native/v2";
 import { itemKey, type HubItem } from "../hub/cards";
 import type { Mode } from "../hub/feeds";
 import { brandWords } from "../hub/words";
@@ -66,19 +67,18 @@ export function Loading({ label = "Loading", height = 120 }: { label?: string; h
   );
 }
 
+/** What a failed load never touches: it only reads. */
+export const SAFE = "Your votes and plans are safe.";
+
 /**
- * A failed load, one action. The offline words only when the phone is offline; when only we can't be reached, say the
- * page did not load. Not the kit's network ErrorState: its words promise a saved vote, and nothing here votes.
+ * A failed load (F19): what did not load, why, what is safe, and one button. The offline words only when the phone is
+ * offline. `what`: "Today", "your search".
  */
-export function LoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+export function LoadError({ error, onRetry, what = "this" }: { error: unknown; onRetry: () => void; what?: string }) {
   const offline = useOffline();
-  const message = !isNetworkError(error) ? brandWords(messageFor(error)) : offline ? "You're offline. We can't reach the internet. Try again." : "We can't load this right now. Try again.";
-  return (
-    <View style={{ gap: space[3], paddingHorizontal: space.gutter }}>
-      <Notice tone="error" icon={offline && isNetworkError(error) ? "wifi-slash" : "warning-circle"}>{message}</Notice>
-      <Button kind="tinted" size="sm" onPress={onRetry}>Try again</Button>
-    </View>
-  );
+  if (offline && isNetworkError(error)) return <KitErrorState kind="network" onAction={onRetry} />;
+  const why = isNetworkError(error) ? "We can't reach Plansy right now." : brandWords(messageFor(error));
+  return <KitErrorState title={`We couldn't load ${what}`} body={why} safe={SAFE} onAction={onRetry} />;
 }
 
 /** Said under a list that came from the basic routes rather than B25's ranking. */

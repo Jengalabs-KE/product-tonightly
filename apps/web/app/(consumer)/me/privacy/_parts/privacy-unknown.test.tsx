@@ -70,4 +70,16 @@ describe("Me > Privacy before the answers are known", () => {
     await again("allow");
     expect(sw("Notifications").getAttribute("aria-checked")).toBe("true");
   });
+
+  it("has one kind of switch, and each says what is on now, off, or never answered (design review F18)", async () => {
+    down = false;
+    await mount();
+    expect(switches().length).toBeGreaterThanOrEqual(9);
+    for (const s of switches()) expect(s.className, s.getAttribute("aria-label")!).toBe("li3");
+    expect(sw("Notifications").textContent).toContain("On now. Votes closing");
+    expect(sw("Contacts").textContent).toContain("On now.");
+    expect(sw("News from Plansy").textContent).toContain("Not answered yet.");
+    expect(sw("Hide me from search").textContent).toContain("Off now. People can still add you with your plan link or code.");
+    expect(sw("Tilly, the AI helper").textContent).toContain("You haven't answered yet, so Tilly still answers you on this website.");
+  });
 });

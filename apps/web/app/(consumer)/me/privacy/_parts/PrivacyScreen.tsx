@@ -7,8 +7,9 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ResponseOf } from "@tonightly/contracts";
 import { useRouter } from "next/navigation";
-import { Button, Notice, SegmentedControl, Text, Toggle } from "@tonightly/ui-web";
-import { Card } from "@/src/consumer/plan/PlanSections";
+import { Button, Notice, SegmentedControl, Text } from "@tonightly/ui-web";
+import { ListGroup, ListRow, Text as Text3 } from "@tonightly/ui-web/v2";
+import { GroupHead, Panel, stateWords } from "@/src/consumer/me/parts";
 import { errorText, useSession } from "@/src/consumer/session/SessionProvider";
 import { latestConsents, onAgainNote } from "@/src/consumer/me/consentFlow";
 import { DataRights } from "./DataRights";
@@ -118,13 +119,13 @@ export function PrivacyScreen({ parties = false }: { parties?: boolean }) {
   const opts = [{ value: "everyone", label: "Everyone" }, { value: "friends", label: "Friends" }, { value: "only_me", label: "Only me" }];
 
   return (
-    <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "1.5rem", maxWidth: 640 }}>
+    <div className="c-wrap me-page">
       <div>
-        <Text variant="title-1" as="h1">Privacy and your data</Text>
-        <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>You choose who sees what. Your budget, no-gos and allergies are never shown to your crew. They see vote totals without names, but in a small plan the totals can show how each person voted.</Text>
+        <Text3 variant="title-1" as="h1">Privacy and your data</Text3>
+        <Text3 variant="body" as="p" style={{ marginTop: 4 }}>You choose who sees what. Your budget, no-gos and allergies are never shown to your crew. They see vote totals without names, but in a small plan the totals can show how each person voted.</Text3>
       </div>
       {member && profile ? (
-        <Card id="who" title="Who sees what">
+        <Panel id="who" title="Who sees what">
           <div className="c-stack">
             {(["visits", "takes", "plans"] as const).map((k) => (
               <div key={k}>
@@ -132,42 +133,42 @@ export function PrivacyScreen({ parties = false }: { parties?: boolean }) {
                 <SegmentedControl label={`Who sees ${k}`} value={profile.privacy[k]} onChange={(v) => void setAudience(k, v as Audience)} options={opts} />
               </div>
             ))}
-            <Toggle checked={profile.privacy.hideFromSearch} onChange={(v) => void setHidden(v)} label="Hide me from search" description="People can still add you with your plan link or code." />
             {noteIn("who")}
           </div>
-        </Card>
+          {/* The page's one switch, to the card's edges. */}
+          <div style={{ margin: "-8px -16px -16px" }}>
+            <ListRow title="Hide me from search" subtitle={`${stateWords(profile.privacy.hideFromSearch)} People can still add you with your plan link or code.`} toggle={{ checked: profile.privacy.hideFromSearch, onChange: (v) => void setHidden(v) }} />
+          </div>
+        </Panel>
       ) : member && !(state.status === "signed-in" && state.me.deleteAt) ? (
-        <Card id="who" title="Who sees what">
+        <Panel id="who" title="Who sees what">
           {profileFailed ? (
             <div className="c-stack" style={{ gap: "0.625rem" }}>
               <Notice tone="error">We couldn&apos;t load who sees what.</Notice>
               <div><Button variant="secondary" size="sm" onClick={() => { setProfileFailed(false); loadProfile(); }}>Try again</Button></div>
             </div>
           ) : <div role="status"><Text variant="body" color="muted" as="p">Loading your choices…</Text></div>}
-        </Card>
+        </Panel>
       ) : null}
       <PrivacyConsents answers={answers} />
-      <Card id="allow" title="What else you allow" note="Each one is separate. Saying no never stops you using Plansy.">
-        {answers.status === "failed" ? <AnswersFailed answers={answers} /> : (
-          <div className="c-stack">
-            {CONSENTS.map((c) => answers.status === "ready" ? (
-              <Toggle key={c.type} checked={tapped[c.type] ?? latest.get(c.type)?.granted === true} onChange={(v) => void setConsent(c.type, v)} label={c.label} description={c.description} />
-            ) : (
-              <div key={c.type}>
-                <Text variant="label" as="p">{c.label}</Text>
-                <Text variant="caption" color="muted" as="p">{c.description}</Text>
-              </div>
-            ))}
-          </div>
+      <section id="allow" aria-label="What else you allow">
+        {answers.status === "failed" ? <><GroupHead>What else you allow</GroupHead><AnswersFailed answers={answers} /></> : (
+          <ListGroup header="What else you allow" footer="Each one is separate. Saying no never stops you using Plansy.">
+            {CONSENTS.map((c) => {
+              if (answers.status !== "ready") return <ListRow key={c.type} title={c.label} subtitle={c.description} />;
+              const on = tapped[c.type] ?? latest.get(c.type)?.granted;
+              return <ListRow key={c.type} title={c.label} subtitle={`${stateWords(on)} ${c.description}`} toggle={{ checked: on === true, onChange: (v) => void setConsent(c.type, v) }} />;
+            })}
+          </ListGroup>
         )}
-        {noteIn("allow")}
-      </Card>
+        {note?.card === "allow" ? <div className="me-after">{noteIn("allow")}</div> : null}
+      </section>
       {state.status === "signed-in" && !state.me.deleteAt ? (
-        <Card id="devices" title="Signed-in devices">
+        <Panel id="devices" title="Signed-in devices">
           <SignOutEverywhere />
-        </Card>
+        </Panel>
       ) : null}
-      <Card id="rights" title="Your rights" note="Under the Kenya Data Protection Act 2019.">
+      <Panel id="rights" title="Your rights" note="Under the Kenya Data Protection Act 2019.">
         <ul className="c-stack" style={{ margin: 0, paddingLeft: "1.25rem", gap: "0.375rem" }}>
           <li><Text variant="body" as="span">See the data we hold about you, and get a copy.</Text></li>
           <li><Text variant="body" as="span">Correct anything that's wrong.</Text></li>
@@ -178,7 +179,7 @@ export function PrivacyScreen({ parties = false }: { parties?: boolean }) {
         <div style={{ marginTop: "1rem" }}>
           <DataRights parties={parties} />
         </div>
-      </Card>
+      </Panel>
     </div>
   );
 }

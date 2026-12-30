@@ -1,0 +1,10 @@
+/* My account and its privacy page (design review F18): one left edge, 16 inside every card, 32 between groups.
+   The kit's list group brings its own side margin for a full-width phone page; here the page already has one. */
+.p2 .me-page { display: flex; flex-direction: column; gap: 32px; max-width: 640px; padding-top: 1.5rem; padding-bottom: 2rem; }
+.p2 .me-page > * { min-width: 0; }
+.p2 .me-page .lg3 { margin: 0; }
+.p2 .me-page .lg3-h { margin: 0; padding: 0 16px 6px; }
+.p2 .me-page .lg3-f { margin: 0; padding: 6px 16px 0; }
+.p2 .me-page .me-panel, .p2 .me-page .c-panel-flat { background: var(--card); border-radius: var(--radius-md); padding: 16px; box-shadow: none; }
+.p2 .me-page .me-panel { display: flex; flex-direction: column; gap: 16px; }
+.p2 .me-page .me-after { margin-top: 12px; }

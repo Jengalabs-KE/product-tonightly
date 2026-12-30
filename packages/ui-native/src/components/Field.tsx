@@ -31,7 +31,7 @@ export function TextField({ label, hideLabel, hint, error, icon, outline, traili
         <TextInput
           aria-label={label}
           accessibilityHint={error ?? hint}
-          placeholderTextColor={c["text-muted"]}
+          placeholderTextColor={c["text-2"]}
           allowFontScaling
           onFocus={(e) => { setFocus(true); onFocus?.(e); }}
           onBlur={(e) => { setFocus(false); onBlur?.(e); }}

@@ -1,9 +1,8 @@
-// M9-02: while Today loads, one row-shaped place is held for each row the server will send.
+// M9-02: while Today loads, the places held are row-shaped, no more of them than Today will fill (F20): empty rows are not drawn.
 import { ThemeProvider } from "@tonightly/ui-native/v2";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { todayPlan } from "../../../../../../packages/ranking/src/today";
-import { expectedRows } from "../today/model";
+import { HELD_ROWS } from "../today/model";
 import { TodayRows } from "../today/TodayRows";
 import { TillyPicksView } from "../picks/TillyPicksView";
 
@@ -13,28 +12,13 @@ vi.mock("../../explore/hub/useHub", async (original) => ({ ...(await original<ob
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
-/** As the API builds its rows: the plan's rows, "right_now" only late or on Right now (apps/api places/today.ts). */
-const serverRows = (at: Date, chip?: Parameters<typeof todayPlan>[1]) => {
-  const plan = todayPlan(at, chip);
-  return plan.rows.filter((r) => r !== "right_now" || plan.chip === "late" || plan.chip === "right_now").length;
-};
-
 describe("Today's skeleton (M9-02)", () => {
-  it("counts the rows as the server does, at every hour, on a weekday and a weekend, for every chip", () => {
-    for (const day of ["2026-12-23", "2026-12-26"]) {
-      for (let hour = 0; hour < 24; hour++) {
-        const at = new Date(`${day}T${String(hour).padStart(2, "0")}:30:00+03:00`);
-        for (const chip of [undefined, "right_now", "tonight", "tomorrow", "weekend", "late"] as const) {
-          expect(`${day} ${hour} ${chip}: ${expectedRows(chip, at)}`).toBe(`${day} ${hour} ${chip}: ${serverRows(at, chip)}`);
-        }
-      }
-    }
-  });
-  it("draws that many row shapes, says Loading once, and holds the time chips' room", () => {
+  it("draws two row shapes, says Loading once, and holds the time chips' room", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-23T19:00:00+03:00"));
     render(<ThemeProvider theme="light"><TodayRows /></ThemeProvider>);
-    expect(screen.getAllByTestId(/^today-(loading|skeleton)$/)).toHaveLength(8);
+    expect(screen.getAllByTestId(/^today-(loading|skeleton)$/)).toHaveLength(HELD_ROWS);
+    expect(HELD_ROWS).toBe(2);
     expect(screen.getAllByRole("progressbar", { name: "Loading Today" })).toHaveLength(1);
     expect(screen.getByTestId("time-chips-hold")).toBeTruthy();
   });

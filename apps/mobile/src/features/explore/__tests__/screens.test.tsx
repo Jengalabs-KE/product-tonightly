@@ -131,15 +131,13 @@ describe("Tonight", () => {
 });
 
 describe("Trending now (pltrend)", () => {
-  it("a cold start shows an empty Trending list on Explore, never made-up items", async () => {
+  it("a cold start shows no Trending block on Explore (F9), never made-up items", async () => {
     const s = await setup({ trending: { events: 0, places: 0 } });
     restore = s.restore;
     render(s.wrap(<ExploreScreen />));
-    await screen.findByText("Trending now");
-    await screen.findByText("No events are trending yet.");
-    expect(screen.getByText(/We never fill this with made-up picks/)).toBeTruthy();
-    fireEvent.click(screen.getByText("Places"));
-    await screen.findByText("No places are trending yet.");
+    await waitFor(() => expect(s.api.hits.filter((h) => h.startsWith("GET /trending")).length).toBeGreaterThanOrEqual(2));
+    await waitFor(() => expect(screen.queryByTestId("trending-now")).toBeNull());
+    expect(screen.queryByText("Trending now")).toBeNull();
     expect(screen.queryByTestId("trending-now-0")).toBeNull();
     expect(s.api.hits.filter((h) => h.startsWith("GET /trending")).every((h) => h.includes("city=nairobi"))).toBe(true);
   });
@@ -216,14 +214,13 @@ describe("Feeds are lists (M5-04)", () => {
     const found = await screen.findAllByTestId(/^result-/, undefined, { timeout: 10000 });
     expect(lists().at(-1)!.count).toBe(found.length);
   });
-  it("the map's card strip is a list, and a tapped pin brings its card into view", async () => {
+  it("the map shows one card at a time (F3), and a tapped dot brings its card into view", async () => {
     const s = await setup();
     restore = s.restore;
     render(s.wrap(<ExploreScreen />));
-    fireEvent.click(screen.getByRole("tab", { name: "Map" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show the map" }));
     const map = await screen.findByTestId("explore-map", undefined, { timeout: 10000 });
-    const pins = within(map).getAllByRole("button").filter((b) => b.getAttribute("aria-selected") === "false");
-    expect(pins.length).toBeGreaterThan(0);
+    const pins = within(map).getAllByTestId(/^map-(pin|group)$/);
     expect(rows().length).toBeGreaterThan(0);
     fireEvent.click(pins[0]!);
     expect(scrolledTo).toHaveLength(1);
@@ -420,40 +417,46 @@ describe("Explore", () => {
     await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /search") && h.includes("allergenFree=peanut%2Ctree_nut"))).toBe(true));
   });
 
-  it("quick chips (pt26) filter on the server, combine, show as selected, and clear in one tap", async () => {
+  it("the quick filters (pt26) work from the filters sheet and the kinds row: on the server, combined, cleared in one tap (F5)", async () => {
     const s = await setup();
     restore = s.restore;
     s.api.vibes.set(s.api.places[0]!.id, ["chill", "good-for-dates"]);
     render(s.wrap(<ExploreScreen />));
-    const chips = () => within(screen.getByLabelText("Quick filters"));
-    const chip = (name: string) => chips().getByRole("button", { name });
-    fireEvent.click(chip("Chill"));
-    expect(chip("Chill").getAttribute("aria-pressed")).toBe("true");
+    const inSheet = async (...names: string[]) => {
+      fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+      const feel = within(await screen.findByLabelText("Feel"));
+      for (const name of names) {
+        fireEvent.click(feel.getByRole("button", { name }));
+        expect(feel.getByRole("button", { name }).getAttribute("aria-pressed")).toBe("true");
+      }
+      fireEvent.click(screen.getByTestId("filters-apply"));
+    };
+    await inSheet("Chill");
     await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /search") && h.includes("vibes=chill"))).toBe(true));
     // Only the place whose (fake) live Takes say chill.
     await waitFor(() => expect(screen.getAllByTestId(/^result-/).length).toBe(1));
-    fireEvent.click(chip("Open now"));
-    fireEvent.click(chip("Date night"));
+    fireEvent.click(within(screen.getByLabelText("Kind of place")).getByRole("button", { name: "Open now" }));
+    await inSheet("Date night");
     await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /search") && h.includes("openNow=true")
       && h.includes("vibes=good-for-dates%2Cchill"))).toBe(true));
     // A vibe no place carries: nothing matches, and one tap clears it all.
-    fireEvent.click(chip("With friends"));
+    await inSheet("With friends");
     await screen.findByText("Nothing matches all of that.");
     fireEvent.click(screen.getByText("Clear search and filters"));
-    await waitFor(() => expect(chip("Chill").getAttribute("aria-pressed")).toBe("false"));
-    expect(chips().queryByRole("button", { name: "Clear filters" })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Filters" })).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
   });
 
-  it("the Clear filters chip takes every quick chip off", async () => {
+  it("Clear filters over the results takes every filter off", async () => {
     const s = await setup();
     restore = s.restore;
     render(s.wrap(<ExploreScreen />));
-    const chips = () => within(screen.getByLabelText("Quick filters"));
-    fireEvent.click(chips().getByRole("button", { name: "Within 2 km" }));
-    fireEvent.click(chips().getByRole("button", { name: "Rated 4+" }));
+    fireEvent.click(screen.getByLabelText("Filters"));
+    fireEvent.click(await screen.findByRole("button", { name: "Within 2 km" }));
+    fireEvent.click(screen.getByLabelText("Rated 4 or more on Plansy"));
+    fireEvent.click(screen.getByTestId("filters-apply"));
     expect(screen.getByLabelText("Filters, 2 on")).toBeTruthy();
-    fireEvent.click(chips().getByRole("button", { name: "Clear filters" }));
-    expect(chips().getByRole("button", { name: "Within 2 km" }).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(await screen.findByRole("button", { name: "Clear filters" }));
     expect(screen.getByLabelText("Filters")).toBeTruthy();
   });
 

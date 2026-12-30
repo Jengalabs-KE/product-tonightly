@@ -7,7 +7,7 @@ import { EMPTY_COPY, ERROR_COPY, type EmptyKind, type ErrorKind } from "../lib/c
 
 export type EmptyStateProps = { kind: EmptyKind; onAction?: () => void; title?: string; body?: string; action?: string };
 
-const emptyIcon: Record<EmptyKind, IconName> = { "no-plans": "moon-stars", "quiet-feed": "users-three", "no-results": "magnifying-glass", "blank-huddle": "map-pin" };
+const emptyIcon: Record<EmptyKind, IconName> = { "no-plans": "calendar-check", "quiet-feed": "users-three", "no-results": "magnifying-glass", "blank-huddle": "map-pin" };
 
 /** Empty state: one neutral glyph on a 64 px quiet disc, the brand copy, one button. No illustration (design fix spec rule 8). */
 export function EmptyState({ kind, onAction, title, body, action }: EmptyStateProps) {
@@ -27,9 +27,10 @@ export function EmptyState({ kind, onAction, title, body, action }: EmptyStatePr
 
 const errorIcon: Record<ErrorKind, IconName> = { network: "wifi-slash", "booking-failed": "calendar-x", "payment-declined": "warning-circle", broke: "warning-circle" };
 
-export type ErrorStateProps = { kind: ErrorKind; onAction?: (index: number) => void; actions?: string[] };
+/** `title` and `body`: the page's own words ("We couldn't load this plan"); left out, the kind's. */
+export type ErrorStateProps = { kind: ErrorKind; title?: string; body?: string; onAction?: (index: number) => void; actions?: string[] };
 
-export function ErrorState({ kind, onAction, actions }: ErrorStateProps) {
+export function ErrorState({ kind, title, body, onAction, actions }: ErrorStateProps) {
   const c = useTheme().colors;
   const e = ERROR_COPY[kind];
   const labels = actions ?? [...e.actions];
@@ -40,8 +41,8 @@ export function ErrorState({ kind, onAction, actions }: ErrorStateProps) {
       </View>
       {/* Only the message is one announced element; the actions stay separate so screen readers can reach them. */}
       <View accessible role="alert" style={{ alignItems: "center", gap: 8 }}>
-        <Text variant="title-3" style={{ textAlign: "center" }}>{e.title}</Text>
-        <Text variant="body" color="text-2" style={{ textAlign: "center" }}>{e.body}</Text>
+        <Text variant="title-3" style={{ textAlign: "center" }}>{title ?? e.title}</Text>
+        <Text variant="body" color="text-2" style={{ textAlign: "center" }}>{body ?? e.body}</Text>
       </View>
       {onAction ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, justifyContent: "center", marginTop: 8 }}>

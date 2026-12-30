@@ -499,7 +499,7 @@ exports[`each screen renders in light and dark > Place Takes: a snapshot in each
       role=tab name="Everyone" selected=false
         ink=rgb(211,214,220) "Everyone"
     bg=rgb(42,44,50)
-      id=phosphor-react-native-moon-stars-regular
+      id=phosphor-react-native-users-three-regular
     role=heading ink=rgb(243,244,246) "None of your people yet."
     ink=rgb(211,214,220) "Nobody you follow has a Take here. See everyone's, or be the first."
     role=button name="See everyone's"
@@ -524,7 +524,7 @@ exports[`each screen renders in light and dark > Place Takes: a snapshot in each
       role=tab name="Everyone" selected=false
         ink=rgb(71,74,81) "Everyone"
     bg=rgb(236,237,241)
-      id=phosphor-react-native-moon-stars-regular
+      id=phosphor-react-native-users-three-regular
     role=heading ink=rgb(23,24,28) "None of your people yet."
     ink=rgb(71,74,81) "Nobody you follow has a Take here. See everyone's, or be the first."
     role=button name="See everyone's"

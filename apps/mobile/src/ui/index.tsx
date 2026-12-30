@@ -193,7 +193,7 @@ export function Field({ label, hideLabel, hint, error, icon, trailing, onFocus, 
         <TextInput
           aria-label={label}
           accessibilityHint={error ?? hint}
-          placeholderTextColor={c["text-muted"]}
+          placeholderTextColor={c["text-2"]}
           allowFontScaling
           multiline={multiline}
           onFocus={(e) => { setFocus(true); onFocus?.(e); }}
@@ -287,10 +287,13 @@ export function ErrorState({ kind, onAction, actions }: { kind: ErrorKind; onAct
   );
 }
 
+/** A sign that says what is missing, not a moon for everything (F24). */
+const EMPTY_ICON = { "no-plans": "calendar-check", "quiet-feed": "users-three", "no-results": "magnifying-glass", "blank-huddle": "map-pin" } as const;
+
 /** Brand empty copy by kind, shown with the kit's EmptyState; any part can be overridden. */
 export function EmptyCopy({ kind, title, body, action, onAction }: { kind: EmptyKind; title?: string; body?: string; action?: string; onAction?: () => void }) {
   const e = EMPTY_COPY[kind];
-  return <KitEmptyState title={title ?? e.title} body={body ?? e.body} action={onAction ? action ?? e.action : undefined} onAction={onAction} />;
+  return <KitEmptyState icon={EMPTY_ICON[kind]} title={title ?? e.title} body={body ?? e.body} action={onAction ? action ?? e.action : undefined} onAction={onAction} />;
 }
 
 /* ---------------- surfaces, rating, proof ---------------- */
@@ -318,11 +321,11 @@ export function Stars({ value }: { value: number }) {
  * The small line every card has (docs/product/11): when it was checked, then where it came from. A stale check
  * is said in words and in the warning colour; the line wraps rather than cut the source short.
  */
-export function ProofLine({ text, stale, source, neutral }: { text: string; stale?: boolean; source?: string; neutral?: boolean }) {
+export function ProofLine({ text, stale, source, neutral, linked }: { text: string; stale?: boolean; source?: string; neutral?: boolean; /** The line is a link: the source is in the link colour. */ linked?: boolean }) {
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space[1] }}>
       <Text variant="caption" color={stale && !neutral ? "warning" : "text-muted"}>{text}</Text>
-      {source ? <Text variant="caption" color="text-muted">{`· ${source}`}</Text> : null}
+      {source ? <Text variant="caption" color={linked ? "primary-text" : "text-muted"} weight={linked ? 600 : undefined}>{`· ${source}`}</Text> : null}
     </View>
   );
 }
@@ -370,7 +373,7 @@ export function SearchField({ placeholder = "Ask Plansy", onPress, onMic }: { pl
     <View style={{ minHeight: TAP, borderRadius: radius.pill, backgroundColor: c.fill, flexDirection: "row", alignItems: "center", paddingLeft: space[3], gap: space[2] }}>
       <Pressable role="button" aria-label={placeholder} feedback="dim" onPress={onPress} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: space[2], minHeight: TAP }}>
         <Icon name="magnifying-glass" size={18} color={c["text-muted"]} />
-        <Text variant="body-lg" color="text-muted">{placeholder}</Text>
+        <Text variant="body-lg" color="text-2" lines={1} style={{ flexShrink: 1 }}>{placeholder}</Text>
       </Pressable>
       {onMic ? (
         <Pressable role="button" aria-label="Ask by voice" onPress={onMic} style={{ width: TAP, height: TAP, alignItems: "center", justifyContent: "center" }}>

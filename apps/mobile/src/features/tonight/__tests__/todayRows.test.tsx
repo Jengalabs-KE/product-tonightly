@@ -33,14 +33,33 @@ describe("Today rows (phone)", () => {
     expect(screen.queryByText(/% match/)).toBeNull();
   });
 
-  it("a row with no data shows its empty line", () => {
-    show(<TodayRowsView state="ready" data={data([{ key: "social", title: "Buzzing", cards: [], empty: "We have no social media numbers for this city yet, so there is nothing to show.", failed: false }])} />);
-    expect(screen.getByText(/no social media numbers/)).toBeTruthy();
+  it("a row with no data is not drawn, and with nothing at all the page says one line and offers Tilly (F6)", () => {
+    const onAsk = vi.fn();
+    show(<TodayRowsView state="ready" onAsk={onAsk} data={data([{ key: "social", title: "Buzzing", cards: [], empty: "We have no social media numbers for this city yet, so there is nothing to show.", failed: false }])} />);
+    expect(screen.queryByText("Buzzing")).toBeNull();
+    expect(screen.queryByText(/no social media numbers/)).toBeNull();
+    expect(screen.getByText("Quiet around here right now.")).toBeTruthy();
+    fireEvent.click(screen.getByText("Ask Tilly"));
+    expect(onAsk).toHaveBeenCalled();
   });
 
-  it("a failed row says so", () => {
+  it("when every row failed, the page says so once and what is safe (F19)", () => {
     show(<TodayRowsView state="ready" data={data([{ key: "whats_on", title: "What's on", cards: [], empty: null, failed: true }])} />);
-    expect(screen.getByText(/can.t load this row/)).toBeTruthy();
+    expect(screen.getByText("We couldn't load Today")).toBeTruthy();
+    expect(screen.getByText(/Your votes and plans are safe\./)).toBeTruthy();
+    expect(screen.getAllByText("Try again")).toHaveLength(1);
+  });
+
+  it("an event is drawn once, in What's on, and a card for the chosen time keeps to its day (F6, F7)", () => {
+    const event = (id: number, startsAt: string) => card({ kind: "event", id: `00000000-0000-4000-8000-00000000000${id}`, name: `Night ${id}`, startsAt });
+    show(<TodayRowsView state="ready" data={data([
+      { key: "picks", title: "Picks for you", cards: [event(1, "2026-12-10T17:00:00Z"), event(2, "2026-12-11T17:00:00Z"), card()], empty: null, failed: false },
+      { key: "whats_on", title: "What's on", cards: [event(1, "2026-12-10T17:00:00Z")], empty: null, failed: false },
+    ])} />);
+    expect(screen.getAllByText("Night 1")).toHaveLength(1);
+    expect(screen.getByTestId("today-row-whats_on").textContent).toContain("Night 1");
+    expect(screen.queryByText("Night 2")).toBeNull();
+    expect(screen.getByText("Test Rooftop")).toBeTruthy();
   });
 
   it("has loading and error states, and retry works", () => {
@@ -58,7 +77,8 @@ describe("Today rows (phone)", () => {
     row({ flags: ["hours_unknown"], checkedAt: null });
     expect(screen.getByText("Hours not checked yet · Not checked yet")).toBeTruthy();
     row({ kind: "event", startsAt: "2026-12-10T17:00:00Z", flags: ["sold_out"], checkedAt: "2026-12-10T13:00:00Z" });
-    expect(screen.getByText(/^Sold out · Checked /)).toBeTruthy();
+    expect(screen.getAllByText("Sold out")).toHaveLength(1);
+    expect(screen.getByText(/^Checked /)).toBeTruthy();
     expect(screen.getByText(/Thu 10 Dec, 8/)).toBeTruthy();
   });
 

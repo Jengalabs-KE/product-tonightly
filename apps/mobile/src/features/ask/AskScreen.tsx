@@ -77,7 +77,7 @@ export function AskScreen() {
     dispatch({ type: "stop", id: running.id });
   }, []);
   // C-AI: the live Tilly asks before the first question leaves the phone (Apple 5.1.2(i)).
-  const { run: aiRun, refused: aiRefused, held: aiHeld, card: aiCard } = useAiGate("ask", stopRunning);
+  const { run: aiRun, refused: aiRefused, held: aiHeld, asks: aiAsks, card: aiCard } = useAiGate("ask", stopRunning);
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
   // "Tonight · 8pm" and "checked 2h ago" are worked out against this clock, refreshed each minute.
@@ -336,7 +336,8 @@ export function AskScreen() {
           follow.current = false;
         }}
         contentContainerStyle={{ paddingHorizontal: space.gutter, paddingTop: space[2], paddingBottom: space[6], gap: space[5] }} keyboardShouldPersistTaps="handled">
-        {thread.turns.length === 0 ? (
+        {/* While the ask is up it is the page: its facts and both answers stay in view. */}
+        {thread.turns.length === 0 && !aiAsks ? (
           <View style={{ gap: space[4] }} testID="ask-empty">
             <TillyBubble>Ask me for anything: food, things to do, events, family days or getaways. I look in our places first, then the web, and tell you how sure I am.</TillyBubble>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], marginLeft: INDENT }} role="group" aria-label="Try one">

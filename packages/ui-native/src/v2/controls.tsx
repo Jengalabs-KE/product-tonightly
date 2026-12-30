@@ -176,7 +176,7 @@ export function Field({ label, hideLabel, hint, error, icon, trailing, disabled,
           aria-label={label}
           accessibilityHint={error ?? hint}
           editable={!disabled}
-          placeholderTextColor={c["text-muted"]}
+          placeholderTextColor={c["text-2"]}
           allowFontScaling
           multiline={multiline}
           onFocus={(e) => { setFocus(true); onFocus?.(e); }}
@@ -292,13 +292,15 @@ export type ErrorStateProps = {
   actions?: string[];
   onAction?: (index: number) => void;
   icon?: IconName;
+  /** What is safe, on its own line under the body: "Your votes and plans are safe." */
+  safe?: string;
 };
 
 /** Centred like the empty state, with an amber disc. Only the message is one announced element. */
-export function ErrorState({ kind, title, body, actions, onAction, icon }: ErrorStateProps) {
+export function ErrorState({ kind, title, body, actions, onAction, icon, safe }: ErrorStateProps) {
   const c = useTheme().colors;
   const copy = kind ? ERROR_COPY[kind] : undefined;
-  const t = title ?? copy?.title ?? "Couldn't load this";
+  const t = title ?? copy?.title ?? "We couldn't load this";
   const b = body ?? copy?.body ?? "Check your connection and try again.";
   const labels = actions ?? (copy ? [...copy.actions] : ["Try again"]);
   const disc = icon ?? (kind === "network" ? "wifi-slash" : "warning-circle");
@@ -310,6 +312,7 @@ export function ErrorState({ kind, title, body, actions, onAction, icon }: Error
       <View accessible role="alert" style={{ alignItems: "center", gap: 6 }}>
         <Text variant="title-3" style={{ textAlign: "center" }}>{t}</Text>
         <Text variant="body" color="text-2" style={{ textAlign: "center", maxWidth: 300 }}>{b}</Text>
+        {safe ? <Text variant="body" color="text-2" style={{ textAlign: "center", maxWidth: 300 }}>{safe}</Text> : null}
       </View>
       {onAction ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], justifyContent: "center", marginTop: space[4] }}>

@@ -1,6 +1,6 @@
 # pxwalk2, check, round 1 of 2
 
-Reviewed commit: `f069ee9d9ec41307d737257ed8e5a07fb86cb19b` (branch `claude/pxwalk2-build-lfynkt`), against `origin/main` at `e3e7d0d6f`
+Reviewed commit: `f069ee9d9ec41307d737257ed8e5a07fb86cb19b`, against `origin/main` at `e3e7d0d6f`
 
 Blockers: 0
 Majors: 1

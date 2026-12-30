@@ -70,7 +70,7 @@ export function PartyGone() {
     <Shell>
       <section className="g-card" aria-label="Your parties">
         <Text variant="title-3" as="h2">Your parties</Text>
-        {phase.items.length === 0 ? <Text as="p" color="text-2" className="g-gap-xs">You haven&apos;t answered any party with this number. Ask the host for a new link.</Text> : null}
+        {phase.items.length === 0 ? <Text as="p" color="text-2" className="g-gap-xs">We have no party to show for this number. Ask the host.</Text> : null}
         {phase.items.map((i) => (
           <div key={i.planId} className="g-gap-md">
             <Text variant="label" as="p">{i.title}{i.status === "cancelled" ? " (called off)" : ""}</Text>

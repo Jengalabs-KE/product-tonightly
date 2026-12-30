@@ -2,6 +2,7 @@
  * Message order, retries, hand-backs and crashes in the WhatsApp worker (23 Dec 2026). Each fix has a test
  * that failed before it. "Failed for good" and "unreadable message" passed before too: they guard the new wait.
  */
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { enqueue } from "../../../worker/queue";
 import { Worker } from "../../../worker/worker";
@@ -133,15 +134,17 @@ describe("a unit of work whose save failed, then retried", () => {
 
 describe("a job handed back because the lease moved", () => {
   it("runs once, also when the worker dies right after handing it back", async () => {
+    // A name of this run's own: a used database still holds the jobs of earlier runs.
+    const probe = `handback-crash-${randomUUID()}`;
     await e.say(waNumber(), "help"); // e.rt holds the lease
-    await e.deps.db.service(null, (tx) => enqueue(tx, "whatsapp.tick", { probe: "handback-crash" }, { maxAttempts: 3 }));
+    await e.deps.db.service(null, (tx) => enqueue(tx, "whatsapp.tick", { probe }, { maxAttempts: 3 }));
     const jobs = () => e.admin.sql<{ id: number; state: string; attempts: number; result: Record<string, unknown> | null }[]>`
-      select id, state, attempts, result from public.jobs where payload ->> 'probe' = 'handback-crash' order by id`;
+      select id, state, attempts, result from public.jobs where payload ->> 'probe' = ${probe} order by id`;
     const standby = new WhatsappRuntime(e.deps, e.wa, { transport: e.graph, holder: "wa-dies", clock: e.clock });
     const handlers = whatsappJobHandlers(standby);
     const w = new Worker(e.deps, handlers, {});
     const job = (await w.claim())!;
-    expect(job.payload).toEqual({ probe: "handback-crash" });
+    expect(job.payload).toEqual({ probe });
     await handlers["whatsapp.tick"]!(e.deps, job);
     // The worker dies here: it never marks the job it took as finished.
     expect((await jobs()).filter((j) => j.state === "queued" || j.state === "running")).toHaveLength(1);
@@ -153,15 +156,17 @@ describe("a job handed back because the lease moved", () => {
   });
 
   it("a worker that wakes up late does not hand back a job someone else already took over", async () => {
+    // A name of this run's own: a used database still holds the jobs of earlier runs.
+    const probe = `handback-late-${randomUUID()}`;
     await e.say(waNumber(), "help");
-    await e.deps.db.service(null, (tx) => enqueue(tx, "whatsapp.tick", { probe: "handback-late" }, { maxAttempts: 3 }));
+    await e.deps.db.service(null, (tx) => enqueue(tx, "whatsapp.tick", { probe }, { maxAttempts: 3 }));
     const standby = new WhatsappRuntime(e.deps, e.wa, { transport: e.graph, holder: "wa-late", clock: e.clock });
     const handlers = whatsappJobHandlers(standby);
     const job = (await new Worker(e.deps, handlers, {}).claim())!;
     await e.admin.sql`update public.jobs set locked_at = now() - interval '11 minutes' where id = ${job.id}`;
     await e.drain(); // the stale lock is released and the job runs
     await handlers["whatsapp.tick"]!(e.deps, job);
-    expect(await e.admin.sql`select 1 from public.jobs where payload ->> 'probe' = 'handback-late'`).toHaveLength(1);
+    expect(await e.admin.sql`select 1 from public.jobs where payload ->> 'probe' = ${probe}`).toHaveLength(1);
   });
 });
 
@@ -249,11 +254,14 @@ describe("a booking number changed on the page while the gateway saves", () => {
 
 describe("one person's messages while an earlier one waits for its retry", () => {
   const texts = (who: string) => e.graph.to(who).map((m) => (m.body as { text?: { body: string } }).text?.body ?? "");
-  const live = (who: string) => e.admin.sql<{ attempts: number }[]>`
-    select attempts from public.jobs where kind = 'whatsapp.inbound' and state = 'queued' order by id`.then((r) => ({ who, jobs: r }));
+  /** The last job there is now. What comes after it is this test's own: a used database holds older ones. */
+  const lastJob = async () => (await e.admin.sql<{ id: number }[]>`select coalesce(max(id), 0) as id from public.jobs`)[0]!.id;
+  const live = (who: string, since: number) => e.admin.sql<{ attempts: number }[]>`
+    select attempts from public.jobs where kind = 'whatsapp.inbound' and state = 'queued' and id > ${since} order by id`.then((r) => ({ who, jobs: r }));
 
   it("are handled in the order they were sent; other people do not wait", async () => {
     const who = waNumber();
+    const since = await lastJob();
     failNextUnit();
     await e.say(who, "help");
     await e.say(who, "START");
@@ -263,7 +271,7 @@ describe("one person's messages while an earlier one waits for its retry", () =>
     await e.say(other, "help");
     expect(texts(other)).toHaveLength(1);
     // Waiting costs no tries: only the one that failed spent one.
-    expect((await live(who)).jobs.map((j) => j.attempts).sort()).toEqual([0, 0, 1]);
+    expect((await live(who, since)).jobs.map((j) => j.attempts).sort()).toEqual([0, 0, 1]);
     await retryNow();
     await e.drain();
     const got = texts(who);

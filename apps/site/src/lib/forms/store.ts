@@ -116,6 +116,8 @@ export function netlifyStore(fetchFn: typeof fetch = fetch, endpoint = '/'): For
       const referralCode = kind === 'waitlist' ? makeReferralCode() : undefined;
       if (referralCode) body.set('referral_code', referralCode);
       else body.delete('referral_code');
+      // Leaving the waitlist: the page does not ask these two, so the checked row fills them.
+      if (kind === 'takedown') for (const k of ['subject', 'relation']) body.set(k, String(checked.row[k]));
       if (typeof checked.row.contact === 'string') body.set('contact', checked.row.contact);
       if (typeof checked.row.referred_by === 'string') body.set('referred_by', checked.row.referred_by);
       let res: Response;

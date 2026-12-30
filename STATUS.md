@@ -1,8 +1,36 @@
 # Status
 
+## 30 Dec 2026: the small findings of the staff console walk (pxwalk15)
+
+The console says things in words, not in codes, and a test holds it. A listing is found by its whole name, also with brackets or a comma. An appeal shows the reason of its own decision. Pausing everything and giving the founder role ask first; correcting a fact needs a reason. No role changed, no database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk15-fix1.md`.
+
+## 30 Dec 2026: the small findings of the website walk (pxwalk16)
+
+The four links show in the header on a phone. The removal page gives an email address too, and leaving the waitlist asks for no listing. The thank-you page claims nothing that was not sent. With JavaScript off a contact nobody can answer is refused. What is left has its rows in docs/OPEN-ITEMS.md. No database step, no app code. See `.handover/pxwalk16.md`.
+
+## 30 Dec 2026: the event collector may write places again (pxgrant1)
+
+Since the step of 24 December on places that are kept out, the collector's database role was refused every place it wrote. It gets four small rights, held by a rule and by new tests that ask for every job's role whether it may do what its code does. Nothing for public, anon or authenticated. ONE DATABASE STEP: `20261224090500_pxgrant1_01_role_rights.sql`; do not run it while the warehouse job writes its weekly tables. See `.handover/pxgrant1-fix1.md`.
+
+## 30 Dec 2026: the open rows of the cards and sheets (pxkit1)
+
+Twenty rows taken out of docs/OPEN-ITEMS.md. Nineteen were already fixed by earlier work on main; each has a test that fails without its fix. One change: the stepper in "How many of you?" has a ring that can be seen, on web and phone. The web stylesheet is not bigger. No app words changed, no database step. See `.handover/pxkit1.md`.
+
+## 30 Dec 2026: the small rows of the two checks before it (pxrows6)
+
+Before WhatsApp is on (it stays off): a message picked up after the quiet hours began goes back and waits, and goes once. A search answer cut short by one person's own month or deep search limit is never kept for others. Tests that were red under a forced delay are mended. Three new rows from its check. No database step. See `.handover/pxrows6.md`.
+
+## 30 Dec 2026: tests that were red at some hours or on a busy machine (pxrows5)
+
+Tests only, no app code. The WhatsApp tests set their hours on the city's own clock, with new cases for the night: a message waits for 09:00 and goes once. The Takes tests wait for the button before they tap. Three new rows from its check. See `.handover/pxrows5.md`.
+
+## 30 Dec 2026: small open rows and test repairs (pxrows4), built, not merged
+
+A search answer cut short by one person's own daily or monthly limit, or by them leaving before the deep search (still off), is not kept for others. Tests only for the rest: eight phone taps wait for the button to take a tap, and the WhatsApp tests are green on a used database. Rows closed already and taken out: the two of `plans-late-close` (dinner at a set hour, one reading of the clock), the night screens one (it waits for the trip line), and B3, M2 and M4 of the staff console (built 23 and 24 Dec, their tests green). New rows: the small findings of its check. No app words changed, no database step. See `.handover/pxrows4.md`.
+
 ## 29 Dec 2026: a phone test that was red now and then (pxjoin4-test)
 
-The cause was the test: it tapped a button the moment it was drawn as free, which on a busy machine can be just before it takes a tap. Five second taps of this kind are mended. With them, from the check of pxjoin4: the phone's loading page no longer stays after a very rare sign-out and sign-in, and one missing test. Whole phone app: 0 failed. Not merged.
+The cause was the test: it tapped a button the moment it was drawn as free, which on a busy machine can be just before it takes a tap. Six second taps of this kind are mended. With them, from the check of pxjoin4: the phone's loading page no longer stays after a very rare sign-out and sign-in, and one missing test. Whole phone app: 0 failed. Not merged.
 
 ## 29 Dec 2026: the terms question and the small rows, joined (pxjoin4)
 

@@ -4,6 +4,7 @@ import { requireStaff } from "@/src/server/session.ts";
 import { formatTime } from "@/src/lib/format.ts";
 import { claimDetail } from "../data.ts";
 import { DecisionForm } from "../DecisionForm.tsx";
+import { CLAIM_DECISION, CLAIM_STATUS, inWords } from "@/src/lib/words.ts";
 
 export const metadata = { title: "Venue claim" };
 
@@ -23,7 +24,7 @@ export default async function ClaimPage({ params }: { params: Promise<{ id: stri
       </p>
       <h1>{c.place?.name ?? c.venueName ?? "Venue claim"}</h1>
       <p className="muted">
-        Status: <strong data-testid="claim-status">{c.status}</strong> · received {formatTime(c.createdAt)}
+        Status: <strong data-testid="claim-status">{inWords(CLAIM_STATUS, c.status)}</strong> · received {formatTime(c.createdAt)}
         {c.decidedAt ? ` · decided ${formatTime(c.decidedAt)}` : ""}
       </p>
 
@@ -111,7 +112,7 @@ export default async function ClaimPage({ params }: { params: Promise<{ id: stri
             {decisions.map((d, i) => (
               <tr key={i}>
                 <td>{formatTime(d.created_at)}</td>
-                <td>{d.action}</td>
+                <td>{inWords(CLAIM_DECISION, d.action)}</td>
                 <td>{d.actor_role ?? "—"}</td>
                 <td>
                   {d.checkedAnotherWay ? "Checked another way: " : ""}

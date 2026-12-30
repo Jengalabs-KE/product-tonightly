@@ -5,6 +5,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
+import { wired } from "@/src/shell/__tests__/wired";
 import { b17Harness } from "../../me/__tests__/harness";
 import { PLACE, PLAN, take } from "../../me/__tests__/b17Fake";
 import { DidYouGoCard } from "../DidYouGo";
@@ -127,6 +128,7 @@ describe("the Did you go? card", () => {
     press(await screen.findByTestId("did-you-go-yes"));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith(`/plan/${PLAN}/take`));
     expect(fake.went).toBe(true);
+    wired();
     expect(screen.queryByTestId("did-you-go")).toBeNull();
   });
 

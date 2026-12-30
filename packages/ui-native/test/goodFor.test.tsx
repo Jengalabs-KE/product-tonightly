@@ -342,6 +342,15 @@ describe("contrast", () => {
       expect(html).toContain(c["text-muted"].toLowerCase());
       expect(html).toContain(c.text.toLowerCase());
     });
+
+    it(`the stepper pill has a ring of at least 3:1 against the sheet (${theme})`, () => {
+      const c = colors[theme];
+      render(<ThemeProvider theme={theme}><GoodForChips value={[]} onChange={() => undefined} initialSheetOpen inline /></ThemeProvider>);
+      const pill = screen.getByRole("group", { name: "Group size" }).firstElementChild as HTMLElement;
+      expect(px(pill.style.borderTopWidth || pill.style.borderWidth)).toBe(1);
+      expect(sameColour(pill.style.borderTopColor || pill.style.borderColor, c["control-edge"])).toBe(true);
+      expect(contrast(c["control-edge"], c.sheet)).toBeGreaterThanOrEqual(3);
+    });
   }
 });
 

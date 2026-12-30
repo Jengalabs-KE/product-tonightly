@@ -35,6 +35,7 @@ import { AccountPage } from "../../settings/Account";
 import { FoodPage, PermissionsPage, PrivacyPage } from "../../settings/Privacy";
 import { usePersonalisation } from "../../tonight/picks/usePersonalised";
 import { CHOICE_TIMEOUT_MS, choose } from "../data/choices";
+import { wired } from "@/src/shell/__tests__/wired";
 
 vi.setConfig({ testTimeout: 20_000 });
 type H = Awaited<ReturnType<typeof b17Harness>>;
@@ -490,6 +491,7 @@ describe("the visit check of a new Take, while location is being turned off", ()
     open(h, <Composer target={{ kind: "place", id: PLACE }} />);
     await screen.findByText("How was Saffron Yard?");
     await waitFor(() => expect(screen.getByTestId("check-here").getAttribute("aria-disabled")).not.toBe("true"));
+    wired();
     await calm();
   }
 

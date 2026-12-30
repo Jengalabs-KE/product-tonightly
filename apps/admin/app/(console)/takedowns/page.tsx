@@ -4,6 +4,7 @@ import { takedownList } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { parseTakedownRule, takedownState } from "@/src/lib/countdown.ts";
 import { formatTime, show } from "@/src/lib/format.ts";
+import { TAKEDOWN_ASK, TAKEDOWN_CHANNEL, TAKEDOWN_STATE, inWords } from "@/src/lib/words.ts";
 
 export const metadata = { title: "Takedowns" };
 
@@ -45,9 +46,9 @@ export default async function Takedowns() {
                   {t.requester_verified ? <span className="badge ok">verified requester</span> : null}
                 </td>
                 <td className="small">
-                  {show(t.request_type ?? t.scope)} · via {show(t.channel)}
+                  {inWords(TAKEDOWN_ASK, t.request_type ?? t.scope)} · via {inWords(TAKEDOWN_CHANNEL, t.channel)}
                 </td>
-                <td>{takedownState(t)}</td>
+                <td>{inWords(TAKEDOWN_STATE, takedownState(t))}</td>
                 <td className="small">{formatTime(t.received_at as string)}</td>
               </tr>
             ))
@@ -57,12 +58,17 @@ export default async function Takedowns() {
       <h2>Recently closed</h2>
       <table className="small">
         <tbody>
+          {closed.length === 0 ? (
+            <tr>
+              <td className="muted">No closed requests yet.</td>
+            </tr>
+          ) : null}
           {closed.map((t) => (
             <tr key={String(t.id)}>
               <td>
                 <Link href={`/takedowns/${String(t.id)}`}>{show(t.subject ?? t.link ?? "Takedown request")}</Link>
               </td>
-              <td>{show(t.state)}</td>
+              <td>{inWords(TAKEDOWN_STATE, t.state)}</td>
               <td>{t.reply_sent ? "reply sent" : <span className="badge warn">reply not sent</span>}</td>
               <td>{formatTime(t.received_at as string)}</td>
             </tr>

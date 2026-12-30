@@ -2,6 +2,7 @@ import Link from "next/link";
 import { eventList } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, isStaleEvent, relative } from "@/src/lib/format.ts";
+import { EVENT_STATUS, LISTING_STATUS, inWords } from "@/src/lib/words.ts";
 
 export const metadata = { title: "Events" };
 
@@ -31,7 +32,7 @@ export default async function Events({ searchParams }: { searchParams: Promise<{
           <select id="status" name="status" defaultValue={sp.status ?? ""}>
             <option value="">Any</option>
             {STATUS.map((s) => (
-              <option key={s}>{s}</option>
+              <option key={s} value={s}>{inWords(EVENT_STATUS, s)}</option>
             ))}
           </select>
         </div>
@@ -40,7 +41,7 @@ export default async function Events({ searchParams }: { searchParams: Promise<{
           <select id="listing" name="listing" defaultValue={sp.listing ?? ""}>
             <option value="">Any</option>
             <option value="live">Live</option>
-            <option value="candidate">Candidate</option>
+            <option value="candidate">Not published yet</option>
             <option value="hidden">Hidden</option>
             <option value="removed">Removed</option>
           </select>
@@ -81,9 +82,9 @@ export default async function Events({ searchParams }: { searchParams: Promise<{
                     <Link href={`/events/${String(e.id)}`}>{String(e.title)}</Link> {e.series_id ? <span className="badge">series</span> : null}{" "}
                     {hasVenueTag(e) ? <span className="badge warn">venue taken down</span> : null}
                   </td>
-                  <td>{String(e.status)}</td>
+                  <td>{inWords(EVENT_STATUS, e.status)}</td>
                   <td>{String(e.label)}</td>
-                  <td>{String(e.listing_status)}</td>
+                  <td>{inWords(LISTING_STATUS, e.listing_status)}</td>
                   <td>{stale ? <span className="badge warn">not re-checked</span> : relative(e.last_checked as string | null)}</td>
                 </tr>
               );

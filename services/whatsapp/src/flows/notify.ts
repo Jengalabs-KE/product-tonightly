@@ -77,7 +77,7 @@ function voteReminderTo(ctx: FlowContext, plan: PlanSummary, voted: number, h: P
       vars: [String(voted), String(plan.inCount), occasionLabel(plan.occasion), formatTime(plan.deadline, ctx.cfg.timeZone)],
       buttonPayloads: [encodePayload({ action: 'votemenu', planId }), encodePayload({ action: 'out', planId })],
     },
-    { purpose: 'vote_reminder', planId, idempotencyKey: `vote_reminder:${planId}:${h}:${round}` },
+    { purpose: 'vote_reminder', planId, idempotencyKey: sendKey({ kind: 'vote_reminder', planId, round }, h) },
   );
 }
 
@@ -101,7 +101,7 @@ function itsOnTo(ctx: FlowContext, planId: string, placeName: string, slot: Date
       vars: [placeName, formatDay(slot, ctx.cfg.timeZone), formatTime(slot, ctx.cfg.timeZone)],
       buttonPayloads: [encodePayload({ action: 'out', planId })],
     },
-    { purpose: 'its_on', planId, idempotencyKey: `its_on:${planId}:${slot.toISOString()}:${h}` },
+    { purpose: 'its_on', planId, idempotencyKey: sendKey({ kind: 'its_on', planId, slot }, h) },
   );
 }
 
@@ -119,7 +119,6 @@ export async function sendPlanReminder(ctx: FlowContext, planId: string, placeNa
  * never both go out.
  */
 function planReminderTo(ctx: FlowContext, planId: string, placeName: string, slot: Date, directionsLink: string, h: PhoneHash, when: string): Promise<SendResult> {
-  const suffix = when === 'soon' ? '' : `:${when}`;
   return ctx.sender.send(
     h,
     {
@@ -128,7 +127,7 @@ function planReminderTo(ctx: FlowContext, planId: string, placeName: string, slo
       vars: [placeName, formatTime(slot, ctx.cfg.timeZone), formatDay(slot, ctx.cfg.timeZone), directionsLink],
       buttonPayloads: [encodePayload({ action: 'late', planId }), encodePayload({ action: 'out', planId })],
     },
-    { purpose: 'plan_reminder', planId, idempotencyKey: `plan_reminder:${planId}:${slot.toISOString()}:${h}${suffix}` },
+    { purpose: 'plan_reminder', planId, idempotencyKey: sendKey({ kind: 'plan_reminder', planId, slot, when }, h) },
   );
 }
 
@@ -144,6 +143,32 @@ export type MemberNotice =
    * the key (services/notify passes its notification ID; it queues at most one a week per person).
    */
   | { kind: 'weekend_ideas'; crewId: string; crewName: string; ideas: string[]; round: string };
+
+type KeyParts =
+  | Pick<Extract<MemberNotice, { kind: 'its_on' }>, 'kind' | 'planId' | 'slot'>
+  | Pick<Extract<MemberNotice, { kind: 'plan_reminder' }>, 'kind' | 'planId' | 'slot' | 'when'>
+  | Extract<MemberNotice, { kind: 'vote_reminder' }>
+  | Pick<Extract<MemberNotice, { kind: 'weekend_ideas' }>, 'kind' | 'round'>;
+
+/** The send key of one person's message: the Plan-wide sends and the per-person ones share it. */
+function sendKey(n: KeyParts, h: PhoneHash): string {
+  switch (n.kind) {
+    case 'its_on':
+      return `its_on:${n.planId}:${n.slot.toISOString()}:${h}`;
+    case 'plan_reminder':
+      return `plan_reminder:${n.planId}:${n.slot.toISOString()}:${h}${n.when === 'soon' ? '' : `:${n.when}`}`;
+    case 'vote_reminder':
+      return `vote_reminder:${n.planId}:${h}:${n.round}`;
+    case 'weekend_ideas':
+      return `weekend_ideas:${n.round}:${h}`;
+  }
+}
+
+/** The key `notifyMember` would send this under, for a host that asks whether it already went out. Null: not on WhatsApp. */
+export function noticeKey(ctx: FlowContext, memberRef: string, n: MemberNotice): string | null {
+  const h = ctx.contacts.resolve(memberRef);
+  return h ? sendKey(n, h) : null;
+}
 
 /** Text for a `label` variable: letters, numbers and simple marks only, no links or long numbers. */
 function asLabel(v: string, max: number): string {
@@ -179,7 +204,7 @@ export async function notifyMember(ctx: FlowContext, memberRef: string, n: Membe
       result: await ctx.sender.send(
         h,
         { type: 'template', name: 'weekend_ideas', vars: [crewLabel(n.crewName), ideaNames(n.ideas), link] },
-        { purpose: 'weekend_ideas', idempotencyKey: `weekend_ideas:${n.round}:${h}` },
+        { purpose: 'weekend_ideas', idempotencyKey: sendKey(n, h) },
       ),
     };
   }

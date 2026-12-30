@@ -1,6 +1,7 @@
 /** The Takes feed's older pages: coming back to the screen, and a reaction given while more load. Made-up Takes only. */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { wired } from "@/src/shell/__tests__/wired";
 import { b17Harness } from "../../me/__tests__/harness";
 import { MY_TAKE } from "../../me/__tests__/b17Fake";
 import { STALE, TakesFeed } from "../Feed";
@@ -26,6 +27,7 @@ vi.mock("expo-router", async () => {
 vi.setConfig({ testTimeout: 30_000 });
 beforeEach(() => onFocus.clear());
 afterEach(() => {
+  watching?.disconnect();
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -39,6 +41,26 @@ const comeBack = () => act(async () => {
   for (const f of [...onFocus]) f();
   await new Promise((r) => setTimeout(r, 100));
 });
+
+/** Watches these cards from now on: the ones that left the screen, even if only for a moment. */
+const watchCards = (...ns: number[]) => {
+  const left = new Set<number>();
+  const look = () => ns.forEach((n) => void (card(n) || left.add(n)));
+  look();
+  watching = new MutationObserver(look);
+  watching.observe(document.body, { childList: true, subtree: true });
+  return left;
+};
+let watching: MutationObserver | undefined;
+
+/** Taps what a wait has found, once it can take the tap. */
+const tap = async (found: Promise<HTMLElement>) => {
+  const el = await found;
+  wired();
+  fireEvent.click(el);
+};
+/** Your own Take's menu, by its whole name: the card is drawn before the place's name is read. */
+const openMenu = () => tap(screen.findByLabelText("More for your Take at Saffron Yard"));
 
 /** Three pages of one Take each. `hold` keeps the next answer for a page, or for a reaction, waiting until let go. */
 async function setup() {
@@ -68,14 +90,22 @@ async function setup() {
 
 describe("older friends' Takes", () => {
   it("stay when the screen comes back into view, read again from the top", async () => {
-    const { h } = await setup();
+    const { h, hold } = await setup();
     more();
     await screen.findByTestId(`takes-card-${T(2)}`);
     await calm();
+    wired(); // the feed notes how far it was read once the page is drawn
     h.world.calls.length = 0;
+    const left = watchCards(1, 2);
+    // Held, so that a list that empties while it is read again is seen to.
+    const letPage = hold("page 0");
     await comeBack();
+    await letPage();
+    await waitFor(() => expect(h.world.callsTo("GET", "/me/seen")).toHaveLength(2));
+    await calm();
     expect(card(1)).toBeTruthy();
     expect(card(2)).toBeTruthy();
+    expect([...left]).toEqual([]);
     expect(card(3)).toBeNull();
     expect(h.world.callsTo("GET", "/me/seen")).toHaveLength(2);
   });
@@ -113,19 +143,22 @@ describe("reading the feed again", () => {
     more();
     await screen.findByTestId(`takes-card-${T(2)}`);
     await calm();
+    wired(); // the feed notes how far it was read once the page is drawn
     return s;
   };
 
   it("keeps a reaction given while it reads", async () => {
     const { hold } = await two();
     const letPage = hold("page 1");
+    const left = watchCards(1, 2);
     await comeBack();
     const yummy = () => within(card(1)!).getByRole("button", { name: /Yummy/ });
     fireEvent.click(yummy());
     await calm();
-    expect(yummy().textContent).toContain("3");
+    await waitFor(() => expect(yummy().textContent).toContain("3"));
     await letPage();
     expect(card(2)).toBeTruthy();
+    expect([...left]).toEqual([]);
     expect(yummy().textContent).toContain("3");
     expect(yummy().getAttribute("aria-selected")).toBe("true");
   });
@@ -133,24 +166,28 @@ describe("reading the feed again", () => {
   it("keeps the list, and says so, when a page fails; the next read clears the line", async () => {
     const { h } = await two();
     h.world.failing.add("GET /me/seen?page=1");
+    const left = watchCards(1, 2);
     await comeBack();
+    expect(await screen.findByText(STALE)).toBeTruthy();
     expect(card(1)).toBeTruthy();
     expect(card(2)).toBeTruthy();
-    expect(screen.getByText(STALE)).toBeTruthy();
     h.world.failing.clear();
     await comeBack();
+    await waitFor(() => expect(screen.queryByText(STALE)).toBeNull());
     expect(card(2)).toBeTruthy();
-    expect(screen.queryByText(STALE)).toBeNull();
+    expect([...left]).toEqual([]);
   });
 
   it("starts at the first page after another tab", async () => {
     await two();
+    wired();
     fireEvent.click(screen.getByText("Yours"));
     await screen.findByTestId(`takes-card-${MY_TAKE}`);
     fireEvent.click(screen.getByText("Friends"));
     await screen.findByTestId(`takes-card-${T(1)}`);
     await calm();
-    expect(card(2)).toBeNull();
+    // The older card goes when the list is drawn again, which can be a moment later.
+    await waitFor(() => expect(card(2)).toBeNull());
   });
 
   it("does not bring back a Take it left out when an older page lands late", async () => {
@@ -171,11 +208,12 @@ describe("a delete that fails", () => {
   it("does not leave its question open for the next person to sign in", async () => {
     const { h } = await setup();
     h.world.failing.add("DELETE /takes/:id");
+    wired();
     fireEvent.click(screen.getByText("Yours"));
     await screen.findByTestId(`takes-card-${MY_TAKE}`);
-    fireEvent.click(screen.getByLabelText("More for your Take at Saffron Yard"));
-    fireEvent.click(await screen.findByTestId("your-take-delete"));
-    fireEvent.click(await screen.findByTestId("your-take-delete-confirm"));
+    await openMenu();
+    await tap(screen.findByTestId("your-take-delete"));
+    await tap(screen.findByTestId("your-take-delete-confirm"));
     await screen.findByText(/went wrong|try again|couldn/i);
     const { session } = h.deps;
     await act(async () => session.signOut());
@@ -192,11 +230,12 @@ describe("a delete that fails", () => {
   it("says so in the sheet that asked, where the person is looking, and the next try can work", async () => {
     const { h } = await setup();
     h.world.failing.add("DELETE /takes/:id");
+    wired();
     fireEvent.click(screen.getByText("Yours"));
     await screen.findByTestId(`takes-card-${MY_TAKE}`);
     const ask = async () => {
-      fireEvent.click(screen.getByLabelText("More for your Take at Saffron Yard"));
-      fireEvent.click(await screen.findByTestId("your-take-delete"));
+      await openMenu();
+      await tap(screen.findByTestId("your-take-delete"));
       return screen.findByTestId("your-take-delete-confirm");
     };
     fireEvent.click(await ask());

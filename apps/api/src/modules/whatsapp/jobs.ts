@@ -8,7 +8,7 @@ import { readConsent } from "../consents/switch";
 import { toldWindow } from "../plans/booked-time";
 import { enqueueWhatsapp } from "./enqueue";
 import { classify, type Gateway, type InboundEvent, KES_PER_USD, type MemberNotice, type NotifyResult, isRetryableGraphCode, RefusedError, type SendResult, sentMessageId, sentNoEarlier } from "./lib";
-import { configFrom, recordWhatsAppOutcome, type WhatsAppOutbox, type WhatsAppResult } from "./notify-lib";
+import { configFrom, decide, inQuiet, loadFacts, type NotifyConfig, recordWhatsAppOutcome, type Row, typeDef, type WhatsAppOutbox, type WhatsAppResult } from "./notify-lib";
 import { open } from "./seal";
 import { LostLease } from "./lease";
 import { NotLeader, type WhatsappRuntime } from "./runtime";
@@ -386,9 +386,11 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
         select user_id, type, payload, state from public.notifications where id = ${cmd.notificationId}`);
       // Already recorded (a repeated job), or the drain gave up on it: nothing to send.
       if (!n || n.state !== "whatsapp_queued") return { skipped: n ? `notification is ${n.state}` : "no such notification" };
-      const [c] = await db.service(null, (tx) => tx<{ value: Record<string, unknown> }[]>`
-        select value from public.app_config where scope = 'global' and key = 'notify.limits'`);
-      const maxAttempts = configFrom(c?.value as never, null).maxAttempts;
+      const conf = await db.service(null, (tx) => tx<{ key: string; value: Record<string, unknown> }[]>`
+        select key, value from public.app_config where scope = 'global' and key in ('notify.limits', 'notify.schedule', 'notify.thursday_whatsapp')`);
+      const value = (key: string) => conf.find((c) => c.key === key)?.value as never;
+      const cfg = configFrom(value("notify.limits"), value("notify.schedule"), value("notify.thursday_whatsapp"));
+      const maxAttempts = cfg.maxAttempts;
       const notice = await noticeFor(deps, n.type, n.payload ?? {}, cmd.notificationId, n.userId);
       if ("refused" in notice) {
         const outcome = await db.service(null, (tx) =>
@@ -405,17 +407,31 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
       const r = await rt.run(
         async (gw) => {
           const ref = !gw.ctx.contacts.resolve(n.userId) && hashes[0] ? `wa:${hashes[0].phoneHash}` : n.userId;
-          const res = await gw.notifyMember(ref, notice);
           at = gw.ctx.clock.now(); // the gateway's clock, as services/notify uses its own
+          const [row] = await db.service(null, (tx) => tx<Row[]>`
+            select id, user_id, type, payload, state, channel, class, attempts, created_at, deliver_after, claimed_at, dedupe_key
+              from public.notifications where id = ${cmd.notificationId} and state = 'whatsapp_queued'`);
+          // Answered by another worker while this one waited for its turn: a held message is not sent by it either.
+          if (!row) return { gone: true as const };
+          const back = await db.service(null, (tx) => heldByQuiet(tx, row, gw.noticeKey(ref, notice), at, cfg));
+          if (back) return { back };
+          const res = await gw.notifyMember(ref, notice);
+          at = gw.ctx.clock.now();
           return res;
         },
         async (tx, res) => {
+          if ("gone" in res) return;
+          if ("back" in res) {
+            outcome = await handBackToNotifier(tx, cmd.notificationId, res.back, at);
+            return;
+          }
           // Saved with the gateway's own state, so the row and the gateway agree after any crash.
           const a = asNotifyResult(res.result);
           outcome = await recordWhatsAppOutcome(tx, cmd.notificationId, a.result, { now: at, maxAttempts, ...(a.detail ? { detail: a.detail } : {}) });
         },
       );
-      return { result: summarise([r]), outcome };
+      if ("gone" in r) return { skipped: "no longer waiting" };
+      return "back" in r ? { held: r.back, outcome } : { result: summarise([r]), outcome };
     }
     case "people_command": {
       const hashes = await db.service(null, (tx) => tx<{ phoneHash: string }[]>`
@@ -455,6 +471,36 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
       });
     }
   }
+}
+
+/**
+ * A handed-over message picked up in quiet hours (the city's or the person's own): why services/notify
+ * would not send it now, or null when it may go. The worker may have been down or behind since the hand-over.
+ * By services/notify's own rules, so what may go at any hour still goes (close to tonight's Plan,
+ * account messages). Outside quiet hours the decision made at the hand-over stands.
+ */
+async function heldByQuiet(tx: Tx, row: Row, sendKey: string | null, now: Date, cfg: NotifyConfig): Promise<string | null> {
+  const def = typeDef(row.type);
+  if (!def) return null;
+  const { facts } = await loadFacts(tx, row, def, now);
+  const own = def.switchable ? facts.prefs.type : null;
+  if (!inQuiet(now, facts.tz, [cfg.quiet, facts.prefs.all?.quiet, own?.quiet].filter((q) => q != null))) return null;
+  const d = decide(facts, cfg);
+  // The limits were looked at when it was handed over, and it holds its place in them since.
+  if (d.action === "send" || (d.action === "suppress" && d.reason === "limit")) return null;
+  // It went out already, or may have (a crash before the save, or the Plan-wide send): the gateway sends
+  // nothing for it, and says so. Given back, it could go a second time by push.
+  if (sendKey && (await tx`select 1 from public.whatsapp_send_keys where key = ${sendKey}`).length) return null;
+  return d.why;
+}
+
+/** Puts a message back in services/notify's queue, which decides again: wait, drop it, or another way. Nothing was tried, so no try is used up. */
+async function handBackToNotifier(tx: Tx, notificationId: string, why: string, now: Date): Promise<string> {
+  const n = await tx`
+    update public.notifications
+       set state = 'queued', deliver_after = ${now}, claimed_at = null, attempts = greatest(attempts - 1, 0), last_error = ${why.slice(0, 300)}, updated_at = ${now}
+     where id = ${notificationId} and state = 'whatsapp_queued'`;
+  return n.count ? "held" : "skipped";
 }
 
 /** The agreed time and the winning place of a locked Plan, with a directions link. */

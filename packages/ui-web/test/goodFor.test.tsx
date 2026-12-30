@@ -379,6 +379,12 @@ describe("contrast", () => {
       // Done is the kit's filled button.
       expect(c("on-primary", "primary")).toBeGreaterThanOrEqual(4.5);
     });
+
+    it(`the stepper pill has a ring of at least 3:1 against the sheet (${theme})`, () => {
+      const ring = /^inset 0 0 0 1px var\(--([a-z-]+)\)$/.exec(decl(".gf-stp")["box-shadow"] ?? "")?.[1];
+      expect(ring).toBe("control-edge");
+      expect(contrast(role(theme, ring!), role(theme, "sheet"))).toBeGreaterThanOrEqual(3);
+    });
   }
 });
 

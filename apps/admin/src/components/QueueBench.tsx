@@ -7,7 +7,7 @@ import { EDITABLE, REASON_LABELS, REJECT_REASONS, ALWAYS_HUMAN, PRICE_FIELDS, TI
 import { formatTime, money, relative, show } from "../lib/format.ts";
 import { runAdminAction } from "../server/actions.ts";
 import { LOADING_EVENT } from "./Loading.tsx";
-import { BOOKING_METHOD, EVENT_STATUS, FIELD_NAME, PLACE_STATUS, QUEUE_DECISION, QUEUE_KIND, SCORE_PART, SOURCE_TYPE, VENUE_CHANGE, inWords } from "@/src/lib/words.ts";
+import { BOOKING_METHOD, CATEGORY, EVENT_STATUS, FIELD_NAME, PLACE_STATUS, QUEUE_DECISION, QUEUE_KIND, SCORE_PART, SOURCE_TYPE, VENUE_CHANGE, inWords } from "@/src/lib/words.ts";
 
 export interface BenchItem {
   id: string;
@@ -84,7 +84,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
     status: item.kind === "event" ? EVENT_STATUS : PLACE_STATUS,
     booking_method: BOOKING_METHOD,
     type: VENUE_CHANGE,
-    category: {},
+    category: CATEGORY,
     subcategory: {},
   };
   const showValue = (k: string, v: unknown, currency: unknown = item.fields.currency) =>

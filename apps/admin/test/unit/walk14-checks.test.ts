@@ -114,11 +114,11 @@ describe("the history of a listing", () => {
 
   it("reads one edit once, however many rows the database wrote for it, and says what changed", () => {
     const at = "2027-03-01T10:00:00Z";
-    const current = { name: "Made-up Cafe", phone: "+254 700 000001", status: "open", updated_at: at };
+    const current = { name: "Made-up Cafe", phone: "+254 700 000001", status: "open", updated_at: at }; // read without "location"
     const changes = changesOf(
       [
         version(2, at, { name: "Made-up Cafe", phone: "+254 700 000001", status: "open", updated_at: "x" }),
-        version(1, at, { name: "Made-up Cafe", phone: "+254 700 000000", status: "unverified", updated_at: "y" }),
+        version(1, at, { name: "Made-up Cafe", phone: "+254 700 000000", status: "unverified", updated_at: "y", location: "made-up point" }),
       ],
       current,
     );

@@ -21,7 +21,10 @@ export interface Change {
 const BOOKKEEPING = new Set(["last_checked", "last_verified", "confidence"]);
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-/** Newest first. `history` is the listing's version rows; `current` is the listing as it is now. */
+/**
+ * Newest first. `history` is the listing's version rows; `current` is the listing as it is now. A fact is
+ * compared only where both versions were read with it: the listing is read with fewer than a version holds.
+ */
 export function changesOf(history: Row[], current: Row): Change[] {
   const groups = new Map<string, Row[]>();
   for (const h of history) {
@@ -34,7 +37,7 @@ export function changesOf(history: Row[], current: Row): Change[] {
   let after: Row = current;
   return newestFirst.map((first) => {
     const before = first.row_data && typeof first.row_data === "object" ? (first.row_data as Row) : null;
-    const fields = before ? Object.keys(FIELD_NAME).filter((k) => !BOOKKEEPING.has(k) && (k in before || k in after) && !same(before[k], after[k])) : null;
+    const fields = before ? Object.keys(FIELD_NAME).filter((k) => !BOOKKEEPING.has(k) && k in before && k in after && !same(before[k], after[k])) : null;
     if (before) after = before;
     return { key: `h${String(first.history_id)}`, at: String(first.valid_to), changed_by: first.changed_by, changed_role: first.changed_role, op: String(first.op), fields, before: before ?? {} };
   });
@@ -42,8 +45,8 @@ export function changesOf(history: Row[], current: Row): Change[] {
 
 /** "Changed: title, starts." `was` says the words for an earlier value worth naming (a status). */
 export function changeWords(c: Change, was: Record<string, (v: unknown) => string> = {}): string {
-  if (c.op !== "update") return c.op === "insert" ? "Added" : c.op === "delete" ? "Removed" : c.op;
+  if (c.op !== "update") return c.op === "insert" ? "Added" : c.op === "delete" ? "Record deleted" : c.op;
   if (!c.fields) return "Updated";
-  if (c.fields.length === 0) return "Checked again; nothing shown changed";
+  if (c.fields.length === 0) return "Updated; no fact listed here changed";
   return `Changed: ${c.fields.map((f) => (was[f] && f in c.before ? `${inWords(FIELD_NAME, f)} (was ${was[f]!(c.before[f])})` : inWords(FIELD_NAME, f))).join(", ")}`;
 }

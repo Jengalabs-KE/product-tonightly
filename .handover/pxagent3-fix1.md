@@ -27,7 +27,7 @@ Every message of the booking agent goes through one door. Right before each one 
 | Cancel a table | SM:1526; `routes.ts:280` | tap | yes | yes, waits | yes | yes, and 2 hours before the table |
 | Hard stop (a note, or the offer released) | SM:2010, SM:2012; `jobs.ts:155` | timer, also with the desk | yes | yes, waits | yes | on time: no. Late: **yes, new** |
 | An offer that lapses (a note) | SM:2031 | timer | yes | yes, waits | yes | on time: no. Late: **yes, new** |
-| Another booking of the plan was confirmed (a note) | SM:1770 | the machine | yes | yes, waits | yes | no |
+| The request was already over when the sender took it (a note) | SM:1770 | the sender's answer | yes | yes, waits | yes | at a tap: no. Late timer: yes |
 | A note that waited, or is sent again | SM:1177 (`tellLate`), SM:1856 (`onNoteTimer`) | timer | yes | yes; kept words are read first (`jobs.ts:111`) | the same message, counted once | **yes, new** |
 | Release, confirm or keep a hold; change a table; running late; the organiser's own answer | SM:1262, 1284, 1465, 1681, 2090, 1546, 1579, 1440 | the API has no way in to these yet | yes | yes | yes | their own rules |
 

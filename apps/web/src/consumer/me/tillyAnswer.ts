@@ -4,17 +4,19 @@
 // - Signed out, the answer is kept in this browser only, and goes when a sign-in here ends.
 // - A no counts from the tap. Until the API has it, it is noted here too, so a yes the API still holds is not used,
 //   and every open tab is told. If it could not be saved the note stays, also after a sign-out: it is the person's own no.
-//   Saving it is tried again when a page opens and at the next question (`saveNoAgain`); until then no question goes to a
-//   model from this browser, and the Privacy page says that it is not saved yet.
+//   Saving it is tried again when a page opens, when the connection is back, at the next question and at a sign-out
+//   (`saveNoAgain`); until then no question goes to a model from this browser, and the Privacy page says that it is not
+//   saved yet. The note names nobody: a short code stands for the account.
+// - Answers are saved one at a time, in every tab of this browser, so the last one given is the last one saved.
 import type { Client, RequestOf } from "@tonightly/contracts";
 import { C_AI, SURFACE, latestConsents } from "./consentFlow";
 
 export type TillyAnswer = "yes" | "no" | null;
 
 const VISITOR = "tonightly.ask.visitor";
-const OFF = "tn.tilly-off"; // "account id@when it was said", by this browser's clock
-/** A read that takes longer than this counts as failed (the phone's CHOICE_TIMEOUT_MS). */
-const READ_MS = 15_000;
+const OFF = "tn.tilly-off"; // "salt.code@when it was said", by this browser's clock (`noteFor`)
+/** A read or a save that takes longer than this counts as failed (the phone's CHOICE_TIMEOUT_MS). */
+const LIMIT_MS = 15_000;
 
 const here = new Map<string, string>(); // for a browser that cannot keep them
 function get(key: string): string {
@@ -32,7 +34,9 @@ function put(key: string, value: string) {
   } catch {
     here.set(key, value);
   }
+  if (key === OFF) watching.forEach((look) => look());
 }
+const watching = new Set<() => void>();
 
 /** A yes counts for the present words only (docs/legal/07 rule 9). */
 export function visitorAnswer(): TillyAnswer {
@@ -48,46 +52,104 @@ export const visitorSaidSince = () => !here.has(VISITOR) && visitorAnswer() !== 
 /** Somebody was signed in: what a visitor said in a browser that cannot keep it is not for whoever comes after them. */
 export const forgetUnkeptAnswer = () => void here.delete(VISITOR);
 
-const notes = (v: string | null) => (v ?? "").split(",").filter(Boolean);
-const noteOf = (userId: string, v: string | null = get(OFF)) => notes(v).find((n) => n.split("@")[0] === userId);
+/** Stands for the account in a note that stays in a shared browser: nobody can read from it who said the no. The account's
+ * own next sign-in is found by working it out again. (Two sums of 32 bits; not a secret, so no more is needed.) */
+function codeFor(userId: string, salt: string): string {
+  let a = 0x811c9dc5, b = 0x41c6ce57;
+  for (const c of salt + userId) {
+    a = Math.imul(a ^ c.charCodeAt(0), 0x01000193);
+    b = Math.imul(b ^ c.charCodeAt(0), 0x5bd1e995) ^ (b >>> 15);
+  }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
+/** The note of a no. */
+export function noteFor(userId: string, at = Date.now()): string {
+  const salt = Math.random().toString(36).slice(2, 10);
+  return `${salt}.${codeFor(userId, salt)}@${at}`;
+}
+const notes = (v: string | null | undefined) => (v ?? "").split(",").filter(Boolean);
+const isOf = (n: string, userId: string) => {
+  const [salt = "", code] = n.split("@")[0]!.split(".");
+  return code === codeFor(userId, salt);
+};
+const noteOf = (userId: string, v: string | null = get(OFF)) => notes(v).find((n) => isOf(n, userId));
 /** Is a no of this account waiting here to be saved? */
 export const noWaits = (userId: string) => !!noteOf(userId);
-const note = (userId: string, entry?: string) => put(OFF, [...notes(get(OFF)).filter((n) => n.split("@")[0] !== userId), ...(entry ? [entry] : [])].join(","));
+const note = (userId: string, entry?: string) => put(OFF, [...notes(get(OFF)).filter((n) => !isOf(n, userId)), ...(entry ? [entry] : [])].join(","));
 
 /** Another tab was just told no, by this person (or, signed out, in this browser). */
 export function saidNoElsewhere(e: StorageEvent, userId: string | null): boolean {
-  return userId ? e.key === OFF && !!noteOf(userId, e.newValue) : e.key === VISITOR && e.newValue === "no";
+  if (!userId) return e.key === VISITOR && e.newValue === "no";
+  const now = e.key === OFF && noteOf(userId, e.newValue);
+  return !!now && now !== noteOf(userId, e.oldValue ?? "");
+}
+
+/** Tells when a no of this account comes to wait here, or waits no more, in this tab or another. Gives the way to stop. */
+export function watchNo(userId: string, changed: () => void): () => void {
+  let had = noteOf(userId);
+  const look = () => {
+    const now = noteOf(userId);
+    if (now === had) return;
+    had = now;
+    changed();
+  };
+  const onStorage = (e: StorageEvent) => { if (e.key === OFF || e.key === null) look(); };
+  watching.add(look);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    watching.delete(look);
+    window.removeEventListener("storage", onStorage);
+  };
 }
 
 /** Waits for this, but not for ever. */
-function inTime<T>(work: Promise<T>): Promise<T> {
+function inTime<T>(work: Promise<T>, gaveUp?: () => void): Promise<T> {
   let t: ReturnType<typeof setTimeout>;
-  const late = new Promise<never>((_, no) => { t = setTimeout(() => no(new Error("No answer in time.")), READ_MS); });
+  const late = new Promise<never>((_, no) => { t = setTimeout(() => { gaveUp?.(); no(new Error("No answer in time.")); }, LIMIT_MS); });
   return Promise.race([work, late]).finally(() => clearTimeout(t));
 }
 const lastSaved = async (api: Pick<Client, "call">) => latestConsents((await inTime(api.call("listConsents"))).consents).get(C_AI.type);
 
 /** The account's answer now. Throws when it cannot be read. */
 export async function accountAnswer(api: Pick<Client, "call">, userId: string): Promise<TillyAnswer> {
+  // A no counts from the tap. One that waited as the read began may be saved, and its note gone, before a reply that
+  // was written earlier comes in; one may also be said while the read is on its way. So both ends are looked at.
+  const waited = noWaits(userId);
   const last = await lastSaved(api);
-  // A no counts from the tap, also one said while the read was on its way.
-  if (noWaits(userId) || last?.granted === false) return "no";
+  if (waited || noWaits(userId) || last?.granted === false) return "no";
   return last?.wordingVersion === C_AI.version ? "yes" : null;
 }
 
-/** Records an answer on the account, with its version. Throws when it was not saved. */
-export async function recordTilly(api: Pick<Client, "call">, userId: string, body: RequestOf<"recordConsent">["body"]): Promise<void> {
-  const before = noteOf(userId);
-  note(userId, body.granted ? undefined : `${userId}@${Date.now()}`);
-  try {
-    // An older no still on its way must not land after this yes.
-    if (body.granted) await inTime(Promise.resolve(saving.get(userId))).catch(() => undefined);
-    await api.call("recordConsent", { body });
-    if (!body.granted) note(userId);
-  } catch (e) {
-    if (body.granted && before) note(userId, before);
-    throw e;
-  }
+let line: Promise<unknown> = Promise.resolve();
+/** One save at a time, in this tab and (where the browser has locks) in all of them. After the limit it is given up: the
+ * next one may go, and one that had not started never does. */
+function inTurn(work: () => Promise<void>): Promise<void> {
+  let over: () => void;
+  let late = false;
+  const givenUp = new Promise<void>((r) => { over = r; });
+  const run = async () => { if (!late) await Promise.race([work(), givenUp]); };
+  const mine = line.then(() => (navigator.locks ? navigator.locks.request("tn-tilly", run) : run()));
+  line = mine.catch(() => undefined);
+  return inTime(mine, () => { late = true; over(); });
+}
+/** A yes whose reply never came may still be saved later, so a no does not go past it. */
+let yesOut: Promise<unknown> = Promise.resolve();
+
+/**
+ * Records an answer on the account, with its version. Throws when it was not saved. `still`: is this account the one signed in?
+ * An older no goes on holding until the yes is saved; a no said meanwhile, also in another tab, is not taken away by it.
+ */
+export async function recordTilly(api: Pick<Client, "call">, userId: string, body: RequestOf<"recordConsent">["body"], still: () => boolean): Promise<void> {
+  if (!body.granted) note(userId, noteFor(userId));
+  const mine = noteOf(userId);
+  await inTurn(async () => {
+    if (!body.granted) await yesOut;
+    if (!still()) throw new Error("Somebody else is signed in.");
+    const sent = api.call("recordConsent", { body });
+    if (body.granted) yesOut = sent.catch(() => undefined);
+    await sent;
+    if (mine && noteOf(userId) === mine) note(userId);
+  });
 }
 
 const saving = new Map<string, Promise<void>>();
@@ -100,7 +162,8 @@ const saving = new Map<string, Promise<void>>();
 export function saveNoAgain(api: Pick<Client, "call">, userId: string, still: () => boolean): Promise<void> {
   const now = saving.get(userId);
   if (now || !noWaits(userId)) return now ?? Promise.resolve();
-  const run = (async () => {
+  const run = inTurn(async () => {
+    await yesOut;
     const last = await lastSaved(api);
     const mine = noteOf(userId);
     // Answered meanwhile, or somebody else is here: their account must not get this no.
@@ -109,7 +172,7 @@ export function saveNoAgain(api: Pick<Client, "call">, userId: string, still: ()
     // Against the words that were agreed to, as any withdrawal (docs/legal/07 rule 7). Already saved, and only the reply was lost: nothing to send.
     if (last?.granted !== false) await api.call("recordConsent", { body: { type: C_AI.type, granted: false, wordingVersion: last?.wordingVersion ?? C_AI.version, surface: SURFACE } });
     if (noteOf(userId) === mine) note(userId);
-  })().catch(() => undefined).finally(() => saving.delete(userId));
+  }).catch(() => undefined).finally(() => saving.delete(userId));
   saving.set(userId, run);
   return run;
 }

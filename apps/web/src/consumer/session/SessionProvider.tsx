@@ -12,9 +12,10 @@ import { guestClient } from "../../../app/(guest)/_lib/guest/client";
 import { clearLinkPlans, readLinkPlans } from "../../../app/(guest)/_lib/linkPlans";
 import { clearKeptPlans } from "../kept/keptList";
 import { API_URL } from "../lib/config";
-import { createLazyClient } from "../lib/lazy-client";
+import { SIGN_OUT_MS, createLazyClient } from "../lib/lazy-client";
 import { browserStore, clearBrowserSaves } from "./browserKept";
 import { clearBrowser } from "./browserKeys";
+import { sendUnsavedNo } from "./unsavedNo";
 
 type Session = ResponseOf<"otpVerify">;
 export type Me = Session["user"];
@@ -287,6 +288,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     leaving.current = true;
     try {
+      const id = accountId();
+      // A no to Tilly that waits to be saved: once more, while the API still takes this sign-in. Not for ever.
+      if (id) await Promise.race([sendUnsavedNo(api, id, () => accountId() === id), new Promise((r) => setTimeout(r, SIGN_OUT_MS))]);
       if (current.current) await api.call("signOut");
     } catch {
       // Signed out here either way; the API ends the session when the token expires.
@@ -297,7 +301,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     over.current = false;
     adopt(null);
     leaving.current = false;
-  }, [adopt, api]);
+  }, [accountId, adopt, api]);
 
   const setMe = useCallback(
     (me: Me) => {

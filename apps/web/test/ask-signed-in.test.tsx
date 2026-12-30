@@ -58,6 +58,13 @@ async function askAsVisitor() {
   await until(() => asks.length > before || !!box.querySelector('[data-testid="ask-ai_assistant"]'));
   if (asks.length === before) await press("Allow and ask");
 }
+/** The sign-in ended with the question on the page: it waits for its person, unseen. The next one here opens the link anew. */
+async function openedByTheNext(q = "grill tonight") {
+  await until(() => !!box.querySelector('[data-testid="ask-for-its-person"]'));
+  expect(box.innerHTML).not.toContain(q);
+  await close();
+  await open(q);
+}
 const sent = () => asks.map((a) => a.headers.get("authorization"));
 const notice = () => box.querySelector('[data-testid="needs-not-used"]');
 /** The answer is there, and it says plainly that the saved needs were not used, with a way to sign in. */
@@ -300,6 +307,10 @@ describe("a sign-in that has ended", () => {
     replyRefresh = () => json(200, session({ accessToken: "made-up-new", refreshToken: "made-up-new-refresh" }));
     replyAsk = (h) => (h.get("authorization") ? ENDED() : ndjson(streamLines(LIMIT)));
     await open();
+    await until(() => !!box.querySelector('[data-testid="ask-for-its-person"]'));
+    await press("Sign in to see it"); // and back without it
+    await close();
+    await open();
     await askAsVisitor();
     await until(() => !!box.querySelector('[data-testid="tilly-limit"]'));
     expect(sent()).toEqual(["Bearer made-up-access", "Bearer made-up-new", null]);
@@ -375,7 +386,7 @@ describe("a passing fault is not an ended sign-in", () => {
 });
 
 describe("no one is treated as another person", () => {
-  it("someone else signs in while an Ask is on its way: only their own answer shows", async () => {
+  it("someone else signs in while an Ask is on its way: they get neither the question nor its answer", async () => {
     localStorage.setItem(KEY, JSON.stringify(session()));
     const a = held();
     replyAsk = (h) => (h.get("authorization") === "Bearer made-up-b" ? ndjson(streamLines(answerOf([GRILL], { intro: "For B." }))) : a.wait);
@@ -383,12 +394,18 @@ describe("no one is treated as another person", () => {
     await otherTab(PERSON_B());
     a.go(ndjson(streamLines(answerOf([GRILL], { intro: "For A." }))));
     await settle();
-    expect(sent()).toEqual(["Bearer made-up-access", "Bearer made-up-b"]);
-    expect(box.textContent).toContain("For B.");
+    expect(sent()).toEqual(["Bearer made-up-access"]);
+    expect(box.innerHTML).not.toContain("grill tonight");
+    expect(sessionStorage.getItem("tonightly.ask.held")).not.toContain("grill");
     expect(box.textContent).not.toContain("For A.");
+    // Their own question is asked for them.
+    await close();
+    await open("brunch");
+    await until(() => box.textContent!.includes("For B."));
+    expect(sent()).toEqual(["Bearer made-up-access", "Bearer made-up-b"]);
   });
 
-  it.each([["an old token", { expiresAt: OLD() }], ["a refused token", {}]])("someone else signs in while %s is renewed: they are asked for once, as themselves", async (_n, over) => {
+  it.each([["an old token", { expiresAt: OLD() }], ["a refused token", {}]])("someone else signs in while %s is renewed: the question does not go out as theirs", async (_n, over) => {
     localStorage.setItem(KEY, JSON.stringify(session(over)));
     const r = held();
     replyRefresh = () => r.wait;
@@ -397,9 +414,13 @@ describe("no one is treated as another person", () => {
     await otherTab(PERSON_B());
     r.go(ENDED());
     await settle();
-    expect(sent().filter((t) => t !== "Bearer made-up-access")).toEqual(["Bearer made-up-b"]);
-    expect(box.textContent).toContain("For B.");
+    expect(sent().filter((t) => t !== "Bearer made-up-access")).toEqual([]);
+    expect(box.innerHTML).not.toContain("grill tonight");
     expect(notice()).toBeNull();
+    await close();
+    await open("brunch");
+    await until(() => box.textContent!.includes("For B."));
+    expect(sent().filter((t) => t !== "Bearer made-up-access")).toEqual(["Bearer made-up-b"]);
   });
 
   it("signed out in another tab while an Ask is on its way: the late answer is not shown", async () => {
@@ -411,10 +432,11 @@ describe("no one is treated as another person", () => {
     a.go(ndjson(streamLines(answerOf([GRILL], { intro: "For A." }))));
     await settle();
     expect(box.textContent).not.toContain("For A.");
-    await askAsVisitor();
-    expect(box.textContent).toContain("For a visitor.");
+    await openedByTheNext();
+    await until(() => box.textContent!.includes("For a visitor.")); // a visitor said yes here
+    expect(sent()).toEqual(["Bearer made-up-access", null]);
     expect(box.textContent).not.toContain("For A.");
-    expectAnswerWithoutNeeds(); // this page was theirs a moment ago, so it still says so
+    expectAnswerWithoutNeeds();
   });
 });
 

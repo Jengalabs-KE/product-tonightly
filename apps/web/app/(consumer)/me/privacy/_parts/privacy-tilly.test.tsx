@@ -12,6 +12,7 @@ vi.mock("@/src/consumer/session/SessionProvider", () => ({
   deviceId: () => "device-1",
 }));
 const { PrivacyScreen } = await import("./PrivacyScreen");
+const { noteFor, noWaits, saveNoAgain } = await import("@/src/consumer/me/tillyAnswer");
 
 let rows: { type: string; granted: boolean; wordingVersion: string; surface: string; at: string }[];
 const failing = new Set<string>();
@@ -99,7 +100,7 @@ describe("a no that could not be saved", () => {
 
   it("is said too when the answers cannot be loaded at all", async () => {
     failing.add("listConsents");
-    localStorage.setItem("tn.tilly-off", `u1@${Date.now()}`);
+    localStorage.setItem("tn.tilly-off", noteFor("u1"));
     await mount();
     expect(sw()).toBeNull();
     expect(host.textContent).toContain(LINE);
@@ -119,7 +120,7 @@ describe("a no that could not be saved", () => {
 
   it("somebody else's is not shown", async () => {
     yes();
-    localStorage.setItem("tn.tilly-off", `u2@${Date.now()}`);
+    localStorage.setItem("tn.tilly-off", noteFor("u2"));
     await mount();
     expect(on()).toBe(true);
     expect(host.textContent).not.toContain(LINE);
@@ -133,5 +134,72 @@ describe("a no that could not be saved", () => {
     expect(on()).toBe(true);
     expect(host.textContent).not.toContain(LINE);
     expect(localStorage.getItem("tn.tilly-off")).toBeNull();
+  });
+
+  /** Another part of the site saves it, as when the connection is back (session/TermsLater.tsx). */
+  const savedElsewhere = () => act(async () => { await saveNoAgain(api as never, "u1", () => true); });
+  const settle = () => act(async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0)); });
+
+  it("is saved while the page stays open: the line goes by itself", async () => {
+    await turnOff();
+    expect(host.textContent).toContain(LINE);
+    failing.clear();
+    await savedElsewhere();
+    await settle();
+    expect(noWaits("u1")).toBe(false);
+    expect(on()).toBe(false);
+    expect(host.textContent).not.toContain(LINE);
+  });
+
+  it("the same when the answers could not be loaded: they are there then", async () => {
+    failing.add("listConsents");
+    localStorage.setItem("tn.tilly-off", noteFor("u1"));
+    yes();
+    await mount();
+    expect(sw()).toBeNull();
+    failing.clear();
+    await savedElsewhere();
+    await settle();
+    expect(on()).toBe(false);
+    expect(host.textContent).not.toContain(LINE);
+  });
+
+  it("is saved in another tab: the line goes, and another tab's no comes, both without a reload", async () => {
+    await turnOff();
+    const tell = (newValue: string | null) => act(async () => {
+      if (newValue) localStorage.setItem("tn.tilly-off", newValue); else localStorage.removeItem("tn.tilly-off");
+      window.dispatchEvent(new StorageEvent("storage", { key: "tn.tilly-off", newValue }));
+    });
+    rows = [{ ...body(false), at: "2026-12-02T10:00:00Z" }];
+    await tell(null);
+    await settle();
+    expect(on()).toBe(false);
+    expect(host.textContent).not.toContain(LINE);
+    yes();
+    await tell(noteFor("u1"));
+    await settle();
+    expect(on()).toBe(false);
+    expect(host.textContent).toContain(LINE);
+  });
+
+  it("is saved while the answers are read: a late reply that still says yes does not turn the switch on", async () => {
+    yes();
+    localStorage.setItem("tn.tilly-off", noteFor("u1"));
+    const real = api.call.getMockImplementation()!;
+    let late!: () => void;
+    let reads = 0;
+    api.call.mockImplementation(async (name: string, o?: never) => {
+      const r = await real(name, o);
+      // The page's own first read; the one that saves the no comes after it.
+      if (name === "listConsents" && ++reads === 1) await new Promise<void>((go) => { late = go; });
+      return r;
+    });
+    await mount();
+    await settle();
+    expect(noWaits("u1")).toBe(false);
+    await act(async () => late());
+    await settle();
+    expect(rows[0]!.granted).toBe(false);
+    expect(on()).toBe(false);
   });
 });

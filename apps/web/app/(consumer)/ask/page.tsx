@@ -20,7 +20,7 @@ export default async function AskPage({ searchParams }: { searchParams: Promise<
   const sp = await searchParams;
   // Our own pages bring no words here: `h` is the number of a question held in the tab, `eg` that of an example.
   const example = typeof sp.eg === "string" ? ASK_EXAMPLES[Number(sp.eg)] : undefined;
-  const linked = (typeof sp.q === "string" ? sp.q : example ?? "").trim().slice(0, 200);
+  const linked = ([sp.q].flat()[0] ?? example ?? "").trim().slice(0, 200);
   const empty = (
     <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "1.5rem" }}>
       <Text variant="title-1" as="h1">Ask Tilly</Text>

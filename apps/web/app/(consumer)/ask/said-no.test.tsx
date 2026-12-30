@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ call: vi.fn() }));
-const session = vi.hoisted(() => ({ state: { status: "signed-in", me: { id: "u-made-up", kind: "member" } }, getToken: async () => "made-up", signOut: async () => undefined }));
+const session = vi.hoisted(() => ({ state: { status: "signed-in", me: { id: "u-made-up", kind: "member" } }, getToken: async () => "made-up", accountId: () => "u-made-up", signOut: async () => undefined }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined }) }));
 vi.mock("@/src/consumer/session/SessionProvider", () => ({ useSession: () => ({ ...session, api }), deviceId: () => "web-made-up", errorText: () => "", hadSession: false }));
 const { AskAnswer } = await import("./AskAnswer");

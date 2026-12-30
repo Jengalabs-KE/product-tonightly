@@ -15,6 +15,7 @@ await import("../_components/guest/AsSelf");
 const { GuestApp } = await import("../_components/guest/GuestApp");
 const { IDecideGuest } = await import("../_components/guest/IDecideGuest");
 const { SessionProvider } = await import("../../../src/consumer/session/SessionProvider");
+const { noteFor } = await import("../../../src/consumer/me/tillyAnswer");
 const { PlansList } = await import("../../../src/consumer/plan/PlansList");
 type Card = Parameters<typeof GuestApp>[0]["initial"];
 type AskCard = Parameters<typeof IDecideGuest>[0]["initial"];
@@ -103,7 +104,7 @@ describe("the guest page, signed in, on a browser that holds a guest's place", (
 
   // The two privacy notices say so (/privacy and /privacy/app): this page has no card, and it asks as the guest.
   it("a question to Tilly goes out as this browser's guest, with no card first, whatever the person said about Tilly", async () => {
-    localStorage.setItem("tn.tilly-off", `u-made-up@${Date.now()}`);
+    localStorage.setItem("tn.tilly-off", noteFor("u-made-up"));
     await mount(<GuestApp code={CODE} initial={card({ ...asAmani, suggest: "open" })} />);
     const field = box.querySelector<HTMLInputElement>('[aria-label="Your question for Tilly"]')!;
     await act(async () => {

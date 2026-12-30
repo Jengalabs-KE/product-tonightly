@@ -63,6 +63,8 @@ const config: NextConfig = {
           ...(prod ? [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }] : []),
         ],
       },
+      // A link may bring a question in its address. What this page loads does not pass that address on.
+      { source: "/ask", headers: [{ key: "Referrer-Policy", value: "strict-origin" }] },
     ];
   },
 };

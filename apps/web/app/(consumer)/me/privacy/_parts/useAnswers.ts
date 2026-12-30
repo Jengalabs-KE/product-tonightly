@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RequestOf } from "@tonightly/contracts";
 import { useSession } from "@/src/consumer/session/SessionProvider";
 import type { ConsentRow } from "@/src/consumer/me/consentFlow";
-import { noWaits, recordTilly, saveNoAgain } from "@/src/consumer/me/tillyAnswer";
+import { noWaits, recordTilly, saveNoAgain, watchNo } from "@/src/consumer/me/tillyAnswer";
 
 export type Answers = {
   status: "loading" | "failed" | "ready";
@@ -28,10 +28,18 @@ export function useAnswers(): Answers {
   const [unsaved, setUnsaved] = useState(false);
   // Only the newest load counts, and none that started before an answer was recorded.
   const turn = useRef(0);
+  /** How many answers are being saved here now: each shows itself when it is done. */
+  const recording = useRef(0);
 
-  const reload = useCallback(() => {
+  const reload = useCallback((): Promise<void> => {
     const mine = ++turn.current;
-    return api.call("listConsents").then(
+    const waited = !!me && noWaits(me);
+    // Saved while this was read: the rows may be older than that, so they are read once more.
+    const read = async () => {
+      const first = await api.call("listConsents");
+      return waited && !noWaits(me) && mine === turn.current ? api.call("listConsents") : first;
+    };
+    return read().then(
       (r) => {
         if (mine !== turn.current) return;
         setUnsaved(!!me && noWaits(me));
@@ -45,11 +53,16 @@ export function useAnswers(): Answers {
       },
     );
   }, [api, me]);
-  /** Loads the answers. A no that waits here is tried again, and then shown as it stands. */
+  // A no that waited is saved (also by another page's part, or in another tab), or one came to wait: shown as it stands.
+  useEffect(() => me ? watchNo(me, () => {
+    if (recording.current) return;
+    setUnsaved(noWaits(me));
+    void reload();
+  }) : undefined, [me, reload]);
+  /** Loads the answers. A no that waits here is tried again. */
   const load = useCallback(() => {
     void reload();
-    if (!me || !noWaits(me)) return;
-    void saveNoAgain(api, me, () => accountId() === me).then(() => { if (!noWaits(me)) void reload(); });
+    if (me) void saveNoAgain(api, me, () => accountId() === me);
   }, [api, me, accountId, reload]);
   useEffect(() => {
     load();
@@ -62,12 +75,18 @@ export function useAnswers(): Answers {
     load();
   };
   const record: Answers["record"] = async (body) => {
-    // Tilly's counts from the tap, in every open tab.
-    if (body.type === "ai_assistant" && state.me) await recordTilly(api, state.me.id, body);
-    else await api.call("recordConsent", { body });
+    recording.current++;
+    try {
+      // Tilly's counts from the tap, in every open tab.
+      if (body.type === "ai_assistant" && me) await recordTilly(api, me, body, () => accountId() === me);
+      else await api.call("recordConsent", { body });
+    } finally {
+      recording.current--;
+    }
     // A load still on its way started before this answer, so it must not win.
     turn.current++;
-    if (body.type === "ai_assistant") setUnsaved(false);
+    // Said no in another tab meanwhile: that stands.
+    setUnsaved(!!me && noWaits(me));
     setRows((old) => [...old.filter((r) => r.type !== body.type), { type: body.type, granted: body.granted, wordingVersion: body.wordingVersion, at: new Date().toISOString() }]);
     if (status !== "ready") void reload();
   };

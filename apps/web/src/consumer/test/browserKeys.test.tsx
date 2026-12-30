@@ -42,7 +42,8 @@ const KEYS: Record<string, "goes" | "stays" | "signed out"> = {
   "tn.theme": "stays",
   "tn.low-data": "stays",
   "plansy.reloaded": "stays",
-  // A no to Tilly that could not be saved: ids of the accounts that said it, so it still holds when they sign in again.
+  // A no to Tilly that could not be saved: a code for the account that said it, so it still holds when they sign in again.
+  // The code does not say who that is (ask-consent.test.tsx).
   "tn.tilly-off": "stays",
   // Staging only: made-up demo people.
   "tn.viewas.v1": "stays",

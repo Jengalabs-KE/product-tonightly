@@ -227,6 +227,8 @@ test('the app notice covers Plansy in a browser', () => {
   assert.match(app, /a cookie says so for up to 60 days/);
   assert.match(app, /When a map loads, it gets your internet address and the part of the map you look at\./);
   assert.match(app, /It never asks your browser for your position/);
+  // What a sign-out leaves (apps/web/src/consumer/me/tillyAnswer.ts, `noteFor`).
+  assert.match(app, /Signing out clears your account's details from the browser\. If you said no to Tilly and we could not save it yet, that no stays in this browser after you sign out, without your name or your account number, until it is saved\./);
   assert.match(app, /The website asks you before your first question to Tilly/);
   // The one place where nobody is asked first; the web app's own page says it in the same words.
   assert.match(app, /On a plan link it is different: a guest who is not signed in can ask Tilly there without being asked first\. So can you while you are signed in, if this browser is a guest on that plan, also after a no to Tilly\. Our own fixed rules answer there, and no AI provider gets the question\./);

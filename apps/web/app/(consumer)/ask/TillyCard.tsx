@@ -4,6 +4,7 @@
 // each are equal (docs/legal/07 rule 3) and 44 high, and the focus goes to the title, never to a button.
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button, Icon, Notice, Text } from "@tonightly/ui-web";
+import { typed } from "@/src/consumer/lib/askHold";
 import { C_AI } from "@/src/consumer/me/consentFlow";
 
 /** Said by the phone too (apps/mobile/src/features/ask/useAiGate.tsx). */
@@ -16,13 +17,23 @@ export const SIGNED_OUT = {
   signIn: "Sign in again",
   goOn: "Ask without signing in",
 };
+/** After a sign-in that has ended by itself, on a computer that others may use too: the question is not shown. */
+export const FOR_ITS_PERSON = {
+  title: "A question to Tilly waits here",
+  body: "It waits for the person who asked it. Sign in as that person to see it. If somebody else signs in, it is deleted.",
+  signIn: "Sign in to see it",
+  drop: "Delete it",
+};
+/** Read out when a card comes while somebody types: the focus stays in the field then. */
+export const CARD_BELOW = "Your question to Tilly waits. There is a choice for you below the Ask field.";
 const SAY_WAITING_MS = 1_000;
 
 const isField = (e: EventTarget | null) => e instanceof HTMLElement && e.matches("input, textarea, select, [contenteditable]");
 
-/** Has the person gone to a field, or typed in one, since the question came here? (The field it was sent from may still have the focus.) */
+/** Has the person gone to a field, or typed in one, since the question came here? (The field it was sent from may still have the focus.)
+ * On a slow line that may have been before this page came. */
 export function useTyping() {
-  const typing = useRef(false);
+  const typing = useRef(!!typed.field);
   useEffect(() => {
     const seen = (e: Event) => { typing.current ||= isField(e.target); };
     for (const type of ["focusin", "input"]) document.addEventListener(type, seen);
@@ -34,17 +45,18 @@ export type Typing = RefObject<boolean>;
 /** While somebody types, the focus stays where it is: the next letters would be lost. */
 export const mayFocus = (typing: Typing) => !(typing.current && isField(document.activeElement));
 
-function Panel({ title, testId, icon, typing, problem, children }: { title: string; testId: string; icon?: boolean; typing: Typing; problem?: string; children: ReactNode }) {
+type Seen = { typing: Typing; /** The card has come, and the focus stayed in a field. */ onAside?: () => void };
+function Panel({ title, testId, icon, typing, onAside, problem, children }: Seen & { title: string; testId: string; icon?: boolean; problem?: string; children: ReactNode }) {
   const id = useId();
   const box = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   // Again when a problem is said: the button that was tapped was off meanwhile, and had lost the focus.
   useEffect(() => {
-    if (!mayFocus(typing)) return;
+    if (!mayFocus(typing)) return onAside?.();
     heading.current?.focus();
     // The buttons above the phone's tab bar (it lies over the page): both are in sight, or a scroll away together.
     box.current?.scrollIntoView?.({ block: "nearest" });
-  }, [typing, problem]);
+  }, [typing, onAside, problem]);
   return (
     <section ref={box} aria-labelledby={id} className="c-soft c-stack" style={{ padding: "1rem", gap: "0.75rem", scrollMarginBlock: "4.5rem calc(5rem + env(safe-area-inset-bottom))" }} data-testid={testId}>
       <h2 id={id} ref={heading} tabIndex={-1} className="tn-t-title-3" style={{ margin: 0, display: "flex", alignItems: "center", gap: "0.5rem" }}>
@@ -63,9 +75,9 @@ function Two({ min, children }: { min: string; children: ReactNode }) {
 /** The two answers of a card: the same in size, colour and weight. */
 const EQUAL = { variant: "secondary", size: "sm", full: true, style: { minHeight: 44 } } as const;
 
-export function TillyCard({ busy, problem, typing, onAnswer }: { busy?: boolean; problem?: string; typing: Typing; onAnswer: (yes: boolean) => void }) {
+export function TillyCard({ busy, problem, onAnswer, ...seen }: Seen & { busy?: boolean; problem?: string; onAnswer: (yes: boolean) => void }) {
   return (
-    <Panel title={C_AI.title} testId="ask-ai_assistant" icon typing={typing} problem={problem}>
+    <Panel title={C_AI.title} testId="ask-ai_assistant" icon problem={problem} {...seen}>
       {problem ? <Notice tone="error">{problem}</Notice> : null}
       <Text variant="body" color="text-2" as="p">{C_AI.body}</Text>
       <Two min="7.5rem">
@@ -76,13 +88,16 @@ export function TillyCard({ busy, problem, typing, onAnswer }: { busy?: boolean;
   );
 }
 
-export function SignedOutCard({ busy, typing, onSignIn, onGoOn }: { busy?: boolean; typing: Typing; onSignIn: () => void; onGoOn: () => void }) {
+/** A visitor's question after a sign-in here has ended (`mine`: it was asked by whoever is here now), or one that waits for
+ * the person who was signed in. */
+export function SignedOutCard({ mine, busy, onSignIn, onGoOn, ...seen }: Seen & { mine: boolean; busy?: boolean; onSignIn: () => void; onGoOn: () => void }) {
+  const words = mine ? SIGNED_OUT : FOR_ITS_PERSON;
   return (
-    <Panel title={SIGNED_OUT.title} testId="ask-signed-out" typing={typing}>
-      <Text variant="body" color="text-2" as="p">{SIGNED_OUT.body}</Text>
+    <Panel title={words.title} testId={mine ? "ask-signed-out" : "ask-for-its-person"} {...seen}>
+      <Text variant="body" color="text-2" as="p">{words.body}</Text>
       <Two min="11rem">
-        <Button {...EQUAL} disabled={busy} onClick={onSignIn}>{SIGNED_OUT.signIn}</Button>
-        <Button {...EQUAL} disabled={busy} onClick={onGoOn}>{SIGNED_OUT.goOn}</Button>
+        <Button {...EQUAL} disabled={busy} onClick={onSignIn}>{words.signIn}</Button>
+        <Button {...EQUAL} disabled={busy} onClick={onGoOn}>{mine ? SIGNED_OUT.goOn : FOR_ITS_PERSON.drop}</Button>
       </Two>
     </Panel>
   );

@@ -26,6 +26,8 @@ const { useAnswers } = await import("../app/(consumer)/me/privacy/_parts/useAnsw
 const { default: AskPage } = await import("../app/(consumer)/ask/page");
 const { forgetVisitorAnswer } = await import("../app/(consumer)/ask/AskAnswer");
 const { C_AI } = await import("../src/consumer/me/consentFlow");
+const { noWaits, noteFor } = await import("../src/consumer/me/tillyAnswer");
+const { holdQuestion } = await import("../src/consumer/lib/askHold");
 const { ASK_EXAMPLES } = await import("../src/consumer/lib/ask");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -56,6 +58,16 @@ const asks = () => calls.filter((c) => c.path === "/ask");
 const saved = () => calls.filter((c) => c.path === "/me/consents" && c.body).map((c) => c.body);
 const card = () => box.querySelector('[data-testid="ask-ai_assistant"]');
 const choice = () => box.querySelector('[data-testid="ask-signed-out"]');
+/** A question of somebody whose sign-in is over waits here: nothing of it is on the page. */
+const forPerson = () => {
+  const there = box.querySelector('[data-testid="ask-for-its-person"]');
+  if (there) expectUnseen();
+  return there;
+};
+const expectUnseen = () => {
+  expect(document.documentElement.outerHTML).not.toMatch(/quiet dinner/i);
+  expect([...box.querySelectorAll("input")].map((i) => i.value).join()).not.toMatch(/quiet dinner/i);
+};
 const button = (label: string) => [...box.querySelectorAll("button")].find((b) => b.textContent === label)!;
 const settle = () => act(async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); });
 async function until(is: () => unknown) {
@@ -339,9 +351,13 @@ describe("one answer for the person", () => {
 
   it("turned off in Privacy: open tabs are told at the tap, before the save is through", async () => {
     let atSave: string | null = null;
-    reply["POST /me/consents"] = () => { atSave = localStorage.getItem("tn.tilly-off"); return json(201, { consent: row(false) }); };
+    let holds = false;
+    reply["POST /me/consents"] = () => { atSave = localStorage.getItem("tn.tilly-off"); holds = noWaits(ME); return json(201, { consent: row(false) }); };
     await turnOffIn(document.createElement("div"));
-    expect(atSave).toMatch(new RegExp(`^${ME}@\\d+$`));
+    // One note, this person's, and it does not say whose.
+    expect(atSave).toMatch(/^[a-z0-9]+\.[a-z0-9]+@\d+$/);
+    expect(atSave).not.toContain(ME);
+    expect(holds).toBe(true);
     // Saved: the account has it, so nothing stays here.
     expect(localStorage.getItem("tn.tilly-off")).toBeNull();
   });
@@ -354,7 +370,7 @@ describe("one answer for the person", () => {
     await until(() => asks().length);
     const signal = vi.mocked(fetch).mock.calls.find((c) => String(c[0]).endsWith("/ask"))![1]!.signal!;
     rows = [...rows, row(false, "c-ai-1", "2026-12-02T08:00:00Z")];
-    await fromOtherTab("tn.tilly-off", ME);
+    await fromOtherTab("tn.tilly-off", noteFor(ME));
     expect(signal.aborted).toBe(true);
     expect(card()).not.toBeNull();
     late(ndjson(streamLines(answerOf([GRILL]))));
@@ -368,7 +384,7 @@ describe("one answer for the person", () => {
     reply["/ask"] = () => new Promise(() => undefined);
     await go(`/ask?q=${Q}`);
     await until(() => asks().length);
-    await fromOtherTab("tn.tilly-off", "u-someone-else");
+    await fromOtherTab("tn.tilly-off", noteFor("u-someone-else"));
     expect(card()).toBeNull();
   });
 
@@ -379,7 +395,7 @@ describe("one answer for the person", () => {
     await until(card);
     await press("Allow and ask");
     expect(button("Allow and ask").disabled).toBe(true);
-    await fromOtherTab("tn.tilly-off", ME);
+    await fromOtherTab("tn.tilly-off", noteFor(ME));
     await act(async () => save());
     await settle();
     expect(asks()).toEqual([]);
@@ -469,7 +485,7 @@ describe("when the answer cannot be saved or read", () => {
     await type("ask-page", Q);
     await until(card);
     expectHeld();
-    expect(localStorage.getItem("tn.tilly-off")).toContain(ME);
+    expect(noWaits(ME)).toBe(true);
   });
 
   it("only the reply was lost: the account has the no, so it is not sent again", async () => {
@@ -488,7 +504,7 @@ describe("when the answer cannot be saved or read", () => {
     await until(card);
     expect(saved()).toEqual([]);
     expectHeld();
-    expect(localStorage.getItem("tn.tilly-off")).toContain(ME);
+    expect(noWaits(ME)).toBe(true);
     await press("Allow and ask");
     await until(() => asks().length);
     expect(localStorage.getItem("tn.tilly-off")).toBeNull();
@@ -505,7 +521,7 @@ describe("when the answer cannot be saved or read", () => {
     await act(async () => read());
     await settle();
     expect(saved()).toEqual([]);
-    expect(localStorage.getItem("tn.tilly-off")).toContain(ME);
+    expect(noWaits(ME)).toBe(true);
   });
 
   it("a yes waits for an older no that is on its way, so the yes is the last word", async () => {
@@ -526,6 +542,111 @@ describe("when the answer cannot be saved or read", () => {
     await until(() => asks().length);
     expect(order).toEqual([false, true]);
     expect(localStorage.getItem("tn.tilly-off")).toBeNull();
+  });
+
+  /** The API reads or writes at once, and its reply comes when the test says so. */
+  function lateReads() {
+    const late: Array<() => void> = [];
+    reply["GET /me/consents"] = () => { const r = json(200, { consents: rows }); return new Promise((go) => { late.push(() => go(r)); }); };
+    return late;
+  }
+
+  it.each([["at the next question", false], ["as the page opens with the question", true]])("a no that is saved while the answer is read, %s: a late reply that still says yes sends nothing", async (_when, load) => {
+    await lostNo();
+    if (load) await go("/ask");
+    const late = lateReads();
+    if (load) {
+      sessionStorage.setItem("tonightly.ask.held", JSON.stringify([{ id: "made-up1", text: "brunch", owner: ME }]));
+      await go("/ask?h=made-up1", true);
+    } else await type("ask-again", "brunch");
+    // Two reads of the same yes: one to save the no, one for the question. The first comes in, and the no is saved.
+    await until(() => late.length === 2);
+    await act(async () => late[0]!());
+    if (noWaits(ME)) await act(async () => new Promise((r) => setTimeout(r, 5)));
+    const saver = noWaits(ME) ? 1 : 0;
+    if (saver) await act(async () => late[1]!());
+    await until(() => !noWaits(ME));
+    expect(rows.at(-1)!.granted).toBe(false);
+    await act(async () => late[0]!());
+    await act(async () => late[1]!());
+    await until(card);
+    expect(asks()).toEqual([]);
+  });
+
+  it("the same with every reply delayed at random, 200 times: nothing is sent", async () => {
+    const some = () => new Promise((r) => setTimeout(r, Math.random() < 0.5 ? 0 : Math.random() * 8));
+    let raced = 0;
+    const real = globalThis.fetch;
+    await lostNo();
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (!String(url).endsWith("/me/consents")) return real(url as never, init);
+      await some(); // on its way there
+      const r = await real(url as never, init);
+      const yes = !init?.body && rows.at(-1)!.granted;
+      await new Promise((f) => setTimeout(f, Math.random() < 0.5 ? 0 : Math.random() * 25)); // and back
+      if (yes && !noWaits(ME)) raced++; // it still says yes, and the no was saved meanwhile
+      return r;
+    });
+    for (let i = 0; i < 200; i++) {
+      rows = [row(true)];
+      localStorage.setItem("tn.tilly-off", noteFor(ME));
+      const n = i % 2 ? "again" : "again-too";
+      await act(async () => nav.go(holdQuestion(`brunch ${n}`, `r${i}`, ME)));
+      const end = performance.now() + 4_000;
+      while (!(card() && box.querySelector<HTMLInputElement>("#ask-again")?.value.endsWith(n))) {
+        if (performance.now() > end) throw new Error(`No card, round ${i}`);
+        await act(async () => { await new Promise((r) => setTimeout(r, 1)); });
+      }
+      // The save may still be on its way: it is done before the next round.
+      while (noWaits(ME)) await act(async () => { await new Promise((r) => setTimeout(r, 1)); });
+    }
+    expect(asks()).toEqual([]);
+    expect(raced).toBeGreaterThan(20)
+  }, 60_000);
+
+  it("the connection comes back while a page stays open: a no that is not saved is sent then", async () => {
+    await lostNo();
+    reply["POST /me/consents"] = down;
+    await go("/explore", true);
+    await settle();
+    expect(noWaits(ME)).toBe(true);
+    delete reply["POST /me/consents"];
+    calls = [];
+    await act(async () => window.dispatchEvent(new Event("online")));
+    await until(() => !noWaits(ME));
+    expect(saved()).toEqual([expect.objectContaining(NO)]);
+  });
+
+  it("the save of a yes never gets a reply: after the limit the card says so, and both buttons work again", async () => {
+    await go(`/ask?q=${Q}`);
+    await until(card);
+    reply["POST /me/consents"] = () => new Promise(() => undefined);
+    const real = globalThis.setTimeout;
+    // Fifteen seconds pass in a moment.
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((f: () => void, ms?: number, ...a: []) => real(f, ms === 15_000 ? 40 : ms, ...a)) as never);
+    await press("Allow and ask");
+    await until(() => box.querySelector('[role="alert"]'));
+    expect(card()!.textContent).toContain("We couldn't confirm that your answer was saved.");
+    expect([button("Allow and ask").disabled, button("Not now").disabled]).toEqual([false, false]);
+    // The button that was tapped was off meanwhile: the focus is on the card again.
+    expect(document.activeElement).toBe(card()!.querySelector("h2"));
+    expect(asks()).toEqual([]);
+    delete reply["POST /me/consents"];
+    await press("Allow and ask");
+    await until(() => asks().length);
+    expect(asks()).toHaveLength(1);
+  });
+
+  it("a yes is not saved over a no that waits: the no goes on holding", async () => {
+    await lostNo();
+    await type("ask-again", "brunch");
+    await until(card);
+    localStorage.setItem("tn.tilly-off", noteFor(ME));
+    reply["POST /me/consents"] = down;
+    await press("Allow and ask");
+    await until(() => box.querySelector('[role="alert"]'));
+    expect(noWaits(ME)).toBe(true);
+    expect(asks()).toEqual([]);
   });
 
   it("an answer that cannot be read: the card, never a guess", async () => {
@@ -623,10 +744,10 @@ describe("a sign-in that has ended: the question never goes out as a visitor's b
     await until(() => window.location.pathname === "/sign-in");
     expect(decodeURIComponent(window.location.search)).toMatch(/^\?next=\/ask\?h=[a-z0-9]+$/);
     await go(new URLSearchParams(window.location.search).get("next")!);
-    await until(choice);
+    await until(forPerson);
     expectHeld();
     // Signing in again keeps it, and their no is seen.
-    await press("Sign in again");
+    await press("Sign in to see it");
     expect(window.location.pathname).toBe("/sign-in");
     const back = new URLSearchParams(window.location.search).get("next")!;
     reply = {};
@@ -642,7 +763,13 @@ describe("a sign-in that has ended: the question never goes out as a visitor's b
     await go(`/ask?q=${Q}`);
     await until(() => window.location.pathname === "/sign-in");
     await go(new URLSearchParams(window.location.search).get("next")!);
+    // Theirs waits for them. Whoever is here now can only delete it, and ask one of their own.
+    await until(forPerson);
+    expect(choice()).toBeNull();
+    await press("Delete it");
+    await type("ask-page", Q);
     await until(choice);
+    expectHeld();
     await press("Ask without signing in");
     await until(card);
     expectHeld();
@@ -657,7 +784,7 @@ describe("a sign-in that has ended: the question never goes out as a visitor's b
     reply["/ask"] = over;
     reply["/auth/refresh"] = () => json(200, { ...session(), accessToken: "access-new" });
     await go(`/ask?q=${Q}`);
-    await until(choice);
+    await until(forPerson);
     expect(asks().map((c) => c.auth)).toEqual([`Bearer access-${ME}`, "Bearer access-new"]);
   });
 
@@ -665,18 +792,19 @@ describe("a sign-in that has ended: the question never goes out as a visitor's b
     reply["GET /me/consents"] = over;
     reply["/auth/refresh"] = () => json(200, { ...session(), accessToken: "access-new" });
     await go(`/ask?q=${Q}`);
-    await until(choice);
+    await until(forPerson);
     expectHeld();
   });
 
-  it("signed out in another tab: their question waits for a choice, also when a visitor said yes here", async () => {
+  it("signed out in another tab: their question waits for them, unseen, also when a visitor said yes here", async () => {
     rows = [row(true)];
     reply["/ask"] = () => new Promise(() => undefined);
     await go(`/ask?q=${Q}`);
     await until(() => asks().length);
     localStorage.setItem("tonightly.ask.visitor", "yes:c-ai-1");
     await fromOtherTab(KEY, null);
-    await until(choice);
+    expectUnseen(); // from the first moment
+    await until(forPerson);
     expect(asks()).toHaveLength(1);
   });
 
@@ -706,7 +834,7 @@ describe("a question is never lost without a word", () => {
     localStorage.setItem(KEY, JSON.stringify({ ...session(), sessionEndsAt: new Date(Date.now() - 1000).toISOString() }));
     for (let load = 1; load <= 3; load++) {
       await go(at, true);
-      await until(choice);
+      await until(forPerson);
       expectHeld();
     }
     signedIn();
@@ -729,6 +857,73 @@ describe("a question is never lost without a word", () => {
     await act(async () => root!.render(<SessionProvider><Grab /></SessionProvider>));
     await act(async () => seen.mock.lastCall![0]());
     expect(sessionStorage.getItem("tonightly.ask.held")).toBeNull();
+  });
+
+  it("Delete it: gone from the tab and the page, and a line says so and has the focus", async () => {
+    signedIn(ME, -1000);
+    sessionStorage.setItem("tonightly.ask.held", JSON.stringify([{ id: "made-up1", text: Q, owner: ME }]));
+    localStorage.removeItem(KEY);
+    localStorage.setItem("tn.had.v1", "1");
+    await go("/ask?h=made-up1", true);
+    await until(forPerson);
+    expect(forPerson()!.textContent).toBe("A question to Tilly waits hereIt waits for the person who asked it. Sign in as that person to see it. If somebody else signs in, it is deleted.Sign in to see itDelete it");
+    await press("Delete it");
+    expect(sessionStorage.getItem("tonightly.ask.held")).not.toContain("quiet");
+    expect(document.activeElement!.textContent).toBe("The question is deleted.");
+    expectUnseen();
+    // Nor when its person signs in after all.
+    signedIn();
+    await go("/ask?h=made-up1", true);
+    await until(() => box.querySelector("#ask-page"));
+    expectUnseen();
+  });
+
+  it("somebody else signs in, on any page: it is deleted, and no frame of the Ask page shows it", async () => {
+    sessionStorage.setItem("tonightly.ask.held", JSON.stringify([{ id: "made-up1", text: Q, owner: ME }]));
+    signedIn("u-someone-else");
+    rows = [row(true)];
+    let seen = 0;
+    const eye = new MutationObserver(() => { if (/quiet dinner/i.test(box.innerHTML) || [...box.querySelectorAll("input")].some((i) => /quiet/i.test(i.value))) seen++; });
+    eye.observe(box, { subtree: true, childList: true, attributes: true, characterData: true });
+    await go("/ask?h=made-up1", true);
+    await until(() => box.querySelector("#ask-page"));
+    eye.disconnect();
+    expect(seen).toBe(0);
+    expect(asks()).toEqual([]);
+    sessionStorage.setItem("tonightly.ask.held", JSON.stringify([{ id: "made-up1", text: Q, owner: ME }, { id: "made-up2", text: "brunch", owner: "u-someone-else" }]));
+    await go("/explore", true);
+    expect(sessionStorage.getItem("tonightly.ask.held")).not.toContain("quiet");
+    expect(sessionStorage.getItem("tonightly.ask.held")).toContain("brunch");
+  });
+
+  it("while nobody knows yet who is signed in, the words are not drawn; then their person has them back in the field", async () => {
+    sessionStorage.setItem("tonightly.ask.held", JSON.stringify([{ id: "made-up1", text: Q, owner: ME }]));
+    signedIn(ME, -1000);
+    let renew!: () => void;
+    reply["/auth/refresh"] = () => new Promise((r) => { renew = () => r(json(200, session())); });
+    await go("/ask?h=made-up1", true);
+    await until(() => renew);
+    await act(async () => renew());
+    await until(card);
+    expect(box.querySelector<HTMLInputElement>("#ask-again")!.value).toBe(Q);
+    expect(box.querySelector("h1")!.textContent).toContain(Q);
+    // A visitor's question is theirs from the sign-in on, also when that ends on the same page.
+    await fromOtherTab(KEY, null);
+    expectUnseen();
+    await until(forPerson);
+  });
+
+  it("a visitor's question that came along through a sign-in is that person's: unseen when the sign-in ends", async () => {
+    await go("/ask");
+    await type("ask-page", Q);
+    await until(card);
+    signedIn();
+    await fromOtherTab(KEY, localStorage.getItem(KEY));
+    await until(() => sessionStorage.getItem("tonightly.ask.held")!.includes(ME));
+    await until(card);
+    await fromOtherTab(KEY, null);
+    expectUnseen();
+    await until(forPerson);
   });
 
   const LOST = "We no longer have that question. Ask it again.";
@@ -810,4 +1005,161 @@ describe("where the focus is", () => {
       delete (Element.prototype as Partial<Element>).scrollIntoView;
     }
   });
+});
+
+describe("what is typed while the page is still coming", () => {
+  const field = (id: string) => box.querySelector<HTMLInputElement>(`#${id}`)!;
+  /** Letters into a field, as a person does it: nothing is sent. */
+  const write = (id: string, words: string) => act(async () => {
+    const i = field(id);
+    i.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(i, words);
+    i.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  /** A slow line: the router changes the page only when the test says so. */
+  function slowly() {
+    const { go: now } = nav;
+    let to: string | null = null;
+    nav.go = (a) => { to = a; };
+    return async () => { nav.go = now; await act(async () => now(to!)); };
+  }
+
+  it.each([["top-ask", "/explore", "top-ask"], ["ask-page", "/ask", "ask-again"], ["top-ask", "/ask", "top-ask"]])("%s on %s: the letters stay, with the focus, and the card is read out instead", async (from, page, to) => {
+    signedIn();
+    await go(page);
+    const arrive = slowly();
+    await type(from, Q);
+    await write(from, "and a bar aft");
+    await arrive();
+    await until(card);
+    expect(field(to).value).toBe("and a bar aft");
+    expect(document.activeElement).toBe(field(to));
+    expect(sessionStorage.getItem("tonightly.ask.held")).toContain(Q);
+    expect([...box.querySelectorAll('[role="status"]')].map((s) => s.textContent)).toContain("Your question to Tilly waits. There is a choice for you below the Ask field.");
+  });
+
+  it("nothing typed since: the field is as before, and the card has the focus and is not read out twice", async () => {
+    signedIn();
+    await go("/explore");
+    await type("top-ask", Q);
+    await until(card);
+    expect(field("top-ask").value).toBe("");
+    expect(field("ask-again").value).toBe(Q);
+    expect(document.activeElement).toBe(card()!.querySelector("h2"));
+    expect(box.textContent).not.toContain("There is a choice for you below");
+  });
+
+  it("the letters of somebody whose sign-in ends go with their question", async () => {
+    signedIn();
+    await go("/ask");
+    await type("ask-page", Q);
+    await until(card);
+    await write("ask-again", "and a bar aft");
+    await fromOtherTab(KEY, null);
+    await until(forPerson);
+    expect(field("ask-again").value).toBe("");
+  });
+});
+
+describe("no address holds the words of a question", () => {
+  /** Every link that stood on the page at any moment: one that is asked for ahead would take the words to our server. */
+  function watchLinks() {
+    const seen: string[] = [];
+    const eye = new MutationObserver(() => { for (const a of box.querySelectorAll("a[href]")) seen.push(decodeURIComponent(decodeURIComponent(a.getAttribute("href")!))); });
+    eye.observe(box, { subtree: true, childList: true, attributes: true });
+    return seen;
+  }
+
+  it.each([["words", `/ask?q=${encodeURIComponent(Q)}`], ["a number and words", `/ask?h=made-up1&q=${encodeURIComponent(Q)}`], ["words twice", `/ask?q=${encodeURIComponent(Q)}&q=more`]])("a link with %s: not in the address, nor in the sign-in link that is asked for ahead", async (_what, to) => {
+    const seen = watchLinks();
+    await go(to, true);
+    await until(card);
+    expect(window.location.search).toMatch(/^\?h=[a-z0-9]+$/);
+    expect(seen.some((h) => h.startsWith("/sign-in?next=/ask"))).toBe(true);
+    expect(seen.join("\n")).not.toContain("quiet");
+    expectHeld();
+  });
+
+  it("a number that is known, and words: the question of the number, and the words go", async () => {
+    signedIn();
+    sessionStorage.setItem("tonightly.ask.held", JSON.stringify([{ id: "made-up1", text: "brunch", owner: ME }]));
+    await go(`/ask?h=made-up1&q=${encodeURIComponent(Q)}`, true);
+    await until(card);
+    expect(window.location.search).toBe("?h=made-up1");
+    expect(box.querySelector<HTMLInputElement>("#ask-again")!.value).toBe("brunch");
+  });
+
+  it("an address to come back to has the number only", async () => {
+    const { backTo } = await import("../src/consumer/session/useHere");
+    expect(backTo("/ask", `?q=${Q}`)).toBe("/ask");
+    expect(backTo("/ask", `?h=made-up1&q=${Q}`)).toBe("/ask?h=made-up1");
+    expect(backTo("/search", "?q=grill")).toBe("/search?q=grill");
+    expect(backTo("/me", "")).toBe("/me");
+  });
+
+  it("what the page loads does not pass its address on", async () => {
+    const rules = await (await import("../next.config")).default.headers!();
+    const of = (path: string) => rules.filter((r) => r.source === "/:path*" || r.source === path).flatMap((r) => r.headers).filter((h) => h.key === "Referrer-Policy").at(-1)!.value;
+    expect(of("/ask")).toBe("strict-origin");
+    expect(of("/explore")).toBe("strict-origin-when-cross-origin");
+  });
+});
+
+describe("a sign-out with a no that is not saved", () => {
+  async function out() {
+    const seen = vi.fn<(out: () => Promise<void>) => void>();
+    const Grab = () => { seen(useSession().signOut); return null; };
+    await close();
+    root = createRoot(box);
+    await act(async () => root!.render(<SessionProvider><Grab /></SessionProvider>));
+    calls = [];
+    await act(async () => seen.mock.lastCall![0]());
+    expect(localStorage.getItem(KEY)).toBeNull();
+  }
+  beforeEach(() => {
+    signedIn();
+    rows = [row(true)];
+    localStorage.setItem("tn.tilly-off", noteFor(ME));
+  });
+
+  it("is tried once more, before the API is told of the sign-out; saved, nothing stays", async () => {
+    await out();
+    expect(saved()).toEqual([expect.objectContaining({ type: "ai_assistant", granted: false })]);
+    expect(calls.findIndex((c) => c.path === "/me/consents" && c.body)).toBeLessThan(calls.findIndex((c) => c.path === "/auth/sign-out"));
+    expect(localStorage.getItem("tn.tilly-off")).toBeNull();
+  });
+
+  it("still not saved: the note stays and does not say whose it is; it holds when they are back, and nobody else gets it", async () => {
+    reply["POST /me/consents"] = down;
+    await out();
+    const left = JSON.stringify([{ ...localStorage }, { ...sessionStorage }]);
+    expect(noWaits(ME)).toBe(true);
+    expect(left).not.toContain(ME);
+    expect(left).not.toContain("Amani");
+    delete reply["POST /me/consents"];
+    calls = [];
+    signedIn("u-someone-else");
+    await go(`/ask?q=${Q}`, true);
+    await until(() => asks().length);
+    expect(saved()).toEqual([]);
+    expect(noWaits(ME)).toBe(true);
+    signedIn();
+    await go("/explore", true);
+    await until(() => localStorage.getItem("tn.tilly-off") === null);
+    expect(saved()).toEqual([expect.objectContaining({ granted: false })]);
+  });
+
+  it("an API that never replies does not keep them signed in for ever", async () => {
+    reply["/me/consents"] = () => new Promise(() => undefined);
+    const real = globalThis.setTimeout;
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((f: () => void, ms?: number, ...a: []) => real(f, ms === 5_000 ? 30 : ms, ...a)) as never);
+    await out();
+    expect(noWaits(ME)).toBe(true);
+  });
+});
+
+it("with no scripts, the line on the home page has the colour of the field's own text", () => {
+  const css = readFileSync(resolve(__dirname, "../src/consumer/consumer.css"), "utf8");
+  const colour = (rule: string) => /[;{ ]color: ([^;]+);/.exec(css.slice(css.indexOf(rule)).split("}")[0]!)?.[1];
+  expect(colour(".c-ask-off {")).toBe(colour(".c-askform input {"));
 });

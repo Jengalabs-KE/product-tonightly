@@ -82,7 +82,7 @@ a:has(> .c-wait) { opacity: 0.6; }
 /* Said where scripts never run. The form wraps for it; with scripts the browser draws none of this. */
 @media (scripting: none) {
   .c-askform { flex-wrap: wrap; }
-  .c-ask-off { flex-basis: 100%; padding-bottom: 0.5rem; font-size: 0.8125rem; }
+  .c-ask-off { flex-basis: 100%; color: var(--text); padding-bottom: 0.5rem; font-size: 0.8125rem; }
 }
 .c-askform-lg { min-height: 4rem; border-radius: 1.25rem; padding: 0 0.5rem 0 1.125rem; box-shadow: var(--shadow-lg); }
 .c-askform-lg input { font-size: 1rem; }

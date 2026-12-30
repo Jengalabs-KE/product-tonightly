@@ -50,13 +50,15 @@ added to an open report moves it up, and earlier words stay in the note, harassm
   tells everyone coming (`what: ["age"]`). An unchanged date, time, address or RSVP deadline is not checked
   again and tells nobody. A changed deadline must be ahead and before the start; a new start must not
   come before the deadline. Guests whose plus-ones were trimmed are told (`what: ["plus_ones"]`).
+  The answer of a guest told no is left as it is; it is trimmed, and they are told, when a host lets them in after all.
 - **18+:** the invite says "18+, bring ID" and asks nothing. The host checks at the door (docs/product/09,
   J10). Someone who told us they are under 18 cannot say they are coming. `party_rsvps.confirmed_18_plus_at`
   holds ticks from older versions of the app; nothing needs it.
 - **Capacity:** `maxGuests` counts accepted going guests plus their plus-ones, behind the party's lock. A guest whose
   account waits to be deleted keeps their places and their row until the day it goes (`stillHere` in `read.ts`), so
-  nothing moves for anybody else and there is room if they keep it. What the host did meanwhile (a no, fewer plus-ones,
-  a call-off) reaches them after they keep the account (`sendHeldPartyNews`). A block takes the answer away for good.
+  nothing moves for anybody else and there is room if they keep it. What had not reached them (a no, fewer plus-ones,
+  a call-off, whenever the host did it) goes out after they keep the account, and also when staff give a paused account
+  back (`sendHeldPartyNews`). After the party only a no or a call-off still does. A block takes the answer away for good.
   Every way places come and go: `test/parties/places-stay.test.ts`.
 - **Still waiting when approval is switched off** (there was no room): the guest's next answer counts as a first answer.
 - **Answers close** at the RSVP deadline, or at the start if there is none.

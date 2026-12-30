@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: a guest who was away hears what the host decided (pxparty3-fix2)
+
+Parties stay switched off. A no, a call-off or fewer plus-ones reaches a guest who keeps their account, whenever the host decided it, and also a guest whose account staff paused and gave back. A guest let in again after a no hears that they can bring fewer. After the party nobody is told to come. One privacy point about the host's guest list is closed. No database step. One choice for the owner has its row in docs/OPEN-ITEMS.md. See `.handover/pxparty3-fix2.md`.
+
 ## 30 Dec 2026: the small findings of the phone sign-up (pxwalk8)
 
 The phone's sign-up reads and works better in many small places, and its last page says what is still on this phone. A code that was refused too often is not offered as just sent. No limit on codes or tries changed. No server code, no database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk8-fix1.md`.

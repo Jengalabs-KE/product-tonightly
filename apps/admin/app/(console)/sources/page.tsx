@@ -4,7 +4,7 @@ import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, show } from "@/src/lib/format.ts";
 import { brandWords } from "@/src/lib/brandWords.ts";
 import { sourceState } from "@/src/lib/sourcequality.ts";
-import { SOURCE_ACTION, inWords } from "@/src/lib/words.ts";
+import { BLOCK_SCOPE, LICENCE_CLASS, OPTOUT_SCOPE, OWN_KIND, PLATFORM, SOURCE_ACTION, SOURCE_TYPE, inWords } from "@/src/lib/words.ts";
 
 export const metadata = { title: "Sources" };
 
@@ -17,6 +17,15 @@ export default async function Sources() {
   const countries = [...new Set(d.cities.map((c) => String(c.country)))];
   const switchValue = (scope: string, key: string) => d.switches.find((s) => s.scope === scope && s.key === key)?.value;
   const scopes = ["global", ...countries.map((c) => `country:${c}`), ...d.cities.map((c) => `city:${String(c.slug)}`)];
+  const region = new Intl.DisplayNames(["en"], { type: "region" });
+  /** "global", "country:KE" and "city:nairobi" as a person says them. */
+  const market = (scope: string) => {
+    if (scope === "global") return "Everywhere";
+    if (/^country:[A-Z]{2}$/.test(scope)) return region.of(scope.slice(8)) ?? scope.slice(8);
+    const city = d.cities.find((c) => `city:${String(c.slug)}` === scope);
+    return city ? String(city.name) : scope.replace(/^city:/, "");
+  };
+  const sourceName = (id: unknown) => brandWords(String(d.sources.find((s) => s.id === id)?.name ?? "a source no longer listed"));
   return (
     <>
       <h1>Sources</h1>
@@ -51,7 +60,7 @@ export default async function Sources() {
             const badge = (v: unknown) => (v === undefined ? <span className="muted">inherits</span> : <span className={`badge ${v === true ? "warn" : "ok"}`}>{v === true ? "on" : "off"}</span>);
             return (
               <tr key={scope}>
-                <td>{scope}</td>
+                <td>{market(scope)}</td>
                 <td>{badge(rt)}</td>
                 <td>{badge(vs)}</td>
                 <td>{badge(switchValue(scope, "own_review_text"))}</td>
@@ -108,10 +117,11 @@ export default async function Sources() {
                 <td>
                   <strong>{brandWords(String(s.name))}</strong>
                   <div className="small muted">
-                    {String(s.type)} · <code>{String(s.key)}</code> {s.url_or_handle ? `· ${String(s.url_or_handle)}` : ""}
+                    {inWords(SOURCE_TYPE, s.type)}
+                    {/^https?:\/\//.test(String(s.url_or_handle)) || (s.type === "social_account" && s.url_or_handle) ? ` · ${String(s.url_or_handle)}` : ""}
                   </div>
                 </td>
-                <td>{String(s.licence_class)}</td>
+                <td>{inWords(LICENCE_CLASS, s.licence_class)}</td>
                 <td>
                   {show(s.risk_tier)} <span className="small muted">{TIER[Number(s.risk_tier)] ?? ""}</span>
                 </td>
@@ -185,18 +195,15 @@ export default async function Sources() {
               const s = d.sources.find((x) => x.id === o.source_id);
               const markets = Object.entries((s?.market_switches ?? {}) as Record<string, boolean>)
                 .filter(([, on]) => on)
-                .map(([k]) => k);
+                .map(([k]) => market(k));
               const state = !s ? "unknown" : s.opted_out ? "opted out" : s.paused ? "paused" : "on";
               return (
                 <tr key={String(o.source_id)} data-own-source={String(s?.key ?? o.source_id)}>
                   <td>
-                    <strong>{String(s?.name ?? o.source_id)}</strong>
-                    <div className="small muted">
-                      <code>{String(s?.key ?? "")}</code>
-                    </div>
+                    <strong>{sourceName(o.source_id)}</strong>
                   </td>
-                  <td>{String(o.platform)}</td>
-                  <td>{((o.kinds ?? []) as string[]).join(", ")}</td>
+                  <td>{inWords(PLATFORM, o.platform)}</td>
+                  <td>{((o.kinds ?? []) as string[]).map((k) => inWords(OWN_KIND, k)).join(", ")}</td>
                   <td>{String(o.credit_label)}</td>
                   <td>{markets.length === 0 ? <span className="muted">none</span> : markets.join(", ")}</td>
                   <td>{o.onboarded ? "yes" : "no"}</td>
@@ -223,7 +230,7 @@ export default async function Sources() {
                 d.own.decisions.map((x) => (
                   <tr key={String(x.id)}>
                     <td>{formatTime(x.decided_at as string)}</td>
-                    <td>{String(d.sources.find((s) => s.id === x.source_id)?.key ?? x.source_id)}</td>
+                    <td>{sourceName(x.source_id)}</td>
                     <td>{inWords(SOURCE_ACTION, x.action)}</td>
                     <td>{String(x.reason)}</td>
                   </tr>
@@ -242,8 +249,8 @@ export default async function Sources() {
                 d.own.blocks.map((b) => (
                   <tr key={String(b.id)}>
                     <td>{formatTime(b.created_at as string)}</td>
-                    <td>{String(b.scope)}</td>
-                    <td>{String(b.platform)}</td>
+                    <td>{inWords(BLOCK_SCOPE, b.scope)}</td>
+                    <td>{inWords(PLATFORM, b.platform)}</td>
                     <td>{show(b.item_kind)}</td>
                     <td>
                       <code>{String(b.place_id ?? b.event_id ?? "—")}</code>
@@ -270,7 +277,7 @@ export default async function Sources() {
                   .filter((s) => s.type === "own")
                   .map((s) => (
                     <option key={String(s.id)} value={String(s.id)}>
-                      {String(s.name)} ({String(s.key)})
+                      {brandWords(String(s.name))}
                     </option>
                   ))}
               </select>
@@ -318,7 +325,7 @@ export default async function Sources() {
                     .filter((s) => s.key !== "staff")
                     .map((s) => (
                       <option key={String(s.id)} value={String(s.id)}>
-                        {brandWords(String(s.name))} ({String(s.key)})
+                        {brandWords(String(s.name))}
                       </option>
                     ))}
                 </select>
@@ -350,7 +357,7 @@ export default async function Sources() {
                   <td>
                     <code>{String(o.pattern)}</code>
                   </td>
-                  <td>{String(o.scope)}</td>
+                  <td>{inWords(OPTOUT_SCOPE, o.scope)}</td>
                   <td>{formatTime(o.since as string)}</td>
                 </tr>
               ))

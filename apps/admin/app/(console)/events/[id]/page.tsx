@@ -5,7 +5,7 @@ import { eventDetail, staffNames } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, money, show } from "@/src/lib/format.ts";
 import { brandWords } from "@/src/lib/brandWords.ts";
-import { EVENT_STATUS, LISTING_STATUS, inWords } from "@/src/lib/words.ts";
+import { EVENT_STATUS, FIELD_NAME, LISTING_STATUS, inWords } from "@/src/lib/words.ts";
 
 export const metadata = { title: "Event" };
 
@@ -17,6 +17,14 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
   if (!d) notFound();
   const e = d.event;
   const who = (uid: unknown) => (typeof uid === "string" ? (names[uid] ?? `staff ${uid.slice(0, 8)}`) : "system");
+  const fact = (k: string): React.ReactNode => {
+    const v = e[k];
+    if (k.endsWith("_at") || k === "last_checked") return formatTime(v as string | null);
+    if (k === "category") return inWords({}, v);
+    if (k === "series_id") return v ? String(d.series.find((s) => s.id === v)?.title ?? "in a series") : "—";
+    if (k === "performers" && Array.isArray(v)) return v.length ? v.join(", ") : "—";
+    return show(v);
+  };
   return (
     <>
       <div className="spread">
@@ -80,8 +88,8 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
             <tbody>
               {["category", "starts_at", "ends_at", "venue_text", "organiser_name", "ticket_url", "age_limit", "dress_code", "performers", "description", "series_id", "last_checked"].map((k) => (
                 <tr key={k}>
-                  <td className="muted">{k}</td>
-                  <td>{k.endsWith("_at") || k === "last_checked" ? formatTime(e[k] as string | null) : show(e[k])}</td>
+                  <td className="muted">{inWords(FIELD_NAME, k)}</td>
+                  <td>{fact(k)}</td>
                 </tr>
               ))}
             </tbody>

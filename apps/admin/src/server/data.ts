@@ -102,16 +102,20 @@ export async function homeCounts(staff: Staff): Promise<HomeCounts> {
   return out;
 }
 
+/** Brackets, commas, * and every kind of quote mark, straight or curly. */
+const ANY_ONE = /[(),*'‘’"“”]/g;
+
 /**
- * A typed search as the words themselves. %, _ and \ mean themselves. A bracket or comma stands for any
- * one sign, so a name holding one is found, unless nothing but such signs was typed (which would then
- * match everything). PostgREST reads * as %, so it too stands for one sign, and alone it finds nothing.
+ * A typed search as the words themselves. %, _ and \ mean themselves, and many spaces are one. A bracket,
+ * comma or quote mark stands for any one sign, so a name holding one (straight or curly) is found, unless
+ * nothing but such signs and spaces was typed (which would then match nearly everything). PostgREST reads
+ * * as %, so it too stands for one sign, and alone it finds nothing.
  */
 export function searchTerm(v: string): string {
-  const typed = v.trim();
+  const typed = v.trim().replace(/\s+/g, " ");
   const literal = typed.replace(/[\\%_]/g, "\\$&");
-  const words = /[^(),*]/.test(typed);
-  return words ? literal.replace(/[(),*]/g, "_") : literal.replace(/\*/g, "\\_");
+  const words = typed.replace(ANY_ONE, "").trim() !== "";
+  return words ? literal.replace(ANY_ONE, "_") : literal.replace(/\*/g, "\\_");
 }
 
 // X1 Queue ----------------------------------------------------------------------------------------

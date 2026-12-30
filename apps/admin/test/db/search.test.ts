@@ -33,3 +33,27 @@ describe("a search typed on the console", () => {
     for (const signs of ["%%", "__", '""', "''", "\\\\", "((", ",,", "**"]) expect(await found(signs), signs).toEqual([]);
   });
 });
+
+/** pxwalk15 round 2, #1 and #2. */
+describe("a name copied from somewhere else", () => {
+  const PAIRS: [string, string][] = [
+    ["Made-up Ann\u2019s Corner", "Ann's Corner"],
+    ["Made-up Ann's Place", "Ann\u2019s Place"],
+    ["Made-up \u201cCurly\u201d Yard", '"Curly" Yard'],
+    ['Made-up "Quoted" House', "\u201cQuoted\u201d House"],
+  ];
+  const all = [...NAMES, ...PAIRS.map(([n]) => n)];
+  const matched = async (q: string) => (await db.query<{ n: string }>("select n from unnest($1::text[]) n where n ilike $2", [all, `%${searchTerm(q)}%`])).rows.map((r) => r.n);
+
+  it.each(PAIRS)("finds %s when %s is typed", async (name, typed) => {
+    expect(await matched(typed)).toContain(name);
+  });
+
+  it("finds a name typed with two spaces or a tab for one", async () => {
+    expect(await matched("Made-up  Plain \t Room")).toEqual(["Made-up Plain Room"]);
+  });
+
+  it("finds nothing for signs that stand for any one, with only spaces between them", async () => {
+    for (const signs of ["( )", "( ( (", ", ,", '" "', "\u2019 \u2019", "* *"]) expect(await matched(signs), signs).toEqual([]);
+  });
+});

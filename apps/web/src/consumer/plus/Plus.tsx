@@ -29,6 +29,16 @@ export function ExampleTag({ t = TIERS }: { t?: TierSettings }) {
   return <Badge tone="warning">Example</Badge>;
 }
 
+/** The tag with what it means, on one row so it does not stretch across the page. */
+function ExampleLine({ t }: { t: TierSettings }) {
+  return (
+    <div className="c-wrap-row" style={{ gap: "0.5rem" }}>
+      <ExampleTag t={t} />
+      {!t.decided ? <Text variant="caption" color="muted" as="p">Prices and limits are examples, not decided yet</Text> : null}
+    </div>
+  );
+}
+
 /* ---------------- plus-compare ---------------- */
 
 export function PlusCompareView({ t = TIERS }: { t?: TierSettings }) {
@@ -41,10 +51,7 @@ export function PlusCompareView({ t = TIERS }: { t?: TierSettings }) {
   return (
     <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "1.5rem", maxWidth: 640 }} data-testid="plus-compare">
       <Text variant="title-1" as="h1">Plansy plans</Text>
-      <div className="c-wrap-row" style={{ gap: "0.5rem" }}>
-        <ExampleTag t={t} />
-        {!t.decided ? <Text variant="caption" color="muted" as="p">Prices and limits are examples, not decided yet</Text> : null}
-      </div>
+      <ExampleLine t={t} />
       <table className="c-panel-flat" style={{ width: "100%", borderCollapse: "collapse" }} data-testid="compare-table">
         <thead>
           <tr>
@@ -61,6 +68,7 @@ export function PlusCompareView({ t = TIERS }: { t?: TierSettings }) {
           ))}
         </tbody>
       </table>
+      {t.group.shown ? <Text variant="caption" color="muted" as="p">Group is meant for the person who organises. It can&apos;t be chosen yet.</Text> : null}
       <Text variant="caption" color="muted" as="p">{FAIR_RANKING_LINE}</Text>
       <Link href={plusHref.upgrade} className="tn-btn" style={LINK} data-testid="choose-plus">Choose Plus</Link>
     </div>
@@ -79,8 +87,8 @@ export function PlusUpgradeView({ t = TIERS, initial = "month" }: { t?: TierSett
   return (
     <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "1.5rem", maxWidth: 640 }} data-testid="plus-upgrade">
       <Text variant="title-1" as="h1">Plansy Plus</Text>
-      <ExampleTag t={t} />
       <Text variant="title-3" as="p">More Tilly, bigger plans</Text>
+      <ExampleLine t={t} />
       <fieldset className="c-stack" style={{ border: 0, padding: 0, margin: 0, gap: "0.5rem" }}>
         <legend className="tn-sr">How to pay</legend>
         {options.map((o) => (
@@ -112,6 +120,14 @@ export function PlusNotOpenView() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const signedIn = state.status === "signed-in";
+  // Whether they told us before. `null` until the server answers; the button waits for it.
+  const [noted, setNoted] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!signedIn) return;
+    let gone = false;
+    api.call("getMyPlan").then((p) => !gone && setNoted(!!p.notifyWhenOpenAt), () => !gone && setNoted(false));
+    return () => { gone = true; };
+  }, [api, signedIn]);
   // Saves a date on the account and sends nothing; no message is promised, the plan page says it is noted.
   const remember = async () => {
     setBusy(true);
@@ -128,9 +144,13 @@ export function PlusNotOpenView() {
   return (
     <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "3rem", maxWidth: 520, textAlign: "center" }} data-testid="plus-not-open">
       <Text variant="title-1" as="h1">Payment is not open yet</Text>
-      <Text variant="body" color="muted" as="p">Plus isn&apos;t on sale yet. Nothing has been charged. You can tell us you&apos;re interested.</Text>
+      <Text variant="body" color="muted" as="p">Plus isn&apos;t on sale yet. Nothing has been charged.{signedIn && noted ? "" : " You can tell us you're interested."}</Text>
       {err ? <Notice tone="error">{err}</Notice> : null}
-      {signedIn ? <Button full loading={busy} onClick={() => void remember()} data-testid="notify-when-open">I&apos;m interested</Button> : null}
+      {signedIn && noted ? <Notice tone="success">We&apos;ve noted your interest.</Notice> : null}
+      {signedIn && !noted ? <Button full loading={busy || noted === null} onClick={() => void remember()} data-testid="notify-when-open">I&apos;m interested</Button> : null}
+      {state.status === "signed-out" ? (
+        <Link href={`/sign-in?next=${encodeURIComponent(plusHref.notOpen)}`} className="tn-btn" style={{ ...LINK, justifyContent: "center" }} data-testid="notify-sign-in">Sign in to say you&apos;re interested</Link>
+      ) : null}
       <Link href="/" className="tn-t-label" style={{ ...LINK, justifyContent: "center" }}>Back to Plansy</Link>
     </div>
   );
@@ -182,8 +202,26 @@ export function MePlan() {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let gone = false;
-    api.call("getMyPlan").then((p) => !gone && setPlan(p), () => !gone && setFailed(true));
-    return () => { gone = true; };
+    let latest = 0;
+    let shown = false;
+    // A failed second read keeps the count already on the page.
+    const load = () => {
+      const mine = ++latest;
+      api.call("getMyPlan").then(
+        (p) => {
+          if (gone || mine !== latest) return;
+          shown = true;
+          setPlan(p);
+          setFailed(false);
+        },
+        () => { if (!gone && mine === latest && !shown) setFailed(true); },
+      );
+    };
+    // An ask made in another tab is counted when this one is looked at again.
+    const back = () => { if (document.visibilityState === "visible") load(); };
+    load();
+    document.addEventListener("visibilitychange", back);
+    return () => { gone = true; document.removeEventListener("visibilitychange", back); };
   }, [api]);
   return <MePlanView plan={plan} failed={failed} />;
 }
@@ -192,21 +230,24 @@ export function MePlan() {
  * tilly-limit on the web: shown when Tilly says today's asks are used. No number is shown unless the
  * caller passes the one the server keeps. Plus is offered to members only, a new account to visitors only;
  * a signed-in web guest (`guest`) has the full daily asks already, so they are offered neither.
+ * `said`: Tilly's line above the panel already says the asks are used, so the panel does not.
  */
-export function TillyLimitPanel({ t = TIERS, perDay, member = false, guest = false }: { t?: TierSettings; perDay?: number | null; member?: boolean; guest?: boolean }) {
+export function TillyLimitPanel({ t = TIERS, perDay, member = false, guest = false, said = false }: { t?: TierSettings; perDay?: number | null; member?: boolean; guest?: boolean; said?: boolean }) {
   const known = typeof perDay === "number" && Number.isFinite(perDay) && perDay > 0;
   return (
-    <section className="c-panel-flat c-stack" aria-labelledby="tilly-limit-h" data-testid="tilly-limit">
-      <div className="c-wrap-row" style={{ gap: "0.5rem" }}>
-        <Text variant="title-3" as="h2" id="tilly-limit-h">{known ? `You've used today's ${perDay} asks` : "You've used today's asks"}</Text>
-        {known ? <ExampleTag t={t} /> : null}
-      </div>
-      <Text variant="body" as="p">Tilly answers again from midnight. Your plans keep working: voting, deciding, inviting and Book by tap don&apos;t use asks.</Text>
+    <section className="c-panel-flat c-stack" aria-labelledby={said ? undefined : "tilly-limit-h"} aria-label={said ? "What still works" : undefined} data-testid="tilly-limit">
+      {said ? null : (
+        <div className="c-wrap-row" style={{ gap: "0.5rem" }}>
+          <Text variant="title-3" as="h2" id="tilly-limit-h">{known ? `You've used today's ${perDay} asks` : "You've used today's asks"}</Text>
+          {known ? <ExampleTag t={t} /> : null}
+        </div>
+      )}
+      <Text variant="body" as="p">{said ? "" : "Tilly answers again from midnight. "}Your plans keep working: voting, deciding, inviting and Book by tap don&apos;t use asks.</Text>
       <div className="c-wrap-row" style={{ gap: "1rem" }}>
         {member
           ? t.plusOnSale ? <Link href={plusHref.compare} className="tn-btn" style={LINK} data-testid="limit-get-plus">{`Get ${t.plus.asksPerDay} asks a day with Plus`}</Link> : null
           : guest ? null : <Link href="/sign-in?mode=create&next=%2Fask" className="tn-btn" style={LINK} data-testid="limit-sign-in">Create a free account for more asks</Link>}
-        <Link href="/plans" className="tn-t-label" style={LINK}>Back to my plan</Link>
+        {member || guest ? <Link href="/plans" className="tn-t-label" style={LINK}>Back to my plan</Link> : null}
       </div>
     </section>
   );

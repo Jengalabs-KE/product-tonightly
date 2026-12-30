@@ -383,6 +383,10 @@ class PoliteFetcher:
                 if self._off_host(url):
                     raise Blocked(f"{start}: redirects to another host ({_bare(urlsplit(url).hostname or '')}); "
                                   "not followed, and that host is not asked")
+                # "Changed since?" was asked about the first page. The page behind the forward may be another one, and
+                # its "no" would say nothing about the facts we keep: it is read in full.
+                headers = {k: v for k, v in (headers or {}).items()
+                           if k.lower() not in ("if-none-match", "if-modified-since")} or None
                 continue
             if resp.status >= 400:
                 raise FetchError(f"{url}: HTTP {resp.status}", status=resp.status)

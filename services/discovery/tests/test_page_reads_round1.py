@@ -141,6 +141,7 @@ def test_an_answer_kept_for_the_run_is_dated_when_the_site_gave_it(tmp_path):
     w = World(tmp_path)
     w.event("a", SOON)
     w.place()
+    w.facts_from(HTML)  # round 2: only the page that the facts came from gives them a new date
     store, f = w.process()
     f.get(PAGE)  # early in a long run
     w.at += 5 * HOUR
@@ -176,7 +177,9 @@ def test_gone_is_an_answer(tmp_path, code):
     w = World(tmp_path, {PAGE: (code, "")})
     w.event("a", SOON)
     [r] = recheck(w)
-    assert r.after == str(EventStatus.REMOVED) and datetime.fromisoformat(w.seed.get("evt_a")["last_checked"]) == START
+    row = w.seed.get("evt_a")
+    assert r.after == str(EventStatus.REMOVED) and datetime.fromisoformat(row["checked_at"]) == START
+    assert datetime.fromisoformat(row["last_checked"]) == NOW  # round 2: a page that is gone gave no price and no time
 
 
 @pytest.mark.parametrize("code,said", [(404, False), (410, False), (500, None), (400, None), (503, None)])
@@ -586,7 +589,7 @@ def test_a_merged_event_is_as_old_as_the_facts_it_shows(tmp_path):
     shown = merge_items([listing, partner], "x", NOW, 1.0, []).item
     assert (shown.price_min, shown.last_checked) == (1000, old)
     # The older record gives nothing a person goes by: the fresh one says how old the facts are.
-    bare = replace(listing, id="bare", last_checked=old, start=None, venue_name=None, price_min=None)
+    bare = replace(listing, id="bare", last_checked=old, start=None, venue_name=None, price_min=None, performers=[])
     assert merge_items([replace(partner, last_checked=new), bare], "x", NOW, 1.0, []).item.last_checked == new
 
 

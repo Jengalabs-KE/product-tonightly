@@ -1223,7 +1223,8 @@ export class Finder {
 
     const trust = liveTrust(f);
     const now = this.d.clock.now();
-    const seenAt = f.sources[0]!.seenAt;
+    // Its facts may come from any of its pages, so the option is as old as the oldest of them.
+    const seenAt = f.sources.map((s) => s.seenAt).reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a));
     const sources: SourceLink[] = f.sources.map((s) => ({ url: s.url, label: SOURCE_LABEL[s.sourceType], seenAt: s.seenAt }));
     const actions: OptionAction[] = [{ kind: 'plan_this' }];
     const ticket = f.sources.find((s) => s.sourceType === 'ticketing');

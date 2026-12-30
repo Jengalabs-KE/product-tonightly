@@ -19,7 +19,8 @@ links, and it is never asked "has this changed?" (no ETag, no Last-Modified).
 
 Every remembered item carries the time when it was read from the page (`fetched_at`), and is replayed with
 that time. A 304 is an answer of the page itself, so it moves the time on. Nothing else does: not another
-job's read, not a read that failed, not a sitemap date.
+job's read, not a read that failed, not a sitemap date. A re-check moves it only when the page is
+the very page the facts came from (`read_again`). An address that forwards is always read in full.
 
 What is remembered is facts after the privacy rules: no page text, no description, no picture, no
 organiser that may be a person.
@@ -38,8 +39,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Callable
 
-from .fetch import FetchError, ReadRecently, Response
-from .models import ItemKind, RawItem, SourceType
+from .fetch import FetchError, ReadRecently, Response, _address
+from .models import Item, ItemKind, RawItem, SourceType
 from urllib.parse import urlsplit, urlunsplit
 
 with warnings.catch_warnings():
@@ -78,6 +79,24 @@ def content_hash(resp: Response) -> str:
         blocks = [re.sub(r"\s+", "", b) for b in _LD.findall(body)]
         basis = main_text(body) + "\n" + "\n".join(sorted(blocks))
     return hashlib.sha256(basis.encode()).hexdigest()
+
+
+_NOT_SEEN = re.compile(r"<!--.*?-->|<script\b.*?</script>|<style\b.*?</style>|<[^>]+>", re.S | re.I)
+
+
+def page_mark(resp: Response) -> str:
+    """The mark of all a person can read on a page, plus its structured data. `content_hash` leaves out side columns
+    and everything after the first 12,000 characters; a price may stand there, so it cannot confirm facts."""
+    body = resp.text or ""
+    blocks = [re.sub(r"\s+", " ", b) for b in _LD.findall(body)]
+    return hashlib.sha256("\n".join([" ".join(_NOT_SEEN.sub(" ", body).split()), *blocks]).encode()).hexdigest()
+
+
+def _validators(resp: Response, url: str) -> tuple[str | None, str | None]:
+    """(ETag, Last-Modified) to keep. Those of a page behind a forward belong to another address: none."""
+    if resp.final_url and _address(resp.final_url) != _address(url):
+        return None, None
+    return resp.headers.get("etag"), resp.headers.get("last-modified")
 
 
 def read_time(resp: Response | None, now: datetime) -> datetime:
@@ -340,9 +359,28 @@ class PageStates:
         h = content_hash(resp)
         same = st is not None and st.content_hash == h
         self.count(source_id, "same_text" if same else "changed")
-        self.save(PageState(url, source_id, resp.headers.get("etag"), resp.headers.get("last-modified"), None, h, [],
+        self.save(PageState(url, source_id, *_validators(resp, url), None, h, [],
                             RECHECK_PARSER, None, key), read_time(resp, now), changed=not same)
         return ("same_text" if same else "changed"), resp
+
+    def read_again(self, members: list[Item], url: str, resp: Response | None) -> set[str]:
+        """Whose facts a re-check has just seen again: the records that were read from this page, when the page is
+        still the one they were read from. `resp` None: a 304 to our own question (`check`), so the page is the one
+        we asked about. Nothing kept to compare with: nobody's."""
+        st = self.get(url)
+        if st is None:
+            return set()
+        if resp is not None:
+            mark = page_mark(resp)
+            seen = [d for d in st.items if d.get("page") == mark]
+        else:
+            asked = self.get(url, state_key=recheck_key(url))
+            tag = "etag" if asked is not None and (asked.etag or st.etag) else "last_modified"
+            same = asked is not None and getattr(asked, tag) and getattr(asked, tag) == getattr(st, tag)
+            seen = st.items if same else []
+        read = {(d["source"], d["url"], d.get("external_id"), _as_dt(d["fetched_at"])) for d in seen if d.get("fetched_at")}
+        return {m.id for m in members if m.sources
+                and (m.sources[0].source, m.sources[0].url, m.sources[0].external_id, m.sources[0].fetched_at) in read}
 
     def remember_links(self, source_id: str, listing: str, links: list[str], now: datetime) -> None:
         """The event links last read from a listing page (URLs on that site only, no page text)."""
@@ -453,9 +491,10 @@ class PageStates:
         waiting = self.extractor is not None and url in self.extractor.waiting_urls
         # A page whose reading is still with the model is not marked as read, so the reading is used next time.
         feed = _is_feed(resp.text or "")  # read in full every night, so nothing to ask "has this changed?" with
-        new = PageState(url, source_id, None if feed else resp.headers.get("etag"),
-                        None if feed else resp.headers.get("last-modified"), None if feed else lastmod,
-                        None if waiting else h, [_raw_to_json(cache_form(i, city)) for i in items], parser_version)
+        etag, modified = (None, None) if feed else _validators(resp, url)
+        mark = {} if feed else {"page": page_mark(resp)}  # which page gave these facts, for the re-check
+        new = PageState(url, source_id, etag, modified, None if feed else lastmod, None if waiting else h,
+                        [{**_raw_to_json(cache_form(i, city)), **mark} for i in items], parser_version)
         self.leave_out(new, city, now)
         self.save(new, at, changed=st is None or st.content_hash != h)
         return items

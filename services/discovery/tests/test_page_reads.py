@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import threading
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -71,6 +72,13 @@ class World:
     def place(self, url=PAGE):
         self._save(Place(id="plc_a", name="Marula Hall", category="bars", website=url, sources=[self.link(url)], first_seen=NOW,
                          last_checked=NOW))
+
+    def facts_from(self, html=HTML, url=PAGE, headers=None):
+        """The facts of what `event` and `place` saved were read (at NOW) from this very page."""
+        page = Response(url=url, status=200, text=html, content_type="text/html", final_url=url, headers=headers or {}, read_at=NOW)
+        reader = type("Reader", (), {"get": staticmethod(lambda *a, **k: page)})
+        PageStates(self.seed).read(reader, "ticketing:partner", url, lambda r: [replace(raw(url), external_id=None)], NOW)
+        self.seed.db.commit()
 
     @staticmethod
     def link(url):

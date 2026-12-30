@@ -887,6 +887,11 @@ class Store:
         ).fetchall()
         return [item_from_json(json.loads(r["payload"])) for r in rows]
 
+    def last_looks(self) -> dict[str, datetime]:
+        """When a re-check last got an answer about each item, whatever the page said. Not the date of the facts."""
+        rows = self.db.execute("select id, checked_at from discovery_items where checked_at is not null").fetchall()
+        return {r[0]: _dt(r[1]) for r in rows}
+
     def live_items(self) -> list[dict[str, Any]]:
         return [dict(r) for r in self.db.execute("select * from discovery_items where visibility='live'").fetchall()]
 

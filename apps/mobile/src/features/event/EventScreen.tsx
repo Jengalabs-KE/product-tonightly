@@ -13,6 +13,7 @@ import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { Appear, Button, IconButton, List, Notice, Photo, Pressable, ProofLine, Segmented, SharedPhoto, Skeleton, Surface, TAP, Tag, Text, TrustMark, radius, space, typeStyle, useTheme } from "@/src/ui";
 import { LoadFailed } from "../plan/ui/LoadFailed";
+import { HALF } from "../plan/ui/Button";
 import { GonePage } from "../place/GonePage";
 import { useLowData } from "../explore/hub/lowData";
 import { LowDataBanner } from "../settings/LowDataParts";
@@ -137,7 +138,9 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
   const takes = useTakesTab({ target: { eventId: event.id }, where: event.title, on: tab === "takes" });
   const fade = useTabFade(tab);
   const theme = useTheme();
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width } = useWindowDimensions();
+  // On a narrow phone the two buttons keep their words on one line, without the pictures.
+  const narrow = width < 360;
   // Two lines of the venue's name and address, held before they are known, so nothing under them moves.
   const venueHeight = 2 * (typeStyle(theme, "body").lineHeight ?? 22) * fontScale;
   const plans = useAsync(`plans:${who}`, () => (signedIn ? api.call("listPlans") : Promise.resolve({ plans: [] })));
@@ -309,19 +312,19 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
         />
       </View>
       {hasBar ? (
-        <View style={{ flexDirection: "row", gap: space[3], paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], backgroundColor: c.bg, borderTopWidth: 0.5, borderTopColor: c.hair }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[3], paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], backgroundColor: c.bg, borderTopWidth: 0.5, borderTopColor: c.hair }}>
           {plannable ? (
-            <View style={{ flex: 1 }}>
+            <View style={HALF}>
               {open.length ? (
-                <Button full icon="paper-plane-tilt" label={`Pitch ${event.title} to a plan, or start a new plan`} onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button>
+                <Button full icon={narrow ? undefined : "paper-plane-tilt"} label={`Pitch ${event.title} to a plan, or start a new plan`} onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button>
               ) : (
-                <Button full icon="users-three" onPress={() => router.push(`/crew/pick/new-plan?eventId=${event.id}` as never)} testID="plan-this">Plan this</Button>
+                <Button full icon={narrow ? undefined : "users-three"} onPress={() => router.push(`/crew/pick/new-plan?eventId=${event.id}` as never)} testID="plan-this">Plan this</Button>
               )}
             </View>
           ) : null}
           {ticket ? (
-            <View style={{ flex: 1 }}>
-              <Button kind={plannable ? "tinted" : "filled"} full icon="ticket" disabled={event.status === "cancelled" || ended} onPress={() => void getTickets()} testID="get-tickets">
+            <View style={HALF}>
+              <Button kind={plannable ? "tinted" : "filled"} full icon={narrow ? undefined : "ticket"} disabled={event.status === "cancelled" || ended} onPress={() => void getTickets()} testID="get-tickets">
                 {event.status === "sold_out" ? "Sold out: see the page" : "Get tickets"}
               </Button>
             </View>

@@ -4,7 +4,7 @@
  */
 import { allGoneText, comingGuests, comingOf, placeShutNotice } from "@tonightly/contracts";
 import { AvatarStack, Card, Chip, ChipRow, Countdown, Icon, MyBubble, Notice, Sheet, Text, TextField, TillyBubble, TimeRangeSlider, useTheme } from "@tonightly/ui-native";
-import { Button } from "../ui/Button";
+import { Button, HALF, PAIR } from "../ui/Button";
 import { Pressable, useHaptics } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -123,10 +123,10 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
 
   const canVote = pitchCount > 0 && !inJoinAndPitch(plan);
   const bottom = open ? (
-    <View style={{ flexDirection: "row", gap: 8 }}>
+    <View style={PAIR}>
       {/* The one filled button is what the plan needs now: a place to vote on, then the vote (F23). */}
-      <Button variant={canVote ? "secondary" : "primary"} style={{ flex: 1 }} icon="plus" iconWeight="bold" onPress={() => router.push(`/plan/${plan.id}/pitch` as never)} testID="go-pitch">Pitch</Button>
-      <Button variant={canVote ? "primary" : "secondary"} style={{ flex: 1 }} disabled={pitchCount === 0} onPress={() => router.push(`/plan/${plan.id}/vote` as never)} testID="go-huddle">
+      <Button variant={canVote ? "secondary" : "primary"} style={HALF} icon="plus" iconWeight="bold" onPress={() => router.push(`/plan/${plan.id}/pitch` as never)} testID="go-pitch">Pitch</Button>
+      <Button variant={canVote ? "primary" : "secondary"} style={HALF} disabled={pitchCount === 0} onPress={() => router.push(`/plan/${plan.id}/vote` as never)} testID="go-huddle">
         {inJoinAndPitch(plan) ? "See the places" : "Vote"}
       </Button>
     </View>
@@ -342,9 +342,9 @@ function TimeAnswer({ q, d, agreed, setAgreeing }: { q: UsePlan; d: PlanBundle; 
       {!agreed ? (
         <View aria-label="Does this time work for you?" style={{ gap: 8 }}>
           <Button variant={chosen === "works" ? "secondary" : "ghost"} full icon="check" label={chosen === "works" ? "Works for me, your answer" : undefined} onPress={() => answer("works")} testID="time-works">Works for me</Button>
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <Button variant={chosen === "other_time" ? "secondary" : "ghost"} size="sm" style={{ flex: 1 }} icon="clock" label={chosen === "other_time" ? "Another time, your answer" : undefined} onPress={() => setOtherOpen(true)} testID="time-other">Another time</Button>
-            <Button variant={chosen === "cant" ? "secondary" : "ghost"} size="sm" style={{ flex: 1 }} icon="calendar-x" label={chosen === "cant" ? "Can't make it, your answer" : undefined} onPress={() => answer("cant")} testID="time-cant">Can't make it</Button>
+          <View style={PAIR}>
+            <Button variant={chosen === "other_time" ? "secondary" : "ghost"} size="sm" style={{ ...HALF, paddingHorizontal: 8 }} icon="clock" label={chosen === "other_time" ? "Another time, your answer" : undefined} onPress={() => setOtherOpen(true)} testID="time-other">Another time</Button>
+            <Button variant={chosen === "cant" ? "secondary" : "ghost"} size="sm" style={{ ...HALF, paddingHorizontal: 8 }} icon="calendar-x" label={chosen === "cant" ? "Can't make it, your answer" : undefined} onPress={() => answer("cant")} testID="time-cant">Can't make it</Button>
           </View>
         </View>
       ) : (

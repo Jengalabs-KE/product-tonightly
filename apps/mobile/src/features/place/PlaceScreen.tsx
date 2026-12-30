@@ -38,6 +38,7 @@ import { MenuTab, useMyAllergies } from "./MenuTab";
 import { outsideOf, outsideTile, ratingsLinkOf, useTakesTab } from "./ReviewsTab";
 import { useTabFade } from "./tabFade";
 import { PlaceVibes } from "./Vibes";
+import { HALF } from "../plan/ui/Button";
 import { BookingSheetHost, bookingWay, offersBook, openBookingSheet, wayLine } from "../plan/booking";
 import { LoadFailed } from "../plan/ui/LoadFailed";
 import { GonePage } from "./GonePage";
@@ -200,6 +201,8 @@ function OfferCard({ offer }: { offer: Offer }) {
 function PlaceBody({ place, ratings, initialTab, offer, pitchSource }: { place: Place; ratings: PlaceRatings | null; initialTab: Tab; offer: Offer | null; pitchSource: "right_now" | "feed" | "search" | "link_paste" }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  // On a narrow phone the two buttons keep their words on one line, without the pictures.
+  const narrow = width < 360;
   const c = useTheme().colors;
   const router = useRouter();
   const api = useApi();
@@ -388,17 +391,17 @@ function PlaceBody({ place, ratings, initialTab, offer, pitchSource }: { place: 
           maintainVisibleContentPosition={{ disabled: true }}
         />
       </View>
-      <View style={{ flexDirection: "row", gap: space[3], paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], backgroundColor: c.bg, borderTopWidth: 0.5, borderTopColor: c.hair }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[3], paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], backgroundColor: c.bg, borderTopWidth: 0.5, borderTopColor: c.hair }}>
         {notTrading ? (
           <View style={{ flex: 1 }}><Notice tone="plain" icon="info">{place.status === "closed_permanently" ? "This place has closed for good." : place.status === "opening_soon" ? place.opensOn ? `Not open yet: opens ${shortDate(place.opensOn)} (date may change). Save it to hear when it opens.` : "Not open yet." : "This place is closed for now."}</Notice></View>
         ) : open.length ? (
-          <View style={{ flex: 1 }}><Button full icon="paper-plane-tilt" label={open.length === 1 ? `Pitch to ${open[0]!.title ?? "your plan"}` : "Pitch to one of your plans"} onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button></View>
+          <View style={HALF}><Button full icon={narrow ? undefined : "paper-plane-tilt"} label={open.length === 1 ? `Pitch to ${open[0]!.title ?? "your plan"}` : "Pitch to one of your plans"} onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button></View>
         ) : (
-          <View style={{ flex: 1 }}><Button full icon="users-three" onPress={planThis} testID="plan-this">Plan this</Button></View>
+          <View style={HALF}><Button full icon={narrow ? undefined : "users-three"} onPress={planThis} testID="plan-this">Plan this</Button></View>
         )}
         {/* Only a place that takes bookings has "Book" (F4: plan/booking/takes.ts), and planning stays the main thing. */}
         {!offersBook(place) ? null : (
-          <View style={{ flex: 1 }}><Button kind="tinted" full icon="check-circle" onPress={book} testID="book">Book</Button></View>
+          <View style={HALF}><Button kind="tinted" full icon={narrow ? undefined : "check-circle"} onPress={book} testID="book">Book</Button></View>
         )}
       </View>
       <BookingSheetHost />

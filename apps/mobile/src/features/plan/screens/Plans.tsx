@@ -4,7 +4,7 @@ import { Button } from "../ui/Button";
 import { Pressable } from "@tonightly/ui-native/v2";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
@@ -31,14 +31,15 @@ export function planTitle(p: { title: string | null; occasion: PlanSummary["occa
 function PlanRow({ p, onPress }: { p: PlanSummary; onPress: () => void }) {
   const c = useTheme().colors;
   const tag = planTag(p);
+  const { fontScale } = useWindowDimensions();
   const line = [p.planDate ? dayText(p.planDate) : null, `${p.memberCount} ${p.memberCount === 1 ? "person" : "people"}`, p.myState === "out" ? "You can't make it" : null].filter(Boolean).join(" · ");
   return (
     <Pressable role="button" aria-label={`${planTitle(p)}. ${tag.text}. ${line}`} onPress={onPress} testID={`plan-row-${p.id}`}>
       {/* Two lines, one tag (F14): the name and the tag, then the day and how many. */}
       <Card style={{ paddingVertical: 12, paddingLeft: 16, paddingRight: 12, flexDirection: "row", alignItems: "center", gap: 8 }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <View style={{ flex: 1 }}><SharedTitle planId={p.id}><Text variant="title-3" lines={2}>{planTitle(p)}</Text></SharedTitle></View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 2 }}>
+            <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 140 * Math.max(1, fontScale) }}><SharedTitle planId={p.id}><Text variant="title-3" lines={2}>{planTitle(p)}</Text></SharedTitle></View>
             <PlanTag text={tag.text} tone={tag.tone} />
           </View>
           <Text variant="caption" color="muted" style={{ fontSize: 13, lineHeight: 18 }}>{line}</Text>
@@ -122,7 +123,7 @@ export function PlansScreen() {
     const here = kept.plans ?? [];
     return (
       <Screen testID="plans">
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 8, justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
           <Text variant="title-1" heading>Plans</Text>
           {here.length ? <Button size="sm" icon="plus" iconWeight="bold" onPress={() => router.push(NEW_PLAN_PATH as never)} testID="start-plan">Start a plan</Button> : null}
         </View>
@@ -174,7 +175,7 @@ export function PlansScreen() {
 
   return (
     <Screen testID="plans">
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 4, minHeight: 44 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 8, justifyContent: "space-between", alignItems: "center", marginTop: 4, minHeight: 44 }}>
         <Text variant="title-1" heading>Plans</Text>
         {/* Once on a page (F24): an empty list has it in the middle. A list that failed keeps "Try again" as the main button. */}
         {nonePlanned ? null : <Button variant={failedHere ? "secondary" : "primary"} size="sm" icon="plus" iconWeight="bold" onPress={() => router.push(NEW_PLAN_PATH as never)} testID="start-plan">Start a plan</Button>}

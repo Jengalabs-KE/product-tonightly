@@ -78,7 +78,7 @@ async function open(kind: "place" | "event", who: Who, over: Record<string, unkn
 
 const COBALT = "rgb(36, 87, 245)";
 /** The buttons drawn filled in Cobalt: a page has one. */
-const filled = () => screen.getAllByRole("button").filter((b) => getComputedStyle(b).backgroundColor === COBALT).map((b) => b.getAttribute("data-testid"));
+const filled = () => screen.getAllByRole("button").filter((b) => [b, b.firstElementChild].some((e) => e && getComputedStyle(e).backgroundColor === COBALT)).map((b) => b.getAttribute("data-testid"));
 
 const WAYS = [
   { method: "whatsapp", book: true, line: null },

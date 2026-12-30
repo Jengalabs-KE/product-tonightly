@@ -96,9 +96,10 @@ export function ActionTile({ icon, label, onPress, testID, disabled }: { icon: I
   const c = useTheme().colors;
   return (
     <Pressable role="button" aria-label={label} aria-disabled={disabled} disabled={disabled} onPress={onPress} testID={testID}
-      style={{ flex: 1, alignItems: "center", gap: 6, paddingVertical: 12, minHeight: 64, borderRadius: 16, backgroundColor: c["surface-2"], opacity: disabled ? 0.5 : 1 }}>
-      <Icon name={icon} size={22} color={c["primary-text"]} />
-      <Text variant="caption" weight={700}>{label}</Text>
+      style={{ flexGrow: 1, flexBasis: "auto", minWidth: "21%", alignItems: "center", gap: 6, paddingVertical: 12, minHeight: 64, borderRadius: 16, backgroundColor: c["surface-2"] }}>
+      {/* Off is grey words, not faded ones: they stay readable. */}
+      <Icon name={icon} size={22} color={disabled ? c["text-muted"] : c["primary-text"]} />
+      <Text variant="caption" weight={disabled ? 500 : 700} color={disabled ? "muted" : "text"}>{label}</Text>
     </Pressable>
   );
 }

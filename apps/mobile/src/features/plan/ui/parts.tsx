@@ -25,9 +25,10 @@ export function useBack(fallback: string) {
 export function PlanHeader({ title, sub, onBack, right, close, shared }: { title: string; sub?: string | null; onBack?: () => void; right?: ReactNode; close?: boolean; /** The plan's id, on the plan's own page: its title moves there from the row. */ shared?: string }) {
   const words = <Text variant="title-3" heading truncate>{title}</Text>;
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, marginBottom: 8 }}>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, minHeight: 48, marginBottom: 8 }}>
       {onBack ? <IconButton icon={close ? "x" : "caret-left"} label={close ? "Close" : "Back"} onPress={onBack} size={44} /> : null}
-      <View style={{ flex: 1 }}>
+      {/* The name keeps room for its words: with large letters what stands on the right goes under it. */}
+      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 110 }}>
         {shared ? <SharedTitle planId={shared}>{words}</SharedTitle> : words}
         {sub ? <Text variant="caption" color="muted" truncate>{sub}</Text> : null}
       </View>
@@ -107,9 +108,9 @@ export function MemberRow({ m, me, availability, right }: { m: PlanMember; me: b
 export function StatusSteps({ steps }: { steps: Step[] }) {
   const c = useTheme().colors;
   return (
-    <View role="list" aria-label="Plan progress" style={{ flexDirection: "row", gap: 6 }}>
+    <View role="list" aria-label="Plan progress" style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
       {steps.map((s) => (
-        <View key={s.key} accessible role="listitem" aria-label={`${s.label}: ${s.state === "done" ? "done" : s.state === "next" ? "not yet" : s.key === "booked" ? "not yet, in progress" : "now"}`} style={{ flex: 1, gap: 6 }}>
+        <View key={s.key} accessible role="listitem" aria-label={`${s.label}: ${s.state === "done" ? "done" : s.state === "next" ? "not yet" : s.key === "booked" ? "not yet, in progress" : "now"}`} style={{ flexGrow: 1, flexBasis: "auto", minWidth: "17%", gap: 6 }}>
           <View style={{ height: 6, borderRadius: 3, backgroundColor: s.state === "done" ? c.success : s.state === "now" ? c.primary : c.line }} />
           <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
             {s.state === "done" ? <Icon name="check" size={12} weight="bold" color={c.success} /> : null}

@@ -5,7 +5,7 @@
  * `home_safe` notification lands here).
  */
 import { Card, Chip, Notice, Text, TextField, Toggle, useTheme } from "@tonightly/ui-native";
-import { Button } from "../../plan/ui/Button";
+import { Button, HALF, PAIR } from "../../plan/ui/Button";
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
@@ -48,9 +48,9 @@ function Emergency({ top }: { top?: boolean }) {
   return (
     <View style={{ marginTop: top ? 0 : 22, marginBottom: top ? 14 : 0, padding: 14, borderRadius: 14, backgroundColor: c["error-soft"], gap: 8 }} testID="emergency">
       <Text variant="label">In danger? Call for help.</Text>
-      <View style={{ flexDirection: "row", gap: 8 }}>
+      <View style={PAIR}>
         {EMERGENCY_NUMBERS.map((num) => (
-          <Button key={num} style={{ flex: 1, backgroundColor: c.surface, borderColor: c["error-strong"] }} variant="danger" onPress={() => void device.open(telUrl(num))} testID={`call-${num}`}>{`Call ${num}`}</Button>
+          <Button key={num} style={{ ...HALF, backgroundColor: c.surface, borderColor: c["error-strong"] }} variant="danger" onPress={() => void device.open(telUrl(num))} testID={`call-${num}`}>{`Call ${num}`}</Button>
         ))}
       </View>
     </View>

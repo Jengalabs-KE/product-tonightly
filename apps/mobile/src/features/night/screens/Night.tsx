@@ -295,7 +295,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
             </Card>
 
             {v && phase !== "called_off" ? (
-              <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
                 <ActionTile icon="navigation-arrow" label="Directions" onPress={() => setSheet("directions")} testID="act-directions" />
                 {closed ? null : <ActionTile icon="car-simple" label="Ride" onPress={() => setSheet("ride")} testID="act-ride" />}
                 <ActionTile icon="device-mobile" label="Call" disabled={!v.phone} onPress={() => v.phone && void open(telUrl(v.phone), "phone_call")} testID="act-call" />

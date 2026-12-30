@@ -4,7 +4,7 @@
  */
 import { allGoneText, comingGuests, comingOf, TABLE_STATUS_TEXT, voteTotalsVisible } from "@tonightly/contracts";
 import { Avatar, Card, HuddleVote, IconButton, Illustration, Notice, RoundVoteButtons, Sheet, SwipeCard, Text, TillyAvatar, useTheme } from "@tonightly/ui-native";
-import { Button } from "../ui/Button";
+import { Button, HALF, PAIR } from "../ui/Button";
 import { List, useHaptics } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -123,9 +123,9 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
   const actions = !open ? (
     <Button full onPress={() => router.replace(`/plan/${plan.id}/result` as never)}>See what won</Button>
   ) : plan.myRole === "organiser" && !allGone && !joining ? (
-    <View style={{ flexDirection: "row", gap: 8 }}>
-      <Button variant="secondary" style={{ flex: 1 }} onPress={back} testID="done-voting">Done for now</Button>
-      <Button variant={flowHasMain(plan) ? "secondary" : "primary"} style={{ flex: 1 }} icon="check" onPress={() => setLockOpen(true)} testID="lock-now">Lock it now</Button>
+    <View style={PAIR}>
+      <Button variant="secondary" style={{ ...HALF, paddingHorizontal: 14 }} onPress={back} testID="done-voting">Done for now</Button>
+      <Button variant={flowHasMain(plan) ? "secondary" : "primary"} style={{ ...HALF, paddingHorizontal: 14 }} onPress={() => setLockOpen(true)} testID="lock-now">Lock it now</Button>
     </View>
   ) : (
     <Button full onPress={back} testID="done-voting">{voted === votable.length && votable.length ? "Done. Votes saved" : "Done for now"}</Button>

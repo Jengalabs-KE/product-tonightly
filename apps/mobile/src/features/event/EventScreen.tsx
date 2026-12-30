@@ -12,7 +12,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { Appear, Button, IconButton, List, Notice, Photo, Pressable, ProofLine, Segmented, SharedPhoto, Skeleton, Surface, TAP, Tag, Text, TrustMark, radius, space, typeStyle, useTheme } from "@/src/ui";
-import { LoadError } from "../explore/components/Parts";
+import { LoadFailed } from "../plan/ui/LoadFailed";
+import { GonePage } from "../place/GonePage";
 import { useLowData } from "../explore/hub/lowData";
 import { LowDataBanner } from "../settings/LowDataParts";
 import type { ViewFrom } from "../explore/hub/nav";
@@ -35,7 +36,7 @@ const FROM: readonly ViewFrom[] = ["feed", "search", "map", "ask", "plan", "link
 const LABEL_WORDS = {
   verified: "Listed by two sources, or checked by our team.",
   found: "Found on a public page (the organiser's site, a ticket page or social post).",
-  unconfirmed: "Not confirmed yet. Check the organiser's link before you go.",
+  unconfirmed: "Check the organiser's page before you go.",
 } as const;
 
 const STATUS: Record<string, { text: string; tone: "error" | "warning" }> = {
@@ -46,8 +47,8 @@ const STATUS: Record<string, { text: string; tone: "error" | "warning" }> = {
   expected: { text: "Date not confirmed", tone: "warning" },
 };
 
-/** The photo at the top of the page, and the calendar tile that overlaps it. */
-const HERO_HEIGHT = space[16] * 4;
+/** The quiet picture area at the top (no poster in the data yet: 160, F10), and the calendar tile that overlaps it. */
+const HERO_HEIGHT = space[16] * 2 + space[8];
 const DATE_TILE = space[16] + space[3];
 
 /** A booking link we may open: http(s) only (things to do use it; tickets use the stricter webLink). */
@@ -79,7 +80,7 @@ export function EventScreen() {
     return (
       <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + space[2], paddingHorizontal: space.gutter, gap: space[4] }}>
         <IconButton icon="caret-left" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
-        {gone ? <Notice tone="plain" icon="info">This event isn't listed any more. It may have ended or been taken down.</Notice> : <LoadError error={data.error} onRetry={data.reload} />}
+        {gone ? <GonePage title="This event isn't listed any more." body="It may have ended or been taken down." onSearch={() => router.push("/search" as never)} /> : <LoadFailed title="We couldn't load this event" error={data.error} onRetry={data.reload} />}
       </View>
     );
   }
@@ -100,14 +101,20 @@ function EventLoading({ eventId }: { eventId: string }) {
       <View style={{ position: "absolute", top: insets.top + space[2], left: space.gutter }}>
         <IconButton icon="caret-left" onPhoto label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
       </View>
-      <View role="progressbar" aria-label="Loading the event" aria-busy style={{ paddingHorizontal: space.gutter, marginTop: -space[10], gap: space[3] }}>
+      {/* The page's own lines (F20): the date tile, the title, where and when, the tickets, where it came from, the tabs; then the bar. */}
+      <View role="progressbar" aria-label="Loading the event" aria-busy style={{ flex: 1, overflow: "hidden", paddingHorizontal: space.gutter, marginTop: -space[10], gap: space[3] }}>
         {/* The date tile as the card it will be: a grey box would read as part of the poster above it. */}
         <View style={{ width: DATE_TILE, height: DATE_TILE + space[3], borderRadius: radius.lg, backgroundColor: c.card, borderWidth: 0.5, borderColor: c.hair }} />
-        <Skeleton width="70%" height={28} radius={8} />
-        <Skeleton width="55%" height={16} radius={4} />
-        <Skeleton height={80} radius={radius.lg} />
-        <Skeleton height={14} radius={4} />
-        <Skeleton width="65%" height={14} radius={4} />
+        <Skeleton width="70%" height={32} radius={8} />
+        <Skeleton width="85%" height={44} radius={4} />
+        <Skeleton width="55%" height={18} radius={4} />
+        <Skeleton height={92} radius={radius.lg} />
+        <Skeleton width="50%" height={18} radius={4} />
+        <Skeleton width="70%" height={18} radius={4} />
+        <View style={{ marginTop: space[3] }}><Skeleton height={TAP} radius={TAP / 2} /></View>
+      </View>
+      <View style={{ paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], borderTopWidth: 0.5, borderTopColor: c.hair }}>
+        <Skeleton height={50} radius={25} />
       </View>
     </View>
   );
@@ -149,7 +156,8 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
   const target = { eventId: event.id };
   const saved = saves.isSaved(target);
   const where = [venue.data?.name ?? event.venueText, venue.data?.address].filter(Boolean).join(", ");
-  const when = whenText(event.startsAt, event.endsAt, now, event.timeZone);
+  // The age limit is part of the plain line: the one tag is for the state.
+  const when = [whenText(event.startsAt, event.endsAt, now, event.timeZone), ageLabel(event.ageLimit)].filter(Boolean).join(" · ");
   // Nothing to plan around an event that is off, moved or over.
   const plannable = !ended && !["cancelled", "postponed", "moved"].includes(event.status);
   // With no real ticket link there is no ticket button, and with nothing to plan either, no bar.
@@ -195,22 +203,20 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
           <View style={{ flexDirection: "row", alignItems: "flex-end", gap: space[3] }}>
             <View accessible aria-label={`${DAY_SHORT[start.dow]} ${start.day} ${MONTH_SHORT[start.month - 1]}`}
               style={{ width: DATE_TILE, borderRadius: radius.lg, backgroundColor: c.card, borderWidth: 0.5, borderColor: c.hair, overflow: "hidden", alignItems: "center" }}>
-              <View style={{ alignSelf: "stretch", backgroundColor: c["accent-soft"], paddingVertical: space[1], alignItems: "center" }}>
-                <Text variant="footnote" color="accent-text" weight={600}>{DAY_SHORT[start.dow]!}</Text>
-              </View>
+              <Text variant="footnote" color="text-2" weight={600} style={{ paddingTop: space[2] }}>{DAY_SHORT[start.dow]!}</Text>
               <Text variant="title-1" heading>{String(start.day)}</Text>
               <Text variant="footnote" color="text-muted" style={{ paddingBottom: space[2] }}>{MONTH_SHORT[start.month - 1]!}</Text>
             </View>
             {/* One tag at most, and the status wins: a cancelled or sold-out event must say so first. */}
             <View style={{ flex: 1, gap: space[1], paddingBottom: space[1] }}>
               {status ? <Text variant="headline" color={status.tone === "error" ? "error" : "warning"}>{status.text}</Text> : null}
-              {ended ? <Tag>Ended</Tag> : event.ageLimit && event.ageLimit >= 18 ? <Tag>{ageLabel(event.ageLimit)!}</Tag> : null}
+              {ended ? <Tag>Ended</Tag> : event.label === "unconfirmed" ? <Tag kind="warning">Unconfirmed</Tag> : null}
             </View>
           </View>
           {/* Below the date tile, so it never sits over the hero (U1 low-data). */}
           {lowData ? <LowDataBanner onChange={() => router.push("/me")} /> : null}
           <Text variant="title-1" heading>{event.title}</Text>
-          {isMadeUpVenueName(venue.data?.name) ? <Tag>{MADE_UP_VENUE}</Tag> : null}
+          {isMadeUpVenueName(venue.data?.name) ? <Text variant="footnote" color="text-2">{MADE_UP_VENUE}</Text> : null}
           {event.placeId ? (
             <View style={{ gap: space[1] }}>
               <View testID="event-venue" style={{ minHeight: venueHeight }}>
@@ -233,7 +239,8 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
           {/* pt28: only on sold-out events that have not started (DECISIONS #50). */}
           {!ended && !event.bookingNote && ticketAlertOffered(event, now) ? <FreedAlertRow target={{ kind: "ticket", eventId: event.id }} name={event.title} /> : null}
           <View style={{ gap: space[2] }}>
-            <TrustMark kind={event.label} />
+            {/* "Unconfirmed" is said once: the tag at the top, then what to do about it (F13). An event that is over has "Ended" there. */}
+            {event.label === "unconfirmed" && !ended ? null : <TrustMark kind={event.label} />}
             {source ? (
               sourceUrl ? (
                 <Pressable role="link" feedback="dim" aria-label={`via ${source.name}`} accessibilityHint="Opens the event there" onPress={() => void openSource()} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start", maxWidth: "100%" }} testID="event-source">
@@ -243,7 +250,8 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
             ) : null}
             {labelWords ? <Text variant="body" color="text-2">{labelWords}</Text> : null}
             <ProofLine text={fresh.text} stale={fresh.stale} />
-            {source ? null : <Text variant="footnote" color="text-muted">{`Source: ${event.organiserName ? brandWords(event.organiserName) : event.label === "found" ? "a public page" : event.label === "verified" ? "organiser not named" : "not confirmed yet"}`}</Text>}
+            {/* What is not known is left out (F8). */}
+            {!source && (event.organiserName || event.label === "found") ? <Text variant="footnote" color="text-muted">{`Source: ${event.organiserName ? brandWords(event.organiserName) : "a public page"}`}</Text> : null}
           </View>
           {notice ? <Notice tone="error" icon="warning-circle">{notice}</Notice> : null}
 
@@ -303,17 +311,17 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
       {hasBar ? (
         <View style={{ flexDirection: "row", gap: space[3], paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], backgroundColor: c.bg, borderTopWidth: 0.5, borderTopColor: c.hair }}>
           {plannable ? (
-            <View style={ticket ? undefined : { flex: 1 }}>
+            <View style={{ flex: 1 }}>
               {open.length ? (
-                <Button kind="plain" full={!ticket} icon="paper-plane-tilt" label={`Pitch ${event.title} to a plan, or start a new plan`} onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button>
+                <Button full icon="paper-plane-tilt" label={`Pitch ${event.title} to a plan, or start a new plan`} onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button>
               ) : (
-                <Button kind="plain" full={!ticket} icon="users-three" onPress={() => router.push(`/crew/pick/new-plan?eventId=${event.id}` as never)} testID="plan-this">Plan this</Button>
+                <Button full icon="users-three" onPress={() => router.push(`/crew/pick/new-plan?eventId=${event.id}` as never)} testID="plan-this">Plan this</Button>
               )}
             </View>
           ) : null}
           {ticket ? (
             <View style={{ flex: 1 }}>
-              <Button full icon="ticket" disabled={event.status === "cancelled" || ended} onPress={() => void getTickets()} testID="get-tickets">
+              <Button kind={plannable ? "tinted" : "filled"} full icon="ticket" disabled={event.status === "cancelled" || ended} onPress={() => void getTickets()} testID="get-tickets">
                 {event.status === "sold_out" ? "Sold out: see the page" : "Get tickets"}
               </Button>
             </View>

@@ -3,7 +3,8 @@
  * who's coming (status only, never a private answer), and the Plan chat.
  */
 import { allGoneText, comingGuests, comingOf, placeShutNotice } from "@tonightly/contracts";
-import { AvatarStack, Button, Card, Chip, ChipRow, Countdown, Icon, MyBubble, Notice, Sheet, Text, TextField, TillyBubble, TimeRangeSlider, useTheme } from "@tonightly/ui-native";
+import { AvatarStack, Card, Chip, ChipRow, Countdown, Icon, MyBubble, Notice, Sheet, Text, TextField, TillyBubble, TimeRangeSlider, useTheme } from "@tonightly/ui-native";
+import { Button } from "../ui/Button";
 import { Pressable, useHaptics } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -14,6 +15,7 @@ import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { bestOption, histogram } from "../logic/availability";
 import { openingMessage } from "../logic/invite";
+import { inJoinAndPitch } from "../logic/flow";
 import { BUDGET_CAPS, canBringBack, isDecided, isOpen, money, NOT_TONIGHT, nobodyAnswered, organiserAlone, planSteps, sliderFor, UNDO_CALL_OFF_MS } from "../logic/rules";
 import { dayText, rangeText, windowMinutes, windowText, isoAt } from "../logic/time";
 import type { Needs, PlanMessage } from "../logic/types";
@@ -119,15 +121,17 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   const alone = iOrganise && open && pitchCount === 0 && organiserAlone(plan);
   const unheard = iOrganise && open && pitchCount === 0 && !alone && nobodyAnswered(plan);
 
+  const canVote = pitchCount > 0 && !inJoinAndPitch(plan);
   const bottom = open ? (
     <View style={{ flexDirection: "row", gap: 8 }}>
-      <Button variant="secondary" style={{ flex: 1 }} icon="plus" iconWeight="bold" onPress={() => router.push(`/plan/${plan.id}/pitch` as never)} testID="go-pitch">Pitch</Button>
-      <Button style={{ flex: 1.4 }} icon="hand-fist" disabled={pitchCount === 0} onPress={() => router.push(`/plan/${plan.id}/vote` as never)} testID="go-huddle">
-        Huddle
+      {/* The one filled button is what the plan needs now: a place to vote on, then the vote (F23). */}
+      <Button variant={canVote ? "secondary" : "primary"} style={{ flex: 1 }} icon="plus" iconWeight="bold" onPress={() => router.push(`/plan/${plan.id}/pitch` as never)} testID="go-pitch">Pitch</Button>
+      <Button variant={canVote ? "primary" : "secondary"} style={{ flex: 1 }} disabled={pitchCount === 0} onPress={() => router.push(`/plan/${plan.id}/vote` as never)} testID="go-huddle">
+        {inJoinAndPitch(plan) ? "See the places" : "Vote"}
       </Button>
     </View>
   ) : decided ? (
-    <Button full icon="moon-stars" onPress={() => router.push(`/plan/${plan.id}/result` as never)} testID="go-result">{plan.status === "booked" ? "See the booking" : "See what won"}</Button>
+    <Button full onPress={() => router.push(`/plan/${plan.id}/result` as never)} testID="go-result">{plan.status === "booked" ? "See the booking" : "See what won"}</Button>
   ) : undefined;
   // What went wrong has one place, above the buttons, so nothing on the page is pushed about (M9-04).
   const said = !!err || q.queued > 0;
@@ -337,10 +341,10 @@ function TimeAnswer({ q, d, agreed, setAgreeing }: { q: UsePlan; d: PlanBundle; 
       <Swap k={agreed ? "agreed" : "asking"}>
       {!agreed ? (
         <View aria-label="Does this time work for you?" style={{ gap: 8 }}>
-          <Button variant={chosen === "works" ? "primary" : "secondary"} full icon="check" label={chosen === "works" ? "Works for me, your answer" : undefined} onPress={() => answer("works")} testID="time-works">Works for me</Button>
+          <Button variant={chosen === "works" ? "secondary" : "ghost"} full icon="check" label={chosen === "works" ? "Works for me, your answer" : undefined} onPress={() => answer("works")} testID="time-works">Works for me</Button>
           <View style={{ flexDirection: "row", gap: 8 }}>
-            <Button variant={chosen === "other_time" ? "primary" : "secondary"} size="sm" style={{ flex: 1 }} icon="clock" label={chosen === "other_time" ? "Another time, your answer" : undefined} onPress={() => setOtherOpen(true)} testID="time-other">Another time</Button>
-            <Button variant={chosen === "cant" ? "primary" : "secondary"} size="sm" style={{ flex: 1 }} icon="calendar-x" label={chosen === "cant" ? "Can't make it, your answer" : undefined} onPress={() => answer("cant")} testID="time-cant">Can't make it</Button>
+            <Button variant={chosen === "other_time" ? "secondary" : "ghost"} size="sm" style={{ flex: 1 }} icon="clock" label={chosen === "other_time" ? "Another time, your answer" : undefined} onPress={() => setOtherOpen(true)} testID="time-other">Another time</Button>
+            <Button variant={chosen === "cant" ? "secondary" : "ghost"} size="sm" style={{ flex: 1 }} icon="calendar-x" label={chosen === "cant" ? "Can't make it, your answer" : undefined} onPress={() => answer("cant")} testID="time-cant">Can't make it</Button>
           </View>
         </View>
       ) : (
@@ -352,7 +356,7 @@ function TimeAnswer({ q, d, agreed, setAgreeing }: { q: UsePlan; d: PlanBundle; 
         <View testID="time-best"><Card flat style={{ padding: 14, gap: 8 }}>
           <Text variant="label">{`${best.most ? "Most of you are free" : "Best time so far:"} ${rangeText(...windowMinutes(best.range, day))}`}</Text>
           <Text variant="caption" color="muted">{[`${best.available} free`, best.notFree ? `${best.notFree} not free then` : "", best.unanswered ? `${best.unanswered} ${best.unanswered === 1 ? "hasn't" : "haven't"} answered` : ""].filter(Boolean).join(" · ")}</Text>
-          {iOrganise ? <Button size="sm" variant="glow" onPress={() => void confirm()} testID="confirm-time">Confirm this time</Button> : null}
+          {iOrganise ? <Button size="sm" variant="secondary" onPress={() => void confirm()} testID="confirm-time">Confirm this time</Button> : null}
         </Card></View>
       ) : null}
       {why.text ? <Notice tone="error">{why.text}</Notice> : null}
@@ -508,7 +512,7 @@ function Chat({ q, d }: { q: UsePlan; d: PlanBundle }) {
           <View style={{ flex: 1 }}>
             <TextField label="Message the crew" hideLabel value={text} onChangeText={setText} placeholder="Message the crew" maxLength={2000} onSubmitEditing={() => void send()} testID="chat-input" />
           </View>
-          <Button size="sm" disabled={!text.trim()} loading={busy} onPress={() => void send()} testID="chat-send">Send</Button>
+          <Button size="sm" variant="secondary" disabled={!text.trim()} loading={busy} onPress={() => void send()} testID="chat-send">Send</Button>
         </View>
       ) : null}
       {err ? <Notice tone="error">{err}</Notice> : null}

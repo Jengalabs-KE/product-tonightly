@@ -2,7 +2,7 @@
 // Errors: own it, say what happens next, one action. No jokes on errors, money or safety.
 
 export const EMPTY_COPY = {
-  "no-plans": { title: "Nothing on tonight. Yet.", body: "Start a plan and pitch a spot to your crew.", action: "Start a plan" },
+  "no-plans": { title: "Nothing planned. Yet.", body: "Start one and send the link to your crew.", action: "Start a plan" },
   "quiet-feed": { title: "Your feed is quiet.", body: "Add friends to see where they've been.", action: "Find friends" },
   "no-results": { title: "Nothing matches all of that.", body: "Try dropping one filter.", action: "Clear filters" },
   "blank-huddle": { title: "Blank slate.", body: "Pitch the first spot.", action: "Pitch a spot" },

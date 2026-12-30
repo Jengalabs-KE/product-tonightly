@@ -5,7 +5,9 @@
  * copy with no network (E12). Route: /plan/<id>/directions (B24's "leave now" link lands here).
  */
 import { eventStatusWord, placeShutNotice } from "@tonightly/contracts";
-import { Button, Card, Chip, Icon, Notice, Sheet, Text, formatClock, useTheme } from "@tonightly/ui-native";
+import { Card, Chip, Icon, Notice, Sheet, Text, formatClock, useTheme } from "@tonightly/ui-native";
+import { WALK_IN_LINE } from "../../plan/booking/takes";
+import { Button } from "../../plan/ui/Button";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, View } from "react-native";
@@ -271,7 +273,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
                   <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }} testID="booking-block">
                     <View style={{ flex: 1 }}>
                       <Text variant="caption" color="muted">Booking code</Text>
-                      <Text variant="title-3" testID="booking-code" style={{ fontFamily: Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" }), letterSpacing: 1 }}>{b.code ?? "None given"}</Text>
+                      <Text variant="title-3" testID="booking-code" style={{ fontFamily: Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" }) }}>{b.code ?? "None given"}</Text>
                       <Text variant="caption" color="muted">{b.by === "tilly" ? "Booked by Tilly on WhatsApp" : "Booked directly with the venue"}{b.name ? ` · name ${b.name}` : ""}</Text>
                     </View>
                     {b.freeCancelUntil ? (
@@ -283,8 +285,8 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
                   </View>
                 ) : (
                   <View style={{ gap: 8 }} testID="not-booked">
-                    <Text variant="label">{b ? (b.by === "tilly" ? nightWords(b, !!me?.organiser) : words.ownWaiting(b.state)) : card.status === "booked" ? "This plan is marked as booked. The booking isn't saved on this phone." : card.status === "booking" ? "A booking is being sorted. It isn't saved on this phone." : "No booking saved on this phone."}</Text>
-                    {phase !== "called_off" && !afterNight && (b || !closed) && (b || (card.status !== "booked" && card.status !== "booking")) ? (
+                    <Text variant="label">{b ? (b.by === "tilly" ? nightWords(b, !!me?.organiser) : words.ownWaiting(b.state)) : card.status === "booked" ? "This plan is marked as booked. The booking isn't saved on this phone." : card.status === "booking" ? "A booking is being sorted. It isn't saved on this phone." : v?.walkIn ? WALK_IN_LINE : "No booking saved on this phone."}</Text>
+                    {phase !== "called_off" && !afterNight && (b || (!closed && v?.takesBookings)) && (b || (card.status !== "booked" && card.status !== "booking")) ? (
                       <Button variant="secondary" size="sm" onPress={() => router.push(`/plan/${card.planId}/booking` as never)} testID="go-booking">{b ? "See the booking" : "Book it"}</Button>
                     ) : null}
                   </View>
@@ -317,7 +319,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
                 <Text variant="caption" color="muted">{`How long does it take you to get there? We use it for "leave now".${travel === null ? ` Until you say, we use ${DEFAULT_TRAVEL_MIN} minutes.` : ""}`}</Text>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                   {TRAVEL_CHOICES.map((m) => (
-                    <Chip key={m} selected={(travel ?? DEFAULT_TRAVEL_MIN) === m} onPress={() => pickTravel(m)}>{`${m} min`}</Chip>
+                    <Chip key={m} selectedLook="soft" selected={(travel ?? DEFAULT_TRAVEL_MIN) === m} onPress={() => pickTravel(m)}>{`${m} min`}</Chip>
                   ))}
                 </View>
               </View>
@@ -378,12 +380,12 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
                     <View style={{ padding: 12, borderRadius: 12, backgroundColor: c["surface-2"] }}><Text variant="caption" testID="share-trip-text">{tripText}</Text></View>
                     {contact ? (
                       <View style={{ flexDirection: "row", gap: 8 }}>
-                        <Button style={{ flex: 1 }} size="sm" variant="whatsapp" icon="whatsapp-logo" onPress={() => void open(whatsappToUrl(contact.phone, tripText), "share")} testID="trip-contact-whatsapp">{`WhatsApp ${contact.name || formatPhone(contact.phone)}`}</Button>
+                        <Button style={{ flex: 1 }} size="sm" variant="secondary" icon="whatsapp-logo" onPress={() => void open(whatsappToUrl(contact.phone, tripText), "share")} testID="trip-contact-whatsapp">{`WhatsApp ${contact.name || formatPhone(contact.phone)}`}</Button>
                         <Button style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => void open(smsUrl(contact.phone, tripText), "share")} testID="trip-contact-sms">Text instead</Button>
                       </View>
                     ) : (
                       <View style={{ flexDirection: "row", gap: 8 }}>
-                        <Button style={{ flex: 1 }} size="sm" variant="whatsapp" icon="whatsapp-logo" onPress={() => void open(whatsappShareUrl(tripText), "share")} testID="trip-whatsapp">Pick a WhatsApp chat</Button>
+                        <Button style={{ flex: 1 }} size="sm" variant="secondary" icon="whatsapp-logo" onPress={() => void open(whatsappShareUrl(tripText), "share")} testID="trip-whatsapp">Pick a WhatsApp chat</Button>
                         <Button style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => void open(smsUrl(null, tripText), "share")} testID="trip-sms">Send a text</Button>
                       </View>
                     )}

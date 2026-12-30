@@ -12,7 +12,8 @@
  * views says so in the server's words.
  */
 import { tableSizeOf } from "@tonightly/contracts";
-import { Button, Card, Chip, ChipRow, Illustration, Mark, Notice, Sheet, Text, TillyBubble, TrackerSteps, formatClock, type TrackerStep } from "@tonightly/ui-native";
+import { Card, Chip, ChipRow, Illustration, Mark, Notice, Sheet, Text, TillyBubble, TrackerSteps, formatClock, type TrackerStep } from "@tonightly/ui-native";
+import { Button } from "../ui/Button";
 import { useHaptics } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -30,6 +31,7 @@ import { clearJustBooked, isJustBooked } from "../data/justBooked";
 import { useBooking, useBookings } from "../data/bookingPort";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { BeforeIBook } from "../booking/PlanForm";
+import { bookingWay, noFormLine } from "../booking/takes";
 import { cantCancelWords, endWords, money, useBookingWords, waitWords } from "../booking/words";
 import { liveOnWeb, SAVING, say } from "../ui/say";
 import { Swap } from "../ui/swap";
@@ -436,20 +438,12 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
         <>
           <View style={{ marginTop: 14 }}><TillyBubble showName={false}>Here's what we can do next. Which one?</TillyBubble></View>
           {runnerUp && !open ? (
-            <Card style={{ padding: 14, marginTop: 14 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                <View style={{ flex: 1 }}>
-                  <Text variant="label">{runnerUp.target?.name ?? "The runner-up"}</Text>
-                  <Text variant="caption" color="muted">Was 2nd in your Huddle</Text>
-                </View>
-                <Button size="xs" onPress={() => onRebook(runnerUp.id, false)} testID="book-runner-up">Book</Button>
-              </View>
-            </Card>
+            <RunnerUp key={runnerUp.id} pitch={runnerUp} onBook={() => onRebook(runnerUp.id, false)} />
           ) : null}
           <View style={{ gap: 8, marginTop: 14 }}>
             {sending}
             <Button variant="secondary" full icon="arrow-clockwise" loading={busy === "revote"} onPress={() => void doit("revote")} testID="quick-revote">Quick re-vote (10 minutes)</Button>
-            <Button variant="ghost" full onPress={() => onRebook(pitch.id, true)} testID="try-again">{`Contact ${venue} myself`}</Button>
+            <Button variant="ghost" full onPress={() => onRebook(pitch.id, true)} testID="try-again">{place && noFormLine(place, venue) && bookingWay(place.bookingMethod) !== "own_site" ? "Booked it? Save it here" : `Contact ${venue} myself`}</Button>
           </View>
         </>
       ) : <Text variant="caption" color="muted" style={{ marginTop: 10 }}>The organiser picks what's next. You'll see it here.</Text>}
@@ -457,6 +451,45 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
       {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
       <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
     </Screen>
+  );
+}
+
+/**
+ * The runner-up, with "Book" only when that place takes bookings (`takes.ts`). Until its record is read nothing is
+ * offered. A table already held there can still be saved.
+ */
+function RunnerUp({ pitch, onBook }: { pitch: Pitch; onBook: () => void }) {
+  const api = useApi();
+  const [read, setRead] = useState<{ place: Place | null } | null>(null);
+  const [go, setGo] = useState(0);
+  const id = pitch.placeId;
+  useEffect(() => {
+    if (!id) return;
+    let live = true;
+    setRead(null);
+    api.call("getPlace", { params: { placeId: id } }).then((r) => live && setRead({ place: r.place })).catch(() => live && setRead({ place: null }));
+    return () => {
+      live = false;
+    };
+  }, [api, id, go]);
+  const name = pitch.target?.name ?? "The runner-up";
+  const place = read?.place ?? null;
+  const line = place ? place.bookingNote ?? noFormLine(place, name) : null;
+  const book = !!place && (!line || (!place?.bookingNote && bookingWay(place?.bookingMethod) === "own_site"));
+  return (
+    <Card style={{ padding: 14, marginTop: 14 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 }}>
+        <View style={{ flex: 1 }}>
+          <Text variant="label">{name}</Text>
+          <Text variant="caption" color="muted">Was 2nd in your Huddle</Text>
+          {read && !place ? <Text variant="caption" color="text-2">We couldn't check how they take bookings.</Text> : null}
+          {line ? <View testID="runner-up-way"><Text variant="caption" color="text-2">{line}</Text></View> : null}
+        </View>
+        {read && !place ? <Button size="sm" variant="secondary" label={`Try again to read ${name}`} onPress={() => setGo((n) => n + 1)} testID="read-runner-up">Try again</Button> : null}
+        {read && book ? <Button size="sm" onPress={onBook} testID="book-runner-up">Book</Button> : null}
+      </View>
+      {place && !book && !place.bookingNote ? <Button size="sm" variant="ghost" style={{ marginTop: 8 }} onPress={onBook} testID="save-runner-up">Booked it? Save it here</Button> : null}
+    </Card>
   );
 }
 

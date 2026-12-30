@@ -44,6 +44,10 @@ export interface CardVenue {
   parking: string | null;
   /** Source credits we must show with place facts. */
   credits: string[];
+  /** The place takes bookings, by its own record. Missing until the place is read, or on a copy saved before this was kept. */
+  takesBookings?: boolean;
+  /** The place takes walk-ins only. */
+  walkIn?: boolean;
 }
 
 export interface CardBooking {
@@ -112,6 +116,8 @@ export interface PlaceFacts {
   category: string | null;
   parking: string | null;
   credits: string[];
+  takesBookings?: boolean;
+  walkIn?: boolean;
 }
 
 export interface EventFacts {
@@ -259,6 +265,8 @@ export function buildCard(input: {
         whatsapp: input.place?.whatsapp ?? null,
         parking: input.place?.parking ?? null,
         credits: input.place?.credits ?? [],
+        takesBookings: input.place?.takesBookings,
+        walkIn: input.place?.walkIn,
       }
     : null;
 

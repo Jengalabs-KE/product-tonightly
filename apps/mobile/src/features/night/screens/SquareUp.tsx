@@ -9,7 +9,8 @@
  * and none asks for a card or an M-Pesa PIN.
  */
 import { ApiCallError, billChangedWords } from "@tonightly/contracts";
-import { Button, Card, Chip, ErrorState, Icon, Notice, SegmentedControl, Sheet, Text, TextField, Toggle, useTheme } from "@tonightly/ui-native";
+import { Card, Chip, ErrorState, Icon, Notice, SegmentedControl, Sheet, Text, TextField, Toggle, useTheme } from "@tonightly/ui-native";
+import { Button } from "../../plan/ui/Button";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";

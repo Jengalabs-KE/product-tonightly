@@ -4,7 +4,8 @@
  * closing time yet.
  */
 import { DECIDES_AT_CLOSE_LINE, decidesAtClose } from "@tonightly/contracts";
-import { AvatarStack, Button, Card, Chip, ChipRow, Icon, Notice, Sheet, Text, TextField, TimeRangeSlider, useTheme } from "@tonightly/ui-native";
+import { AvatarStack, Card, Chip, ChipRow, Icon, Notice, Sheet, Text, TextField, TimeRangeSlider, useTheme } from "@tonightly/ui-native";
+import { Button } from "../ui/Button";
 import { Pressable, Skeleton, tokens } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";

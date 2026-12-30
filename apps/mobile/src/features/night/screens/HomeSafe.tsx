@@ -4,7 +4,8 @@
  * phone only), ride links home and the emergency numbers. Route: /plan/<id>/home-safe (B24's
  * `home_safe` notification lands here).
  */
-import { Button, Card, Chip, Notice, Text, TextField, Toggle, useTheme } from "@tonightly/ui-native";
+import { Card, Chip, Notice, Text, TextField, Toggle, useTheme } from "@tonightly/ui-native";
+import { Button } from "../../plan/ui/Button";
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
@@ -40,15 +41,16 @@ export function HomeSafeScreen() {
 }
 
 /** The emergency numbers. They need no plan and nothing from the phone's storage, so they never wait. */
-function Emergency() {
+/** `top`: the night has started, so they stand above everything else. 52 high, on the page's own white or dark so the words are 4.5 to 1 or more. */
+function Emergency({ top }: { top?: boolean }) {
   const c = useTheme().colors;
   const { device } = useNightPorts();
   return (
-    <View style={{ marginTop: 22, padding: 14, borderRadius: 14, backgroundColor: c["error-soft"], gap: 8 }} testID="emergency">
+    <View style={{ marginTop: top ? 0 : 22, marginBottom: top ? 14 : 0, padding: 14, borderRadius: 14, backgroundColor: c["error-soft"], gap: 8 }} testID="emergency">
       <Text variant="label">In danger? Call for help.</Text>
       <View style={{ flexDirection: "row", gap: 8 }}>
         {EMERGENCY_NUMBERS.map((num) => (
-          <Button key={num} style={{ flex: 1 }} size="sm" variant="danger" onPress={() => void device.open(telUrl(num))} testID={`call-${num}`}>{`Call ${num}`}</Button>
+          <Button key={num} style={{ flex: 1, backgroundColor: c.surface, borderColor: c["error-strong"] }} variant="danger" onPress={() => void device.open(telUrl(num))} testID={`call-${num}`}>{`Call ${num}`}</Button>
         ))}
       </View>
     </View>
@@ -237,11 +239,14 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
   useSpoken(state === "done" ? `You're home. ${doneLine}` : note?.text ?? null, busy || note !== null);
 
   // What the phone keeps is read before anything below the header is drawn, so nothing jumps (M9-05).
+  // Known from the plan at once, so the numbers never move while the rest is read.
+  const started = phase === "on" || phase === "after" || phase === "morning" || phase === "past";
   const ready = s !== null && contact !== undefined;
 
   return (
     <Screen testID="home-safe">
       <PlanHeader title="Home safe?" sub={card.venue?.name ?? card.title} onBack={goBack} />
+      {started ? <Emergency top /> : null}
       <SavedCopyNotice n={n} now={now} />
       {!ready ? <HomeSafeSkeleton /> : (
       <Appear>
@@ -281,7 +286,7 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
                   {CHECK_OFFSETS.map((o) => {
                     const at = checkTime(card, o);
                     return at === null ? null : (
-                      <Chip key={o} selected={s.at === at} onPress={() => void turnOn(o)}>{o === 0 ? `When it ends (${whenText(at, card.planDate, card.tz)})` : `${o / 60} h later`}</Chip>
+                      <Chip key={o} selectedLook="soft" selected={s.at === at} onPress={() => void turnOn(o)}>{o === 0 ? `When it ends (${whenText(at, card.planDate, card.tz)})` : `${o / 60} h later`}</Chip>
                     );
                   })}
                 </View>
@@ -300,7 +305,7 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
           <View style={{ gap: 8 }} testID="contact">
             <Text variant="label">{`${contact.name || "Your contact"} · ${formatPhone(contact.phone)}`}</Text>
             <View style={{ flexDirection: "row", gap: 8 }}>
-              <Button style={{ flex: 1 }} size="sm" variant="whatsapp" icon="whatsapp-logo" onPress={() => void device.open(whatsappToUrl(contact.phone, state === "done" ? homeSafeText(myName) : sharePlanMessage(card, myName)))} testID="contact-whatsapp">
+              <Button style={{ flex: 1 }} size="sm" variant="secondary" icon="whatsapp-logo" onPress={() => void device.open(whatsappToUrl(contact.phone, state === "done" ? homeSafeText(myName) : sharePlanMessage(card, myName)))} testID="contact-whatsapp">
                 {state === "done" ? "Tell them I'm home" : "Send my plan"}
               </Button>
               <Button style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => void device.open(smsUrl(contact.phone, state === "done" ? homeSafeText(myName) : sharePlanMessage(card, myName)))} testID="contact-sms">Text instead</Button>
@@ -313,7 +318,7 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
             <TextField label="Their name" value={name} onChangeText={setName} maxLength={40} outline testID="contact-name" />
             <TextField label="Their phone number" value={phone} onChangeText={(t) => { setPhone(t); setPhoneErr(null); }} keyboardType="phone-pad" outline error={phoneErr ?? undefined} testID="contact-phone" />
             <View style={{ flexDirection: "row", gap: 8 }}>
-              <Button style={{ flex: 1 }} size="sm" onPress={() => void saveTrusted()} testID="contact-save">Save</Button>
+              <Button style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => void saveTrusted()} testID="contact-save">Save</Button>
               {contact ? <Button style={{ flex: 1 }} size="sm" variant="ghost" onPress={() => void removeTrusted()} testID="contact-remove">Remove</Button> : null}
             </View>
           </View>
@@ -328,7 +333,7 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
         <Text variant="caption" color="muted" style={{ marginTop: 6 }}>Use the ride app's own "share trip" so someone can follow the ride.</Text>
       </Appear>
       )}
-      <Emergency />
+      {started ? null : <Emergency />}
     </Screen>
   );
 }

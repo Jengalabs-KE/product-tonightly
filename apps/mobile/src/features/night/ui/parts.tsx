@@ -1,4 +1,4 @@
-import { EmptyState, ErrorState, Icon, Notice, Text, useTheme, type IconName } from "@tonightly/ui-native";
+import { Icon, Notice, Text, useTheme, type IconName } from "@tonightly/ui-native";
 import { usePathname, useRouter } from "expo-router";
 import type { ReactNode } from "react";
 import { View } from "react-native";
@@ -6,7 +6,8 @@ import { keepReturn } from "@/src/shell/arrival";
 import { Screen } from "@/src/shell/Screen";
 import { useSession, useShell } from "@/src/shell/Shell";
 import { Pressable } from "@/src/ui";
-import { PlanHeader, useBack } from "../../plan/ui/parts";
+import { LoadFailed } from "../../plan/ui/LoadFailed";
+import { PlanEmpty, PlanHeader, useBack } from "../../plan/ui/parts";
 import type { UseNight } from "../data/useNight";
 import type { NightCard } from "../logic/card";
 import { NightCardSkeleton } from "./skeletons";
@@ -35,7 +36,7 @@ export function NightFrame({ n, back, title, testID, skeleton, always, children 
     return (
       <Screen testID={testID}>
         <PlanHeader title={title} onBack={goBack} />
-        <EmptyState kind="no-plans" title="Sign in to see this plan" body="Plans are for the people in them. Sign in with your phone number to see yours." action="Sign in" onAction={() => {
+        <PlanEmpty title="Sign in to see this plan" body="Plans are for the people in them. Sign in with your phone number to see yours." action="Sign in" onAction={() => {
           // Signing in comes back here.
           void keepReturn(kv, path);
           router.push("/welcome");
@@ -49,7 +50,7 @@ export function NightFrame({ n, back, title, testID, skeleton, always, children 
     return (
       <Screen testID={testID}>
         <PlanHeader title={title} onBack={goBack} />
-        <EmptyState kind="no-plans" title="This plan isn't open to you" body="It may have ended, or you're not in it. Ask the organiser for the link." action="Your plans" onAction={() => router.replace("/plans")} />
+        <PlanEmpty title="This plan isn't open to you" body="It may have ended, or you're not in it. Ask the organiser for the link." action="Your plans" onAction={() => router.replace("/plans")} />
         {always}
       </Screen>
     );
@@ -63,7 +64,7 @@ export function NightFrame({ n, back, title, testID, skeleton, always, children 
             <Notice tone="warning" icon="wifi-slash">You're offline, and this plan wasn't saved on this phone yet. Open it once with a connection and it will open offline next time.</Notice>
           </View>
         ) : (
-          <ErrorState kind="broke" onAction={() => void n.q.refresh()} />
+          <LoadFailed title="We couldn't load this plan" offline={false} onRetry={() => void n.q.refresh()} />
         )}
         {always}
       </Screen>

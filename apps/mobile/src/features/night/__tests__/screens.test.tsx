@@ -1978,3 +1978,54 @@ describe("walk 4: a place that closes after the decision, and a booked time", ()
     expect(when).not.toContain("From");
   });
 });
+
+describe("Home safe: help where a person in need finds it", () => {
+  const FILLED = "rgb(36, 87, 245)";
+  const filled = () => screen.getAllByRole("button").filter((b) => getComputedStyle(b).backgroundColor === FILLED).map((b) => b.getAttribute("data-testid"));
+  const before = (a: HTMLElement, b: HTMLElement) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const light = (rgb: string) => {
+    const [r, g, b] = rgb.match(/[\d.]+/g)!.map((x) => { const v = Number(x) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+
+  it("the numbers stand first once the night has started, 44 high or more and 4.5 to 1 or more", async () => {
+    const { h, planId, start } = await decidedPlan();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<HomeSafeScreen />));
+    const main = await find("im-home");
+    expect(screen.getAllByTestId("emergency")).toHaveLength(1);
+    expect(before(id("emergency"), main)).toBe(true);
+    for (const t of ["call-999", "call-112"]) {
+      const s = getComputedStyle(id(t));
+      expect(parseFloat(s.minHeight)).toBeGreaterThanOrEqual(44);
+      const [a, b] = [light(getComputedStyle(within(id(t)).getByText(/^Call/)).color), light(s.backgroundColor)].sort((x, y) => y - x) as [number, number];
+      expect((a + 0.05) / (b + 0.05)).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(filled()).toEqual(["im-home"]);
+  });
+
+  it("before the night they are at the end, as they were", async () => {
+    const { h, planId, start } = await decidedPlan();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start - 24 * H })(<HomeSafeScreen />));
+    await find("contact-form");
+    expect(before(id("contact-form"), id("emergency"))).toBe(true);
+  });
+});
+
+describe("the night offers a booking only where the place takes them (F4)", () => {
+  it.each([["whatsapp", true], ["call", true], ["partner", true], ["walk_in", false], ["tickets", false], [null, false]] as const)("%s", async (method, book) => {
+    const { h, planId, start } = await decidedPlan({ book: false });
+    h.api.plans.get(planId)!.status = "locked";
+    Object.assign(PLACES[0]!, { contact: { bookingMethod: method } });
+    try {
+      env.params = { planId };
+      render(withPorts(h, { device: fakeDevice(), now: () => start - 3 * H })(<PlanDirectionsScreen />));
+      await placeRead();
+      expect(screen.queryByTestId("go-booking") !== null).toBe(book);
+      if (method === "walk_in") expect(id("not-booked").textContent).toBe("Walk-ins only: just turn up.");
+    } finally {
+      delete (PLACES[0] as { contact?: unknown }).contact;
+    }
+  });
+});

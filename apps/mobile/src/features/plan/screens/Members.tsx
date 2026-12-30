@@ -1,5 +1,6 @@
 /** Invite and who's coming (screen 22): WhatsApp share, link, keycode, crews and recents, contacts. */
-import { Avatar, Button, Card, Icon, IconButton, Notice, Sheet, Text, useTheme, AppIcon } from "@tonightly/ui-native";
+import { Avatar, Card, Icon, IconButton, Notice, Sheet, Text, useTheme, AppIcon } from "@tonightly/ui-native";
+import { Button } from "../ui/Button";
 import { Pressable, useHaptics } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";

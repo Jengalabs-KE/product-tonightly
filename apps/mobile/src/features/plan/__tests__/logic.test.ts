@@ -44,7 +44,12 @@ describe("rules", () => {
     expect(shownVote("love")).toBe("in");
   });
   it("status steps", () => {
-    expect(planSteps({ status: "voting", agreedWindow: null }, 2).map((s) => s.state)).toEqual(["now", "done", "now", "next", "next"]);
+    expect(planSteps({ status: "voting", agreedWindow: null }, 2).map((s) => s.state)).toEqual(["next", "done", "now", "next", "next"]);
+    // One step at a time is now (F23), and Time gets its tick when the time is agreed.
+    const window = { start: "2027-02-05T16:00:00Z", end: "2027-02-05T19:00:00Z" };
+    expect(planSteps({ status: "gathering", agreedWindow: null }, 0).map((s) => s.state)).toEqual(["now", "next", "next", "next", "next"]);
+    expect(planSteps({ status: "gathering", agreedWindow: window }, 0).map((s) => s.state)).toEqual(["done", "now", "next", "next", "next"]);
+    expect(planSteps({ status: "voting", agreedWindow: window }, 2).map((s) => s.state)).toEqual(["done", "done", "now", "next", "next"]);
     expect(planSteps({ status: "booked", agreedWindow: null }, 2).map((s) => s.state)).toEqual(["done", "done", "done", "done", "done"]);
   });
   it("after the night, Booked is there only when there was a table", () => {

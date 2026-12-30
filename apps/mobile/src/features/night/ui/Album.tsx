@@ -5,7 +5,8 @@
  */
 import type { AlbumView } from "@tonightly/contracts";
 import { ApiCallError } from "@tonightly/contracts";
-import { Button, Card, Icon, Notice, Text, useTheme } from "@tonightly/ui-native";
+import { Card, Icon, Notice, Text, useTheme } from "@tonightly/ui-native";
+import { Button } from "../../plan/ui/Button";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { useShell } from "@/src/shell/Shell";

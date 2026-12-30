@@ -176,7 +176,7 @@ describe("M4: booking the runner-up changes the plan's place for everyone", () =
     await ask("no");
     expect((await find("replan")).textContent).toContain(FIRST.name);
     expect(d.row().bookings!.map((x) => x.state)).toEqual(["declined"]);
-    fireEvent.click(id("book-runner-up"));
+    fireEvent.click(await find("book-runner-up"));
     await waitFor(() => expect(id("plan-booking").textContent).toContain(SECOND.name));
     return d;
   }

@@ -49,10 +49,10 @@ export function HomeSafeSkeleton() {
       <View style={{ gap: 10 }}>
         <Skeleton height={52} radius={radius.md} />
         <Skeleton height={52} radius={radius.md} />
-        <Skeleton height={38} radius={radius.pill} />
+        <Skeleton height={44} radius={radius.pill} />
       </View>
       <Label />
-      <Skeleton height={38} radius={radius.pill} />
+      <Skeleton height={44} radius={radius.pill} />
     </Busy>
   );
 }

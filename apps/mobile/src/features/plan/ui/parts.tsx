@@ -1,6 +1,7 @@
-import { Avatar, Badge, Button, EmptyState, ErrorState, Icon, IconButton, Notice, Sheet, Text, useTheme, type IconName } from "@tonightly/ui-native";
+import { Avatar, EMPTY_COPY, Icon, IconButton, Notice, Sheet, Text, useTheme, type IconName } from "@tonightly/ui-native";
+import { Button } from "./Button";
 import { VOTE_TOTALS_NOTE, voteTotalsVisible } from "@tonightly/contracts";
-import { Pressable } from "@tonightly/ui-native/v2";
+import { EmptyState as KitEmpty, Pressable } from "@tonightly/ui-native/v2";
 import { usePathname, useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
@@ -11,6 +12,7 @@ import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
 import { isDecided, memberLine, tallyText, type Step } from "../logic/rules";
 import type { Availability, PitchTotals, Plan, PlanMember, PlanStatus } from "../logic/types";
 import type { UsePlan, PlanBundle } from "../data/usePlan";
+import { LoadFailed } from "./LoadFailed";
 import { SharedTitle } from "./sharedTitle";
 import { PlanSkeleton } from "./skeletons";
 
@@ -24,7 +26,7 @@ export function PlanHeader({ title, sub, onBack, right, close, shared }: { title
   const words = <Text variant="title-3" heading truncate>{title}</Text>;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, marginBottom: 8 }}>
-      {onBack ? <IconButton icon={close ? "x" : "caret-left"} label={close ? "Close" : "Back"} onPress={onBack} /> : null}
+      {onBack ? <IconButton icon={close ? "x" : "caret-left"} label={close ? "Close" : "Back"} onPress={onBack} size={44} /> : null}
       <View style={{ flex: 1 }}>
         {shared ? <SharedTitle planId={shared}>{words}</SharedTitle> : words}
         {sub ? <Text variant="caption" color="muted" truncate>{sub}</Text> : null}
@@ -34,8 +36,10 @@ export function PlanHeader({ title, sub, onBack, right, close, shared }: { title
   );
 }
 
+/** The name of a section: sentence case, 13, half bold, grey (F21). */
+export const SECTION = { fontSize: 13, lineHeight: 18, letterSpacing: 0 } as const;
 export function SectionLabel({ children, first }: { children: string; first?: boolean }) {
-  return <Text variant="overline" color="muted" style={{ marginTop: first ? 4 : 22, marginBottom: 10 }}>{children}</Text>;
+  return <Text variant="caption" weight={600} heading color="muted" style={{ ...SECTION, marginTop: first ? 4 : 22, marginBottom: 10 }}>{children}</Text>;
 }
 
 /** A plain row: icon or avatar on the left, words, something on the right. 44px or taller. */
@@ -99,7 +103,7 @@ export function MemberRow({ m, me, availability, right }: { m: PlanMember; me: b
   );
 }
 
-/** Time, Pitch, Vote, Decided, Booked (screen 23). */
+/** Time, Pitch, Vote, Decided, Booked (screen 23). A finished step is green with a tick, one step is now (F23). */
 export function StatusSteps({ steps }: { steps: Step[] }) {
   const c = useTheme().colors;
   return (
@@ -107,7 +111,10 @@ export function StatusSteps({ steps }: { steps: Step[] }) {
       {steps.map((s) => (
         <View key={s.key} accessible role="listitem" aria-label={`${s.label}: ${s.state === "done" ? "done" : s.state === "next" ? "not yet" : s.key === "booked" ? "not yet, in progress" : "now"}`} style={{ flex: 1, gap: 6 }}>
           <View style={{ height: 6, borderRadius: 3, backgroundColor: s.state === "done" ? c.success : s.state === "now" ? c.primary : c.line }} />
-          <Text variant="caption" weight={s.state === "now" ? 700 : 500} color={s.state === "next" ? "muted" : "text"}>{s.label}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
+            {s.state === "done" ? <Icon name="check" size={12} weight="bold" color={c.success} /> : null}
+            <Text variant="caption" weight={s.state === "now" ? 700 : 500} color={s.state === "next" ? "muted" : "text"} style={{ flexShrink: 1 }}>{s.label}</Text>
+          </View>
         </View>
       ))}
     </View>
@@ -208,7 +215,7 @@ export function PlanFrame({ q, back, children, title, testID, skeleton, known, s
     return (
       <Screen testID={testID}>
         <PlanHeader title={title} onBack={goBack} />
-        <EmptyState kind="no-plans" title="Sign in to see this plan" body="Plans are for the people in them. Sign in with your phone number to join." action="Sign in" onAction={() => {
+        <PlanEmpty title="Sign in to see this plan" body="Plans are for the people in them. Sign in with your phone number to join." action="Sign in" onAction={() => {
           // Signing in comes back here.
           void keepReturn(kv, path);
           router.push("/welcome");
@@ -221,7 +228,7 @@ export function PlanFrame({ q, back, children, title, testID, skeleton, known, s
     return (
       <Screen testID={testID}>
         <PlanHeader title={title} onBack={goBack} />
-        <EmptyState kind="no-plans" title="This plan isn't open to you" body="It may have ended, or you're not in it. Ask the organiser for the link." action="Your plans" onAction={() => router.replace("/plans")} />
+        <PlanEmpty title="This plan isn't open to you" body="It may have ended, or you're not in it. Ask the organiser for the link." action="Your plans" onAction={() => router.replace("/plans")} />
       </Screen>
     );
   }
@@ -229,7 +236,7 @@ export function PlanFrame({ q, back, children, title, testID, skeleton, known, s
     return (
       <Screen testID={testID}>
         <PlanHeader title={title} onBack={goBack} />
-        <ErrorState kind={q.offline ? "network" : "broke"} onAction={() => void q.refresh()} />
+        <LoadFailed title="We couldn't load this plan" offline={q.offline} onRetry={() => void q.refresh()} />
       </Screen>
     );
   }
@@ -287,6 +294,19 @@ export function Stepper({ value, min, max, onChange, noun, testID }: { value: nu
   );
 }
 
-export function StatusBadge({ text, tone }: { text: string; tone: "live" | "success" | "glow" | "dusk" | "warning" }) {
-  return <Badge tone={tone} icon={tone === "success" ? "check" : undefined}>{text}</Badge>;
+export type TagTone = "done" | "good" | "now";
+/** The one tag of a plan (F14): green when it is on or booked, grey when it is over, blue while it needs you. 12, sentence case. */
+export function PlanTag({ text, tone }: { text: string; tone: TagTone }) {
+  const c = useTheme().colors;
+  const [bg, fg] = tone === "good" ? [c["success-soft"], c["success-text"]] : tone === "done" ? [c["surface-2"], c["text-2"]] : [c["primary-soft"], c["primary-text"]];
+  return (
+    <View style={{ minHeight: 22, paddingHorizontal: 8, borderRadius: 999, backgroundColor: bg, justifyContent: "center" }} testID="plan-tag">
+      <Text variant="caption" color="inherit" weight={600} style={{ color: fg, fontSize: 12, lineHeight: 16, letterSpacing: 0 }}>{text}</Text>
+    </View>
+  );
+}
+
+/** Nothing here, with a calendar for a sign and one button (F24). */
+export function PlanEmpty({ title = EMPTY_COPY["no-plans"].title, body = EMPTY_COPY["no-plans"].body, action = EMPTY_COPY["no-plans"].action, onAction }: { title?: string; body?: string; action?: string; onAction: () => void }) {
+  return <KitEmpty icon="calendar-check" title={title} body={body} action={action} onAction={onAction} />;
 }

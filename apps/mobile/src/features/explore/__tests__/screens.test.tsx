@@ -537,7 +537,7 @@ describe("Place page", () => {
     render(s.wrap(<PlaceScreen />));
     await screen.findAllByText(p.name);
     expect(screen.getByText(/^Checked \d{1,2} [A-Z][a-z]{2} \d{4}$/)).toBeTruthy();
-    expect(screen.getByText("Sources: Made-up data (fixture)")).toBeTruthy();
+    expect(screen.getByText("· Source: Made-up data (fixture)")).toBeTruthy();
     await screen.findByText("4.6 ★");
     expect(screen.getByText("4.4 ★")).toBeTruthy();
     expect(events(s.transport)).toEqual([]); // batched; flushed later

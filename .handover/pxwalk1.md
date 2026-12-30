@@ -79,6 +79,7 @@ Test paths without a folder are under `apps/web/app/(consumer)/`.
 | Explore count | 1 places; 47 places | 1 place; 47+ places |
 | Place page: photo that fails | alt text and credit | The photo could not be loaded. Illustrations stand in for now. |
 | Place page: closed for good | hours, "call ahead", Call, booking lines, "Book with the venue directly..." | removed |
+| Place page: closed for good | Your crew votes on the web, no app needed. | removed |
 | Thing-to-do page, never checked | (nothing) | Not checked yet |
 | Browser tab, server down | Place not found / Not listed | Place / Thing to do |
 | `/api/places` failure | names of settings, a command, the cause | Places cannot be loaded right now. |

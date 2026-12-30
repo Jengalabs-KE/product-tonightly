@@ -103,7 +103,8 @@ export function parse(raw: RawSP, forceView?: View): SearchState {
     bookable: on(one(raw.book)),
     area: area ? areaByName(area)?.name ?? null : null,
     view: forceView ?? (one(raw.view) === "map" ? ("map" as const) : ("list" as const)),
-    page: Number.isInteger(page) && page > 1 ? Math.min(page, MAX_PAGE) : 1,
+    // Things to do come as one screenful: their list route cannot skip rows.
+    page: kind !== "activity" && Number.isInteger(page) && page > 1 ? Math.min(page, MAX_PAGE) : 1,
   };
   // Each side drops the other's chips and filters: none of them could be applied to it.
   if (kind === "activity") {

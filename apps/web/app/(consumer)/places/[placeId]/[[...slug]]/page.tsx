@@ -240,10 +240,11 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
           </div>
         </div>
 
-        <aside className="c-aside" aria-labelledby="book-h">
+        {/* Closed for good: nobody can go, so there is no box about going. */}
+        {gone ? null : <aside className="c-aside" aria-labelledby="book-h">
           <div className="c-panel" style={{ padding: "1.375rem" }}>
             <Text variant="title-3" as="h2" id="book-h">Go with friends</Text>
-            {gone ? null : <Text variant="caption" color="muted" as="p" style={{ marginTop: 2 }}>{place.bookingNote ?? (place.bookingMethod ? BOOKING[place.bookingMethod] : "Booking method not known yet")}</Text>}
+            <Text variant="caption" color="muted" as="p" style={{ marginTop: 2 }}>{place.bookingNote ?? (place.bookingMethod ? BOOKING[place.bookingMethod] : "Booking method not known yet")}</Text>
             <div className="c-stack" style={{ marginTop: "1rem", gap: "0.5rem" }}>
               {takesPlans ? <ButtonLink href={`/plans/new?placeId=${place.id}`} variant="glow" icon="users-three" full>Start a plan with friends</ButtonLink> : <Text variant="body" color="muted" as="p">Not taking plans while it&apos;s closed.</Text>}
               {takesPlans && askOn ? <ButtonLink href={`/plans/ask?placeId=${place.id}`} prefetch={false} variant="secondary" full>Ask the group</ButtonLink> : null}
@@ -253,15 +254,15 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
               {bookable && (place.bookingMethod === "call" || (place.bookingMethod === "whatsapp" && !waDigits)) && telHref ? (
                 <ButtonLink href={telHref} variant="secondary" icon="device-mobile" full>Call to book</ButtonLink>
               ) : null}
-              {place.bookingMethod === "partner" && website && !gone ? (
+              {place.bookingMethod === "partner" && website ? (
                 <ButtonLink href={website} variant="secondary" icon="link" full external>Book on their site</ButtonLink>
               ) : null}
             </div>
-            {gone ? null : <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem", textAlign: "center" }}>
+            <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem", textAlign: "center" }}>
               Your crew votes on the web, no app needed.{place.bookingNote ? "" : " Book with the venue directly; Plansy never charges you."}
-            </Text>}
+            </Text>
           </div>
-        </aside>
+        </aside>}
       </div>
     </div>
   );

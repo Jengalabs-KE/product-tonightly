@@ -95,7 +95,7 @@ describe("more than one screenful (m4)", () => {
     expect(linkTo(first, "Show more results")).toBe("/search?kind=event&page=2");
     expect(first).not.toContain("Show earlier results");
     const second = draw(s({ kind: "event", page: 2, view: "map" }), ready({ cards: cards(3) }), "/map");
-    expect(second).toContain("Results 49 to 51");
+    expect(second).toContain("Page 2: 3 results");
     expect(linkTo(second, "Show earlier results")).toBe("/map?kind=event");
     expect(second).not.toContain("Show more results");
     // A chip starts again at the first screenful.
@@ -116,6 +116,99 @@ describe("more than one screenful (m4)", () => {
     const { api, calls } = fakeApi();
     await loadSearch(api, s({ q: "walk", page: 2 }));
     expect(calls.map((c) => c.name)).toEqual(["search"]);
+  });
+});
+
+describe("screenfuls the server has shortened (round 1, major 1)", () => {
+  // The server takes 48 rows and may drop some after, so only its `hasMore` says whether it has more.
+  const picked: Array<[string, Record<string, string>]> = [
+    ["an area", { kind: "event", area: "Westlands" }],
+    ["a chip", { cat: "food" }],
+    ["the bookable filter", { book: "1" }],
+  ];
+  const screen = async (raw: Record<string, string>, page: number, rows: number, hasMore: boolean) => {
+    const state = parse({ ...raw, page: String(page) });
+    const api: Pick<Client, "call"> = {
+      call: (async (name: string, req: { query: Record<string, unknown> }) => {
+        if (name === "listActivities") return { activities: [] };
+        SearchQuery.parse(req.query);
+        return { results: Array.from({ length: rows }, (_, i) => eventRow(null, i + 1)), understood: undefined, hasMore, tookMs: 1 };
+      }) as unknown as Client["call"],
+    };
+    const html = draw(state, await loadSearch(api, state));
+    const count = html.match(/data-testid="search-count" role="status"><p[^>]*>([^<]*)</)?.[1];
+    const link = (words: string) => linkTo(html, words);
+    return { html, count, more: link("Show more results"), earlier: link("Show earlier results"), at: (n: number) => href(state, { page: n }) };
+  };
+  const OVER = "There are no more results.";
+
+  for (const [name, raw] of picked) {
+    it(`with ${name}: a full one, a short one, an empty one with more behind, the last and one past the end`, async () => {
+      const full = await screen(raw, 1, 48, true);
+      expect(full.count).toBe("48+ results");
+      expect(full.more).toBe(full.at(2));
+
+      const short = await screen(raw, 2, 39, true);
+      expect(short.count).toBe("Page 2: 39 results");
+      expect(short.more).toBe(short.at(3));
+      expect(short.earlier).toBe(short.at(1));
+
+      for (const page of [1, 3]) {
+        const empty = await screen(raw, page, 0, true);
+        expect(empty.count).toBe(`Page ${page}: nothing to show`);
+        expect(empty.html).toContain("Nothing to show on this page. There are more results.");
+        expect(empty.more).toBe(empty.at(page + 1));
+        expect(empty.earlier).toBe(page > 1 ? empty.at(page - 1) : undefined);
+        expect(empty.html).not.toContain(OVER);
+        expect(empty.html).not.toContain('data-testid="search-empty"');
+      }
+
+      const last = await screen(raw, 4, 1, false);
+      expect(last.count).toBe("Page 4: 1 result");
+      expect(last.more).toBeUndefined();
+      expect(last.earlier).toBe(last.at(3));
+      expect(last.html).not.toContain(OVER);
+
+      const past = await screen(raw, 5, 0, false);
+      expect(past.html).toContain(OVER);
+      expect(past.more).toBeUndefined();
+      expect(past.earlier).toBeUndefined();
+
+      for (const x of [full, short, last]) expect(x.html).not.toMatch(/Results \d+ to|There are more results|goes no further/);
+    });
+
+    it(`with ${name}: the last page the server can be asked for does not say the list is over`, async () => {
+      for (const rows of [48, 12, 0]) {
+        const cut = await screen(raw, MAX_PAGE, rows, true);
+        expect(cut.html).toContain("The list goes no further than this page. Narrow your search to see the rest.");
+        expect(cut.html).not.toContain(OVER);
+        expect(cut.html).not.toContain("There are more results");
+        expect(cut.more).toBeUndefined();
+        expect(cut.earlier).toBe(cut.at(MAX_PAGE - 1));
+      }
+      expect((await screen(raw, MAX_PAGE, 12, false)).html).not.toContain("goes no further");
+    });
+  }
+});
+
+describe("the later pages' small findings (round 1)", () => {
+  it("has only one screenful of things to do, whatever the address says (minor 1)", () => {
+    const state = parse({ kind: "activity", page: "2" });
+    expect(state.page).toBe(1);
+    expect(href(state)).toBe("/search?kind=activity");
+    expect(parse({ kind: "event", page: "2" }).page).toBe(2);
+  });
+
+  it("makes the two links as tall as the other controls (minor 2)", () => {
+    const html = draw(s({ kind: "event", page: 2 }), ready({ hasMore: true }));
+    for (const words of ["Show earlier results", "Show more results"])
+      expect(html).toMatch(new RegExp(`<a[^>]*style="[^"]*min-height:44px[^"]*"[^>]*>${words}<`));
+  });
+
+  it("has one status line for the count, so a later page is told once (minor 3)", () => {
+    const html = draw(s({ kind: "event", page: 2 }), ready({ hasMore: true }));
+    expect(html.match(/role="status"/g)).toHaveLength(1);
+    expect(html).toContain('data-testid="search-count" role="status"');
   });
 });
 

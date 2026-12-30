@@ -109,7 +109,8 @@ export function SearchView({ s, data, base = "/search" }: { s: SearchState; data
         {data.status === "ready" && data.understood.length ? <div data-testid="understood"><Text variant="caption" color="muted" as="p">Read as: {data.understood.join(", ")}</Text></div> : null}
 
         <div className="c-row-between">
-          <div data-testid="search-count">
+          {/* A later screenful is told to a screen reader, as the count changes. */}
+          <div data-testid="search-count" role="status">
             <Text variant="caption" color="muted" as="p">{countLine(s, data)}</Text>
           </div>
           <nav className="c-view" aria-label="View">
@@ -128,28 +129,41 @@ export function SearchView({ s, data, base = "/search" }: { s: SearchState; data
   );
 }
 
+// The server drops some rows after it has taken a screenful (bars and clubs nobody asked for, hidden
+// areas), so a screenful may be short or empty with more behind it. No place in the whole list is
+// ever written: only how many are on this page, and whether the server says there is more.
 function countLine(s: SearchState, data: Loaded): string {
   if (data.status !== "ready") return "";
   const n = data.cards.length + data.things.length;
-  if (!n) return "";
-  const before = (s.page - 1) * LIMIT;
-  if (before) return `Results ${before + 1} to ${before + n}`;
+  if (!n) return s.page > 1 || data.hasMore ? `Page ${s.page}: nothing to show` : "";
+  if (s.page > 1) return `Page ${s.page}: ${n} ${n === 1 ? "result" : "results"}`;
   return `${n}${data.hasMore ? "+" : ""} ${n === 1 && !data.hasMore ? "result" : "results"}`;
 }
 
 /** The way to the rest of a long list, and back. */
 function Pages({ s, data, to }: { s: SearchState; data: Loaded; to: (page: number) => string }) {
   if (data.status !== "ready") return null;
-  const more = data.hasMore && data.cards.length > 0 && s.page < MAX_PAGE;
-  const earlier = s.page > 1 && data.cards.length > 0;
-  if (!more && !earlier) return null;
+  const more = data.hasMore && s.page < MAX_PAGE;
+  // The server still has rows, but it skips no further: this list is cut, not over.
+  const cut = data.hasMore && s.page >= MAX_PAGE;
+  // Past the end, the way back to the first results is offered instead.
+  const earlier = s.page > 1 && (data.hasMore || data.cards.length + data.things.length > 0);
+  if (!more && !earlier && !cut) return null;
   return (
-    <nav aria-label="More results" data-testid="search-pages" style={{ display: "flex", gap: "1.5rem", marginTop: "1rem" }}>
-      {earlier ? <Link href={to(s.page - 1)}>Show earlier results</Link> : null}
-      {more ? <Link href={to(s.page + 1)}>Show more results</Link> : null}
-    </nav>
+    <>
+      {cut ? <div data-testid="search-cut" style={{ marginTop: "1rem" }}><Text variant="caption" color="muted" as="p">The list goes no further than this page. Narrow your search to see the rest.</Text></div> : null}
+      {more || earlier ? (
+        <nav aria-label="More results" data-testid="search-pages" style={{ display: "flex", gap: "1.5rem", marginTop: "1rem" }}>
+          {earlier ? <Link href={to(s.page - 1)} style={TAP}>Show earlier results</Link> : null}
+          {more ? <Link href={to(s.page + 1)} style={TAP}>Show more results</Link> : null}
+        </nav>
+      ) : null}
+    </>
   );
 }
+
+/** As tall to tap as the site's other controls. */
+const TAP = { display: "inline-flex", alignItems: "center", minHeight: 44 } as const;
 
 function Results({ s, data, base, seeAll, first }: { s: SearchState; data: Loaded; base: "/search" | "/map"; seeAll: string; first: string }) {
   if (data.status === "blank") {
@@ -159,6 +173,10 @@ function Results({ s, data, base, seeAll, first }: { s: SearchState; data: Loade
     return <div data-testid="search-error"><Notice tone="warning">We can&apos;t reach search right now. Try again in a moment.</Notice><p><Link href={href(s, {}, base)}>Try again</Link></p></div>;
   }
   if (!data.cards.length && !data.things.length) {
+    // Nothing left on this screenful, but the server has more: say so; the links below lead on.
+    if (data.hasMore) {
+      return <div data-testid="search-page-empty"><Notice tone="plain">Nothing to show on this page.{s.page < MAX_PAGE ? " There are more results." : ""}</Notice></div>;
+    }
     // An address past the end of the list: not "nothing matches".
     if (s.page > 1) return <div data-testid="search-past-end"><Notice tone="plain">There are no more results.</Notice><p><Link href={first}>Back to the first results</Link></p></div>;
     // Late in the day nothing may be open. With only Right Now on, the map stays and says so.

@@ -157,6 +157,25 @@ describe("a place closed for good (m19)", () => {
   });
 });
 
+describe("a place closed for good, round 1 (minors 5 and 6)", () => {
+  const jsonLd = (html: string) => JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)![1]!) as Record<string, unknown>;
+
+  it("has no box about going, which a place closed for now keeps", async () => {
+    api.place = place({ status: "closed_temporarily" });
+    const now = await placeHtml();
+    for (const words of ["Go with friends", "Not taking plans while it&#x27;s closed.", "Your crew votes on the web"]) expect(now).toContain(words);
+    api.place = place({ status: "closed_permanently", website: "https://venue.test", bookingMethod: "partner" });
+    const gone = await placeHtml();
+    for (const words of ["Go with friends", "Not taking plans", "Your crew votes", "Book on their site", "c-aside"]) expect(gone).not.toContain(words);
+  });
+
+  it("gives search engines no phone number, which an open place keeps", async () => {
+    expect(jsonLd(await placeHtml()).telephone).toBe("+254 700 000000");
+    api.place = place({ status: "closed_permanently" });
+    expect(jsonLd(await placeHtml())).not.toHaveProperty("telephone");
+  });
+});
+
 describe("a thing to do that was never checked (m20)", () => {
   const html = async () => renderToStaticMarkup(await ThingPage.default({ params: Promise.resolve({ activityId: ID }) }));
   it("says Not checked yet, as search does", async () => {

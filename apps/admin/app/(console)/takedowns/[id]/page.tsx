@@ -6,7 +6,7 @@ import { listingSearch, takedownDetail } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { isClosedTakedown, parseTakedownRule, takedownState } from "@/src/lib/countdown.ts";
 import { formatTime, show } from "@/src/lib/format.ts";
-import { TAKEDOWN_ASK, TAKEDOWN_ASKER, TAKEDOWN_CHANNEL, TAKEDOWN_STATE, inWords } from "@/src/lib/words.ts";
+import { LISTING_STATUS, TAKEDOWN_ASK, TAKEDOWN_ASKER, TAKEDOWN_CHANNEL, TAKEDOWN_STATE, inWords } from "@/src/lib/words.ts";
 import { TakedownActForm } from "./TakedownActForm.tsx";
 import { TargetPicker, type Pick } from "./TargetPicker.tsx";
 
@@ -24,9 +24,9 @@ export default async function TakedownPage({ params, searchParams }: { params: P
   const rule = parseTakedownRule(d.rule);
   const found = q ? await listingSearch(staff, q) : { places: [], events: [], activities: [] };
   const current: Pick[] = [
-    ...d.activities.map((a) => ({ table: "activities" as const, id: String(a.id), label: `${String(a.title)} (${String(a.listing_status)})` })),
-    ...d.places.map((p) => ({ table: "places" as const, id: String(p.id), label: `${String(p.name)} (${String(p.listing_status)})` })),
-    ...d.events.map((e) => ({ table: "events" as const, id: String(e.id), label: `${String(e.title)}, ${formatTime(e.starts_at as string)} (${String(e.listing_status)})` })),
+    ...d.activities.map((a) => ({ table: "activities" as const, id: String(a.id), label: `${String(a.title)} (${inWords(LISTING_STATUS, a.listing_status)})` })),
+    ...d.places.map((p) => ({ table: "places" as const, id: String(p.id), label: `${String(p.name)} (${inWords(LISTING_STATUS, p.listing_status)})` })),
+    ...d.events.map((e) => ({ table: "events" as const, id: String(e.id), label: `${String(e.title)}, ${formatTime(e.starts_at as string)} (${inWords(LISTING_STATUS, e.listing_status)})` })),
     // A reported album photo is named by its id only: staff never read the photo row or file here.
     ...d.targets
       .filter((x): x is { table: string; id: string } => !!x && typeof x === "object" && (x as { table?: string }).table === "plan_album_photos")
@@ -80,7 +80,7 @@ export default async function TakedownPage({ params, searchParams }: { params: P
               </div>
               <button type="submit">Find</button>
             </form>
-            {q && !foundPicks.length ? (
+            {q && !(found.places.length || found.events.length || found.activities.length) ? (
               <p className="small" data-testid="nothing-found">
                 {q.trim().length < 2 ? "Type at least 2 letters to search." : `Nothing found for “${q.trim()}”.`}
               </p>

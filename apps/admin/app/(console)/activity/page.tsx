@@ -1,6 +1,7 @@
-import { ACTIVITY_LIMIT, activity, areaNames, staffNames } from "@/src/server/data.ts";
+import { ACTIVITY_LIMIT, activity, areaNames, bookingVenues, staffNames } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime } from "@/src/lib/format.ts";
+import { AGENT, BOOKING_CAUSE, DETAIL_KEY, LOG_ACTOR, detailWords, inWords } from "@/src/lib/words.ts";
 
 export const metadata = { title: "Activity log" };
 
@@ -12,6 +13,17 @@ const ALSO: [prefix: string, keys: string[]][] = [
   ["admin.advisory.", ["level", "first_day", "last_day", "message"]],
   ["admin.booking.", ["state", "slot", "note"]],
 ];
+
+/** The keys whose value is a state, decision or outcome kept as a code. */
+const CODED = ["decision", "action", "outcome", "from", "to", "state", "scope", "kind", "staff_role", "role"];
+
+/** One detail value, in words. */
+function said(action: string, key: string, value: unknown): string {
+  if (typeof value === "object") return JSON.stringify(value);
+  if (key === "slot") return formatTime(String(value));
+  if (CODED.includes(key)) return detailWords(action, String(value));
+  return String(value);
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -26,6 +38,8 @@ export default async function Activity({ searchParams }: { searchParams: Promise
     activity(staff, { action: sp.action || undefined, actors, target: sp.target || undefined }),
     areaNames(staff),
   ]);
+  const booking = (r: Record<string, unknown>) => String(r.action).startsWith("admin.booking.") && typeof r.target_id === "string";
+  const venues = await bookingVenues(staff, list.filter(booking).map((r) => String(r.target_id)));
   return (
     <>
       <h1>Activity log</h1>
@@ -49,7 +63,7 @@ export default async function Activity({ searchParams }: { searchParams: Promise
       </form>
       {actors && actors.length === 0 ? (
         <p className="msg bad" role="alert">
-          No member of staff is called “{who}”. Give a first name as it shows below, or the whole staff ID.
+          No member of staff is called “{who}”. Give a first name as it shows in the full list, or the whole staff ID.
         </p>
       ) : null}
       {list.length === ACTIVITY_LIMIT ? <p className="small muted">Showing the newest {ACTIVITY_LIMIT} rows. Filter to reach older ones.</p> : null}
@@ -73,10 +87,14 @@ export default async function Activity({ searchParams }: { searchParams: Promise
           {list.map((r) => {
             const d = (r.detail ?? {}) as Record<string, unknown>;
             const keys = [...SHOW, ...(ALSO.find(([p]) => String(r.action).startsWith(p))?.[1] ?? [])];
-            const area = typeof d.area_id === "string" ? (areas[d.area_id] ?? d.area_id.slice(0, 8)) : null;
+            const at = booking(r) ? venues[String(r.target_id)] : undefined;
+            const areaId = typeof d.area_id === "string" ? d.area_id : (at?.areaId ?? null);
+            const area = areaId ? (areas[areaId] ?? areaId.slice(0, 8)) : null;
             const line = [
+              ...(at ? [`venue: ${at.venue}`] : []),
               ...(area ? [`area: ${area}`] : []),
-              ...keys.filter((k) => d[k] !== undefined && d[k] !== null).map((k) => `${k}: ${typeof d[k] === "object" ? JSON.stringify(d[k]) : String(d[k])}`),
+              ...(typeof d.cause === "string" ? [`by: ${inWords(BOOKING_CAUSE, d.cause)}`] : []),
+              ...keys.filter((k) => d[k] !== undefined && d[k] !== null).map((k) => `${inWords(DETAIL_KEY, k)}: ${said(String(r.action), k, d[k])}`),
             ].join(" · ");
             // A role change is about a person: their first name, not only their ID.
             const person = r.target_table === "staff_roles" ? names[String(r.target_id)] : undefined;
@@ -84,10 +102,10 @@ export default async function Activity({ searchParams }: { searchParams: Promise
               <tr key={String(r.seq)}>
                 <td className="mono">{String(r.seq)}</td>
                 <td>{formatTime(r.created_at as string)}</td>
-                <td>{typeof r.actor === "string" ? (names[r.actor] ?? r.actor.slice(0, 8)) : String(r.actor_role)}</td>
+                <td>{typeof r.actor === "string" ? (names[r.actor] ?? (Object.hasOwn(AGENT, r.actor) ? inWords(AGENT, r.actor) : r.actor.slice(0, 8))) : inWords(LOG_ACTOR, r.actor_role)}</td>
                 <td>{String(r.action)}</td>
                 <td className="mono">
-                  {String(r.target_table ?? "")} {String(r.target_id ?? "").slice(0, 13)}
+                  {String(r.target_table ?? "").replaceAll("_", " ")} {String(r.target_id ?? "").slice(0, 13)}
                   {person ? <div>{person}</div> : null}
                 </td>
                 <td>{line}</td>

@@ -2,7 +2,7 @@ import { ActionForm } from "@/src/components/ActionForm.tsx";
 import { costOverview } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatDay, nairobiToday, show, usd } from "@/src/lib/format.ts";
-import { BREAKER_STATE, SERVICE, inWords } from "@/src/lib/words.ts";
+import { BREAKER_STATE, SERVICE, inWords, spendService } from "@/src/lib/words.ts";
 
 export const metadata = { title: "Cost" };
 
@@ -96,7 +96,7 @@ export default async function Cost() {
             spend.map((s, i) => (
               <tr key={i}>
                 <td>{formatDay(String(s.day))}</td>
-                <td>{String(s.service)}</td>
+                <td>{spendService(s.service)}</td>
                 <td className="num">{show(s.runs)}</td>
                 <td className="num">{show(s.failed)}</td>
                 <td className="num">{usd(s.cost_micro_usd as number)}</td>

@@ -3,6 +3,7 @@ import { ActionForm } from "@/src/components/ActionForm.tsx";
 import { CLOSED_WORDS_PAGE, closedWords, reportList } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, show } from "@/src/lib/format.ts";
+import { ACCOUNT_STATUS, AUTO_HOLD, POST_STATUS, REPORT_DECISION, REPORT_REASON, inWords } from "@/src/lib/words.ts";
 
 type Row = Record<string, unknown>;
 
@@ -60,20 +61,20 @@ function Target({ t, row }: { t: string; row: Record<string, unknown> | undefine
           <strong>{show(row.overall)}★</strong> “{show(row.body)}”
         </div>
         <div className="small muted">
-          Take · {show(row.status)} {row.is_safety_report ? "· safety report" : ""} · {formatTime(row.created_at as string)}
+          Take · {inWords(POST_STATUS, row.status)} {row.is_safety_report ? "· safety report" : ""} · {formatTime(row.created_at as string)}
         </div>
       </div>
     );
   if (t === "take_comments")
     return (
       <div>
-        “{show(row.body)}” <span className="small muted">comment · {show(row.status)}</span>
+        “{show(row.body)}” <span className="small muted">comment · {inWords(POST_STATUS, row.status)}</span>
       </div>
     );
   if (t === "users")
     return (
       <div>
-        {show(row.first_name)} <span className="small muted">account · {show(row.kind)} · {show(row.status)}</span>
+        {show(row.first_name)} <span className="small muted">account · {show(row.kind)} · {inWords(ACCOUNT_STATUS, row.status)}</span>
       </div>
     );
   if (t === "plan_guest_words")
@@ -96,6 +97,16 @@ function Target({ t, row }: { t: string; row: Record<string, unknown> | undefine
   );
 }
 
+/** Why the decision under appeal was made, as far as the records say. */
+function appealReason(r: Row, reasons: Record<string, string>, unsure: string[]): string {
+  const id = String(r.id);
+  if (reasons[id]) return `Reason given: “${reasons[id]}”`;
+  if (unsure.includes(id)) return "The reason is not certain: more than one decision on record fits this one.";
+  // An automatic hold has no note of its own: the report itself says why.
+  if (!r.moderation_action_id && Object.hasOwn(AUTO_HOLD, String(r.reason))) return inWords(AUTO_HOLD, r.reason);
+  return "No reason is on record for it.";
+}
+
 /** The reason goes in the log for years, so a number must not move there. The database refuses the obvious cases. */
 const REASON_HINT = "Do not write the number or the details in the reason: it is kept for years.";
 
@@ -103,7 +114,7 @@ export default async function Moderation({ searchParams }: { searchParams?: Prom
   const staff = await requireStaff("moderation");
   const asked = (await searchParams)?.closed ?? "";
   const page = /^[1-9]\d{0,4}$/.test(asked) ? Number(asked) : 1;
-  const [{ open, openTotal, appeals, targets, reasons }, closed] = await Promise.all([reportList(staff), closedWords(staff, page)]);
+  const [{ open, openTotal, appeals, targets, reasons, unsure = [] }, closed] = await Promise.all([reportList(staff), closedWords(staff, page)]);
   return (
     <>
       <h1>Moderation</h1>
@@ -134,7 +145,7 @@ export default async function Moderation({ searchParams }: { searchParams?: Prom
                     <Target t={t} row={targets[`${t}:${String(r.target_id)}`]} />
                   </td>
                   <td>
-                    {show(r.reason)}
+                    {inWords(REPORT_REASON, r.reason)}
                     {r.target_field ? <div className="small muted">field: {show(r.target_field)}</div> : null}
                     {r.note ? <div className="small" style={{ maxWidth: 320, overflowWrap: "anywhere" }}>“{show(r.note)}”</div> : null}
                   </td>
@@ -192,9 +203,9 @@ export default async function Moderation({ searchParams }: { searchParams?: Prom
                     <Target t={t} row={targets[`${t}:${String(r.target_id)}`]} />
                   </td>
                   <td>
-                    Decision: {show(r.decision)}
+                    Decision: {inWords(REPORT_DECISION, r.decision)}
                     <div className="small" style={{ maxWidth: 320, overflowWrap: "anywhere" }}>
-                      {reasons[String(r.id)] ? `Reason given: “${reasons[String(r.id)]}”` : "No reason is on record for it."}
+                      {appealReason(r, reasons, unsure)}
                     </div>
                   </td>
                   <td>
@@ -233,9 +244,9 @@ export default async function Moderation({ searchParams }: { searchParams?: Prom
                     <Target t="plan_guest_words" row={c} />
                   </td>
                   <td>
-                    {show(report.reason)}
+                    {inWords(REPORT_REASON, report.reason)}
                     <div className="small muted">
-                      Decision: {show(report.decision)} · {formatTime(report.decided_at as string)}
+                      Decision: {inWords(REPORT_DECISION, report.decision)} · {formatTime(report.decided_at as string)}
                     </div>
                   </td>
                   <td>

@@ -17,10 +17,12 @@ export function TargetPicker(props: { requestId: string; links: string[]; curren
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const has = (p: Pick) => chosen.some((c) => c.table === p.table && c.id === p.id);
-  // Ticks do nothing until they are saved, and the decision beside them acts on what was saved.
-  const unsaved = chosen.length !== props.current.length || props.current.some((c) => !has(c));
   // Records merged into one are one listing: they go on and off together.
   const same = sameListing(props.merges ?? []);
+  // Ticks do nothing until they are saved, and the decision beside them acts on what was saved. Listings
+  // are compared, not records: one tick is saved as every record of its listing.
+  const within = (a: Pick[], b: Pick[]) => a.every((x) => b.some((y) => y.table === x.table && same(x.id, y.id)));
+  const unsaved = !within(chosen, props.current) || !within(props.current, chosen);
   const toggle = (p: Pick) => {
     const together = props.current.filter((c) => c.table === p.table && c.id !== p.id && same(c.id, p.id));
     const group = [p, ...together];

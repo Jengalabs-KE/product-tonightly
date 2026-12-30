@@ -3,6 +3,7 @@ import { agentOverview, placeSearch, staffNames } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { AGENTS } from "@/src/contract/admin.ts";
 import { formatTime, show, usd } from "@/src/lib/format.ts";
+import { ACTION_RESULT, AGENT, inWords, runOutcomeWords } from "@/src/lib/words.ts";
 
 export const metadata = { title: "Agents" };
 
@@ -11,7 +12,8 @@ export default async function Agents({ searchParams }: { searchParams?: Promise<
   const venue = ((await searchParams)?.venue ?? "").trim();
   const [d, names, found] = await Promise.all([agentOverview(staff), staffNames(staff), venue.length >= 2 ? placeSearch(staff, venue) : []]);
   const isFounder = staff.roles.includes("founder");
-  const targetName = (p: Record<string, unknown>) => (p.scope === "venue" ? (d.venueNames[String(p.target)] ?? show(p.target)) : show(p.target ?? "everything"));
+  const targetName = (p: Record<string, unknown>) =>
+    p.scope === "venue" ? (d.venueNames[String(p.target)] ?? show(p.target)) : p.scope === "agent" ? inWords(AGENT, p.target) : show(p.target ?? "everything");
   const twice = (p: Record<string, unknown>) => d.active.some((o) => o.id !== p.id && o.scope === p.scope && o.target === p.target);
   const who = (uid: unknown) => (typeof uid === "string" ? (names[uid] ?? `staff ${uid.slice(0, 8)}`) : "system");
   const everything = d.active.find((p) => p.scope === "all");
@@ -46,7 +48,7 @@ export default async function Agents({ searchParams }: { searchParams?: Promise<
               const med = sorted.length ? sorted[Math.floor(sorted.length / 2)] : null;
               return (
                 <tr key={a.agent}>
-                  <td>{a.agent}</td>
+                  <td>{inWords(AGENT, a.agent)}</td>
                   <td className="num">{a.runs}</td>
                   <td className="num">{a.failed}</td>
                   <td className="num">{usd(a.cost)}</td>
@@ -57,6 +59,7 @@ export default async function Agents({ searchParams }: { searchParams?: Promise<
           )}
         </tbody>
       </table>
+      <p className="small muted" data-testid="broken-runs">A run that broke part-way leaves no row here, so it is in none of these counts.</p>
       {d.failedRuns.length ? (
         <>
           <h3 style={{ marginTop: 12 }}>Failed or refused runs, newest first{d.failedRuns.length === 20 ? " (the last 20)" : ""}</h3>
@@ -73,8 +76,8 @@ export default async function Agents({ searchParams }: { searchParams?: Promise<
               {d.failedRuns.map((r) => (
                 <tr key={r.id}>
                   <td>{formatTime(r.started_at)}</td>
-                  <td>{r.agent}</td>
-                  <td>{show(r.outcome)}</td>
+                  <td>{inWords(AGENT, r.agent)}</td>
+                  <td>{runOutcomeWords(r.outcome)}</td>
                   <td className="mono">{r.id}</td>
                 </tr>
               ))}
@@ -134,7 +137,7 @@ export default async function Agents({ searchParams }: { searchParams?: Promise<
         <div className="panel">
           <h3>Pause</h3>
           <ActionForm action="pause.set" submit="Pause" variant="danger" testId="pause-set"
-            confirmWhen={{ field: "scope", is: "all", ask: "Pause everything? Every agent stops for everybody, and only the founder can lift it early." }}>
+            confirmWhen={{ field: "scope", is: "all", ask: "Pause everything? Tilly stops for everybody, and only the founder can lift it early." }}>
             <div className="field">
               <label htmlFor="p-scope">What</label>
               <select id="p-scope" name="scope" defaultValue="agent">
@@ -148,7 +151,7 @@ export default async function Agents({ searchParams }: { searchParams?: Promise<
               <input id="p-target" name="target" list="agents-list" />
               <datalist id="agents-list">
                 {AGENTS.map((a) => (
-                  <option key={a} value={a} />
+                  <option key={a} value={a}>{inWords(AGENT, a)}</option>
                 ))}
                 <option value="nairobi" />
               </datalist>
@@ -170,6 +173,7 @@ export default async function Agents({ searchParams }: { searchParams?: Promise<
             </div>
             <button type="submit">Find venue</button>
           </form>
+          {found.length === 50 ? <p className="small">These are the first 50; type more of the name if the venue is not among them.</p> : null}
           {venue && !found.length ? <p className="small">{venue.length < 2 ? "Type at least 2 letters." : `No venue found for “${venue}”.`}</p> : null}
           {found.length ? (
             <ActionForm action="pause.set" fixed={{ scope: "venue" }} submit="Pause this venue" variant="danger" testId="pause-venue">
@@ -221,14 +225,14 @@ export default async function Agents({ searchParams }: { searchParams?: Promise<
               <tr key={String(a.seq)}>
                 <td className="mono">{String(a.seq)}</td>
                 <td>{formatTime(a.created_at as string)}</td>
-                <td>{show(a.actor)}</td>
+                <td>{inWords(AGENT, a.actor)}</td>
                 <td>{show(a.action)}</td>
                 <td className="mono">
-                  {show(a.target_table)} {a.target_id ? String(a.target_id).slice(0, 8) : ""}
+                  {a.target_table ? String(a.target_table).replaceAll("_", " ") : "—"} {a.target_id ? String(a.target_id).slice(0, 8) : ""}
                 </td>
                 <td className="mono">{a.approval_id ? String(a.approval_id).slice(0, 8) : "—"}</td>
                 <td>
-                  <span className={`badge ${a.result === "done" ? "ok" : a.result === "refused" ? "warn" : "bad"}`}>{show(a.result)}</span> {a.refusal_reason ? show(a.refusal_reason) : ""}
+                  <span className={`badge ${a.result === "done" ? "ok" : a.result === "refused" ? "warn" : "bad"}`}>{inWords(ACTION_RESULT, a.result)}</span> {a.refusal_reason ? String(a.refusal_reason).replaceAll("_", " ") : ""}
                 </td>
               </tr>
             ))

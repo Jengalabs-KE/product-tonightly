@@ -19,6 +19,8 @@ const h = vi.hoisted(() => ({
   week: null as unknown,
   /** When set, the next list that starts from an array starts from this one instead (unsaved ticks). */
   ticked: null as unknown[] | null,
+  /** When set, a choice that starts empty starts at this one instead. */
+  picked: null as string | null,
   forms: [] as Record<string, unknown>[],
 }));
 
@@ -28,6 +30,7 @@ vi.mock("react", async (original) => {
     ...real,
     useState: (init: unknown) => {
       if (h.ticked && Array.isArray(init)) return [h.ticked, () => {}];
+      if (h.picked && init === "") return [h.picked, () => {}];
       return real.useState(init);
     },
   };
@@ -76,6 +79,8 @@ vi.mock("@/src/server/weekly.ts", () => ({ readWeekly: async () => h.week }));
 
 const Takedowns = (await import("../../app/(console)/takedowns/page.tsx")).default;
 const Takedown = (await import("../../app/(console)/takedowns/[id]/page.tsx")).default;
+const { TakedownActForm } = await import("../../app/(console)/takedowns/[id]/TakedownActForm.tsx");
+const { BREAKER_STATE } = await import("../../src/lib/words.ts");
 const { TargetPicker } = await import("../../app/(console)/takedowns/[id]/TargetPicker.tsx");
 const Agents = (await import("../../app/(console)/agents/page.tsx")).default;
 const Advisories = (await import("../../app/(console)/advisories/page.tsx")).default;
@@ -98,6 +103,7 @@ beforeEach(() => {
   h.data = {};
   h.names = { me: "Wairimu" };
   h.ticked = null;
+  h.picked = null;
   h.forms = [];
 });
 
@@ -416,5 +422,73 @@ describe("light theme", () => {
       const [a, b] = [lum(value(`--${kind}`)), lum(value(`--${kind}-bg`))];
       expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), kind).toBeGreaterThanOrEqual(4.5);
     }
+  });
+});
+
+describe("the repairs after the first check of pxwalk15", () => {
+  const two = "00000000-0000-4000-8000-000000000002";
+  const record = (id: string) => ({ table: "places" as const, id, label: `Made-up Cafe ${id.slice(-1)}` });
+  const picker = (current: ReturnType<typeof record>[]) =>
+    text(<TargetPicker requestId={ID} links={[]} current={current} found={[]} merges={[[ID, two]]} closed={false} />);
+
+  it("major 1: a listing saved as two merged records is saved, and a real unsaved tick still says so", () => {
+    // Ticked: one record. Stored by the save: both records of that listing.
+    h.ticked = [record(ID)];
+    expect(picker([record(ID), record(two)])).not.toContain("Not saved yet");
+    expect(picker([])).toContain("Not saved yet");
+    h.ticked = [];
+    expect(picker([record(ID), record(two)])).toContain("Not saved yet");
+    // The same id in another table is another listing.
+    h.ticked = [{ ...record(ID), table: "events" }];
+    expect(picker([record(ID)])).toContain("Not saved yet");
+  });
+
+  it("major 2: an appeal with more than one fitting decision and no link says the reason is not certain", async () => {
+    h.data.reportList = { open: [], openTotal: 0, appeals: [{ id: "r1", target_table: "takes", target_id: "t", decision: "hide" }], targets: {}, reasons: {}, unsure: ["r1"] };
+    const html = text(await Moderation({}));
+    expect(html).toContain("The reason is not certain: more than one decision on record fits this one.");
+    expect(html).not.toContain("Reason given");
+  });
+
+  it("minor 1: events at the venue do not count as found by the search", async () => {
+    h.data.takedownDetail = { ...detail(request()), atVenue: [{ id: two, title: "Made-up Night", starts_at: "2027-01-02T18:00:00Z" }] };
+    expect(await page("zzz")).toContain("Nothing found for “zzz”.");
+  });
+
+  it("minor 5: a stopped service is not said to be at its cap", () => {
+    expect(BREAKER_STATE.tripped).toBe("stopped");
+  });
+
+  it("minor 6: marking for the founder is not called sending, and says to tell them", () => {
+    h.picked = "escalate";
+    const html = text(<TakedownActForm requestId={ID} canHide legalNotice={false} />);
+    expect(html).toContain(">Mark for the founder</button>");
+    expect(html).toContain("No message goes out. Mark it, and tell them today.");
+    expect(html).not.toContain("Send to the founder");
+  });
+
+  it("minor 7: pausing everything says who stops", async () => {
+    h.data.agentOverview = agents();
+    await agentPage();
+    const form = h.forms.find((f) => f.action === "pause.set")!;
+    expect((form.confirmWhen as { ask: string }).ask).toContain("Tilly stops for everybody");
+  });
+
+  it("minor 9: an appeal against an automatic hold says why it was held", async () => {
+    const auto = (id: string, reason: string) => ({ id, target_table: "takes", target_id: "t", decision: null, reason, moderation_action_id: null });
+    h.data.reportList = { open: [], openTotal: 0, appeals: [auto("r1", "auto_phone_number"), auto("r2", "auto_abusive_text")], targets: {}, reasons: {}, unsure: [] };
+    const html = text(await Moderation({}));
+    expect(html).toContain("Hidden automatically: it seems to include a phone number.");
+    expect(html).toContain("Hidden automatically: it holds listed abusive or sexual words.");
+    expect(html).not.toContain("No reason is on record");
+  });
+
+  it("minor 10: a venue list cut at 50 says so", async () => {
+    h.data.agentOverview = agents();
+    const venues = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `v${i}`, name: `Made-up ${i}` }));
+    h.data.placeSearch = venues(50);
+    expect(await agentPage("made")).toContain("These are the first 50; type more of the name");
+    h.data.placeSearch = venues(49);
+    expect(await agentPage("made")).not.toContain("first 50");
   });
 });

@@ -26,8 +26,13 @@ class Query {
   eq(...a: unknown[]) { return this.add("eq", ...a); }
   in(...a: unknown[]) { return this.add("in", ...a); }
   like(...a: unknown[]) { return this.add("like", ...a); }
+  ilike(...a: unknown[]) { return this.add("ilike", ...a); }
+  gte() { return this; }
+  lt() { return this; }
   then(ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) {
-    const data = h.tables[this.table] ?? [];
+    const byId = h.calls.find((c) => c[0] === this.table && c[1] === "in" && c[2] === "id");
+    const all = h.tables[this.table] ?? [];
+    const data = byId ? all.filter((r) => (byId[3] as unknown[]).includes(r.id)) : all;
     return Promise.resolve({ data, error: null, count: data.length }).then(ok, bad);
   }
 }
@@ -36,7 +41,7 @@ vi.mock("../../src/server/supabase.ts", () => ({ staffClient: () => ({ from: (t:
 vi.mock("@/src/server/session.ts", () => ({ requireStaff: async () => ({ userId: "me", firstName: "Wairimu", roles: ["ops"], accessToken: "t" }) }));
 
 const { default: Activity } = await import("../../app/(console)/activity/page.tsx");
-const { reportList } = await import("../../src/server/data.ts");
+const { eventList, listingSearch, placeSearch, reportList, searchTerm } = await import("../../src/server/data.ts");
 
 const OTHER = "00000000-0000-4000-8000-0000000000b2";
 const NEW = "00000000-0000-4000-8000-0000000000c3";
@@ -62,6 +67,8 @@ describe("the activity log", () => {
     h.tables.audit_log = [row({ action: "admin.queue.take" })];
     const html = await page({ actor: "Nobody" });
     expect(html).toContain("No member of staff is called “Nobody”.");
+    // pxwalk15 round 1, minor 8: the list below is empty then.
+    expect(html).toContain("as it shows in the full list");
     expect(html).not.toContain("admin.queue.take");
   });
 
@@ -92,16 +99,71 @@ describe("the activity log", () => {
   });
 });
 
+describe("pxwalk15 round 1, minor 3: a booking row in the log", () => {
+  it("names the venue and its area, and says states and causes in words", async () => {
+    h.tables.audit_log = [row({ action: "admin.booking.resolve", target_table: "bookings", target_id: "bk1", detail: { from: "human_review", to: "no_reply", cause: "timer" } })];
+    h.tables.bookings = [{ id: "bk1", place_id: "pl1" }];
+    h.tables.places = [{ id: "pl1", name: "Made-up Terrace", area_id: "ar1" }];
+    const html = await page();
+    for (const said of ["venue: Made-up Terrace", "area: Westlands", "from: needs a person", "to: no answer", "by: time ran out"]) expect(html).toContain(said);
+    expect(html).not.toMatch(/human_review|no_reply|service_role/);
+  });
+});
+
+describe("pxwalk15 round 1, major 3: a search for a whole name", () => {
+  const staff = { userId: "me", firstName: "Wairimu", roles: ["ops" as const], accessToken: "t", aal: "aal1" };
+  const sent = () => h.calls.filter((c) => c[1] === "ilike").map((c) => [c[0], c[3]]);
+
+  it("sends the same words from all three searches", async () => {
+    const q = "Made-up (Test), 5% _off\\";
+    const pattern = "%Made-up _Test__ 5\\% \\_off\\\\%";
+    await placeSearch(staff as never, q);
+    await eventList(staff as never, { q });
+    await listingSearch(staff as never, q);
+    expect(sent()).toEqual([["places", pattern], ["events", pattern], ["places", pattern], ["events", pattern], ["activities", pattern]]);
+  });
+
+  it("never turns a lone sign into one that matches everything", () => {
+    expect(searchTerm("%%")).toBe("\\%\\%");
+    expect(searchTerm("__")).toBe("\\_\\_");
+    expect(searchTerm("((")).toBe("((");
+    expect(searchTerm(",,")).toBe(",,");
+    expect(searchTerm("**")).toBe("\\_\\_");
+    expect(searchTerm('""')).toBe('""');
+    expect(searchTerm("\\\\")).toBe("\\\\\\\\");
+  });
+});
+
 describe("N28: the reason of the first decision", () => {
-  it("is the note of that same decision on the same thing, the newest first", async () => {
-    h.tables.reports = [{ id: "r1", target_table: "takes", target_id: "t1", decision: "hide", appeal_state: "requested" }];
-    h.tables.moderation_actions = [
-      { target_table: "takes", target_id: "t1", action: "appeal_upheld", reason: "Not this" },
-      { target_table: "users", target_id: "t1", action: "hide", reason: "Nor this" },
-      { target_table: "takes", target_id: "t1", action: "hide", reason: "Names a waiter" },
-      { target_table: "takes", target_id: "t1", action: "hide", reason: "An older one" },
-    ];
-    const staff = { userId: "me", firstName: "Wairimu", roles: ["moderator" as const], accessToken: "t", aal: "aal1" };
-    expect((await reportList(staff as never)).reasons).toEqual({ r1: "Names a waiter" });
+  const staff = { userId: "me", firstName: "Wairimu", roles: ["moderator" as const], accessToken: "t", aal: "aal1" };
+  const appeal = (o: Row = {}): Row => ({ id: "r1", target_table: "takes", target_id: "t1", decision: "hide", appeal_state: "requested", ...o });
+  const note = (id: string, reason: string, o: Row = {}): Row => ({ id, target_table: "takes", target_id: "t1", action: "hide", reason, ...o });
+  const read = async (notes: Row[], report: Row) => {
+    h.tables.reports = [report];
+    h.tables.moderation_actions = notes;
+    return reportList(staff as never);
+  };
+
+  it("is the note the report links to, whatever other decision is newer", async () => {
+    const d = await read([note("a2", "The second report's reason"), note("a1", "Names a waiter")], appeal({ moderation_action_id: "a1" }));
+    expect(d.reasons).toEqual({ r1: "Names a waiter" });
+    expect(d.unsure).toEqual([]);
+    expect(h.calls.filter((c) => c[0] === "moderation_actions")).toEqual([["moderation_actions", "in", "id", ["a1"]]]);
+  });
+
+  it("with no link, is the note of that same decision on the same thing, when only one fits", async () => {
+    const d = await read([
+      note("a3", "Not this", { action: "appeal_upheld" }),
+      note("a2", "Nor this", { target_table: "users" }),
+      note("a1", "Names a waiter"),
+    ], appeal());
+    expect(d.reasons).toEqual({ r1: "Names a waiter" });
+    expect(d.unsure).toEqual([]);
+  });
+
+  it("with no link and two decisions that fit, gives no reason and says it is not certain", async () => {
+    const d = await read([note("a2", "A newer one"), note("a1", "An older one")], appeal());
+    expect(d.reasons).toEqual({});
+    expect(d.unsure).toEqual(["r1"]);
   });
 });

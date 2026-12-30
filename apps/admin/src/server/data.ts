@@ -102,6 +102,18 @@ export async function homeCounts(staff: Staff): Promise<HomeCounts> {
   return out;
 }
 
+/**
+ * A typed search as the words themselves. %, _ and \ mean themselves. A bracket or comma stands for any
+ * one sign, so a name holding one is found, unless nothing but such signs was typed (which would then
+ * match everything). PostgREST reads * as %, so it too stands for one sign, and alone it finds nothing.
+ */
+export function searchTerm(v: string): string {
+  const typed = v.trim();
+  const literal = typed.replace(/[\\%_]/g, "\\$&");
+  const words = /[^(),*]/.test(typed);
+  return words ? literal.replace(/[(),*]/g, "_") : literal.replace(/\*/g, "\\_");
+}
+
 // X1 Queue ----------------------------------------------------------------------------------------
 
 export interface QueueListRow {
@@ -203,7 +215,7 @@ export async function spotChecksOpen(staff: Staff): Promise<Row[]> {
 
 export async function placeSearch(staff: Staff, q: string, listing?: string): Promise<Row[]> {
   let r = db(staff).from("places").select(COLUMNS.places_brief).order("name").limit(50);
-  if (q.trim()) r = r.ilike("name", `%${q.trim().replace(/[%_,()]/g, " ")}%`);
+  if (q.trim()) r = r.ilike("name", `%${searchTerm(q)}%`);
   if (listing) r = r.eq("listing_status", listing);
   return rows(await r, "places");
 }
@@ -235,7 +247,7 @@ export async function eventList(staff: Staff, f: { q?: string; status?: string; 
   let r = db(staff).from("events").select(`${COLUMNS.events_brief}, event_venue_tags${f.venue ? "!inner" : ""}(place_id)`).limit(200);
   r = f.past ? r.lt("starts_at", new Date().toISOString()).order("starts_at", { ascending: false })
     : r.gte("starts_at", new Date(Date.now() - 12 * 3_600_000).toISOString()).order("starts_at");
-  if (f.q?.trim()) r = r.ilike("title", `%${f.q.trim().replace(/[%_,()]/g, " ")}%`);
+  if (f.q?.trim()) r = r.ilike("title", `%${searchTerm(f.q)}%`);
   if (f.status) r = r.eq("status", f.status);
   if (f.listing) r = r.eq("listing_status", f.listing);
   return rows(await r, "events");
@@ -315,7 +327,7 @@ export async function closedWords(staff: Staff, page: number): Promise<{ rows: R
   return { rows: rows(r, "closed reports"), total: r.count ?? 0 };
 }
 
-export async function reportList(staff: Staff): Promise<{ open: Row[]; openTotal: number; appeals: Row[]; targets: Record<string, Row>; reasons: Record<string, string> }> {
+export async function reportList(staff: Staff): Promise<{ open: Row[]; openTotal: number; appeals: Row[]; targets: Record<string, Row>; reasons: Record<string, string>; unsure: string[] }> {
   const c = db(staff);
   const [{ open, openTotal }, appeals] = await Promise.all([
     openReports(c),
@@ -341,15 +353,31 @@ export async function reportList(staff: Staff): Promise<{ open: Row[]; openTotal
       if (copy) targets[`plan_guest_words:${String(r.target_id)}`] = copy;
     }
   };
-  // Why the first decision was made: the newest note of that same decision on the same thing.
+  // Why the first decision was made: the note the report links to. Only a report with no link falls back
+  // on the notes of that same decision on the same thing, and then only when a single one fits.
   const reasons: Record<string, string> = {};
+  const unsure: string[] = [];
   const loadReasons = async () => {
-    if (appeals.length === 0) return;
-    const notes = rows(await c.from("moderation_actions").select("target_table, target_id, action, reason, created_at")
-      .in("target_id", [...new Set(appeals.map((r) => r.target_id as string))]).order("created_at", { ascending: false }).limit(500), "why each decision was made");
-    for (const r of appeals) {
-      const note = notes.find((n) => n.target_table === r.target_table && n.target_id === r.target_id && n.action === r.decision);
-      if (note?.reason) reasons[String(r.id)] = String(note.reason);
+    const linked = appeals.filter((r) => typeof r.moderation_action_id === "string");
+    const bare = appeals.filter((r) => typeof r.moderation_action_id !== "string" && r.decision);
+    const note = "id, target_table, target_id, action, reason, created_at";
+    const [own, others] = await Promise.all([
+      linked.length
+        ? c.from("moderation_actions").select(note).in("id", linked.map((r) => r.moderation_action_id as string)).then((r) => rows(r, "why each decision was made"))
+        : Promise.resolve([] as Row[]),
+      bare.length
+        ? c.from("moderation_actions").select(note).in("target_id", [...new Set(bare.map((r) => r.target_id as string))])
+          .order("created_at", { ascending: false }).limit(500).then((r) => rows(r, "why each decision was made"))
+        : Promise.resolve([] as Row[]),
+    ]);
+    for (const r of linked) {
+      const said = own.find((n) => n.id === r.moderation_action_id)?.reason;
+      if (said) reasons[String(r.id)] = String(said);
+    }
+    for (const r of bare) {
+      const fit = others.filter((n) => n.target_table === r.target_table && n.target_id === r.target_id && n.action === r.decision);
+      if (fit.length > 1) unsure.push(String(r.id));
+      else if (fit[0]?.reason) reasons[String(r.id)] = String(fit[0].reason);
     }
   };
   await Promise.all([
@@ -362,7 +390,7 @@ export async function reportList(staff: Staff): Promise<{ open: Row[]; openTotal
     load("events", COLUMNS.events_brief),
     load("party_details", "plan_id, type, visibility, max_guests, adults_only"),
   ]);
-  return { open, openTotal, appeals, targets, reasons };
+  return { open, openTotal, appeals, targets, reasons, unsure };
 }
 
 // X6 Takedowns ------------------------------------------------------------------------------------
@@ -411,8 +439,8 @@ export async function takedownDetail(staff: Staff, id: string) {
 }
 
 export async function listingSearch(staff: Staff, q: string): Promise<{ places: Row[]; events: Row[]; activities: Row[] }> {
-  const term = q.trim().replace(/[%_,()]/g, " ");
-  if (term.length < 2) return { places: [], events: [], activities: [] };
+  if (q.trim().length < 2) return { places: [], events: [], activities: [] };
+  const term = searchTerm(q);
   const c = db(staff);
   const [places, events, activities] = await Promise.all([
     c.from("places").select(COLUMNS.places_brief).ilike("name", `%${term}%`).limit(15).then((r) => rows(r, "places")),
@@ -661,6 +689,20 @@ export async function activity(staff: Staff, f: { action?: string; actors?: stri
   if (f.actors) q = q.in("actor", f.actors);
   if (f.target) q = q.like("target_id", `${typed(f.target)}%`);
   return rows(await q, "the activity log");
+}
+
+/** The venue (and its area) of each booking a log row is about. A booking staff cannot read is left out. */
+export async function bookingVenues(staff: Staff, ids: string[]): Promise<Record<string, { venue: string; areaId: string | null }>> {
+  if (ids.length === 0) return {};
+  const c = db(staff);
+  const list = rows(await c.from("bookings").select("id, place_id").in("id", ids), "the bookings in the log");
+  const places = list.length ? rows(await c.from("places").select("id, name, area_id").in("id", [...new Set(list.map((b) => String(b.place_id)))]), "their venues") : [];
+  const out: Record<string, { venue: string; areaId: string | null }> = {};
+  for (const b of list) {
+    const p = places.find((x) => x.id === b.place_id);
+    if (p) out[String(b.id)] = { venue: String(p.name), areaId: (p.area_id as string | null) ?? null };
+  }
+  return out;
 }
 
 /** Area names by ID, for log rows that keep the ID only. */

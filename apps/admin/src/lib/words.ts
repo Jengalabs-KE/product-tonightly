@@ -79,6 +79,9 @@ export const BOOKING_STATE: Words = {
   venue_opted_out: "venue opted out",
   completed: "completed",
   no_show: "group did not come",
+  handed_off: "the organiser books it themselves",
+  held: "table held",
+  released: "held table let go",
 };
 
 /** Who or what moved a booking on. */
@@ -95,7 +98,7 @@ export const BOOKING_CAUSE: Words = {
 export const BREAKER_STATE: Words = {
   ok: "ok",
   warn_70: "near the cap",
-  tripped: "stopped at the cap",
+  tripped: "stopped",
 };
 
 export const SERVICE: Words = {
@@ -111,3 +114,158 @@ export const SERVICE: Words = {
   discovery_extraction: "reading facts from pages",
   discovery_runs: "discovery runs",
 };
+
+/** The service of the runs table on Cost: "agent:<name>", "discovery:<source>", or a metered service. */
+export function spendService(code: unknown): string {
+  const s = String(code ?? "");
+  // The database takes only the agents listed below (the words test holds that); any other row shows as stored.
+  if (s.startsWith("agent:")) return Object.hasOwn(AGENT, s.slice(6)) ? AGENT[s.slice(6)]! : s;
+  if (s.startsWith("discovery:")) return `discovery runs: ${s.slice(10).replaceAll("_", " ")}`;
+  return inWords(SERVICE, s);
+}
+
+// Agents and their runs ----------------------------------------------------------------------------
+
+export const AGENT: Words = {
+  finder: "Ask",
+  suggest: "plan ideas",
+  booking: "booking",
+  booking_agent: "booking agent",
+  plan_manager: "plan manager",
+  take_helper: "Take helper",
+  extraction: "fact reading",
+  moderation: "moderation",
+};
+
+export const ACTION_RESULT: Words = { done: "done", refused: "refused", failed: "failed" };
+
+/** How an Ask ended. */
+export const RUN_KIND: Words = {
+  options: "gave options",
+  no_results: "found nothing that fits",
+  clarify: "asked a question back",
+  off_topic: "not something Tilly does",
+  refused: "refused",
+  rate_limited: "turned away: too many asks",
+};
+
+/** Who read the words of an Ask. */
+export const RUN_READ_BY: Words = {
+  model: "read by the model",
+  rules: "read by the fixed rules",
+  cache: "read as the same words were before",
+  none: "not read",
+};
+
+/** Why a Take helper wrote no draft. */
+export const DRAFT_WHY: Words = {
+  model: "the model gave no draft",
+  month: "the person's limit for the month was reached",
+  breaker: "the service's spending cap for the day stopped it",
+};
+
+/** A run's recorded outcome: "picked:2", "drafted:rules:breaker", "refused:cached:rules", "failed". */
+export function runOutcomeWords(code: unknown): string {
+  const s = String(code ?? "");
+  if (!s) return "—";
+  const picked = /^picked:(\d+)$/.exec(s);
+  if (picked) return `suggested ${picked[1]} place${picked[1] === "1" ? "" : "s"}`;
+  if (s === "drafted") return "wrote a draft";
+  const rules = /^drafted:rules:(\w+)$/.exec(s);
+  if (rules) return `no draft, the person's own words were kept: ${inWords(DRAFT_WHY, rules[1])}`;
+  const parts = s.split(":");
+  const [kind, readBy] = [parts[0]!, parts[parts.length - 1]!];
+  if ((parts.length === 2 || (parts.length === 3 && parts[1] === "cached")) && Object.hasOwn(RUN_KIND, kind) && Object.hasOwn(RUN_READ_BY, readBy))
+    return `${RUN_KIND[kind]}, ${RUN_READ_BY[readBy]}${parts.length === 3 ? ", answer saved from before" : ""}`;
+  return s.replaceAll("_", " ");
+}
+
+// Listings -----------------------------------------------------------------------------------------
+
+export const LISTING_STATUS: Words = { candidate: "not published yet", live: "live", hidden: "hidden", removed: "removed" };
+
+export const PLACE_STATUS: Words = {
+  open: "open",
+  closed_temporarily: "closed for now",
+  closed_permanently: "closed for good",
+  opening_soon: "opening soon",
+  unverified: "not verified",
+};
+
+export const EVENT_STATUS: Words = {
+  scheduled: "scheduled",
+  sold_out: "sold out",
+  cancelled: "cancelled",
+  postponed: "postponed",
+  moved: "moved",
+  expected: "expected",
+};
+
+export const BOOKING_METHOD: Words = { whatsapp: "WhatsApp", call: "by phone", walk_in: "walk in", partner: "through a partner", tickets: "tickets" };
+
+// Claims, moderation and the queue ----------------------------------------------------------------
+
+/** The claim's status words are the codes themselves. */
+export const CLAIM_STATUS: Words = { pending: "pending", verified: "verified", rejected: "rejected", ended: "ended" };
+
+export const CLAIM_DECISION: Words = { "claim.verify": "approved", "claim.reject": "rejected" };
+
+/** A Take or comment. */
+export const POST_STATUS: Words = { live: "live", hidden_pending: "hidden while checked", removed: "removed", deleted: "deleted" };
+
+export const ACCOUNT_STATUS: Words = { active: "active", suspended: "suspended", deletion_pending: "being deleted" };
+
+export const REPORT_DECISION: Words = {
+  dismiss: "dismissed",
+  warn: "warned",
+  hide: "hidden",
+  remove: "removed",
+  restore: "restored",
+  suspend: "suspended",
+  appeal_upheld: "upheld on appeal",
+  appeal_overturned: "overturned on appeal",
+};
+
+/** A report's reason, for the two the automatic checks file; the rest read as they are. */
+export const REPORT_REASON: Words = { auto_phone_number: "automatic check: phone number", auto_abusive_text: "automatic check: listed words" };
+
+/** Why the automatic checks hid something. */
+export const AUTO_HOLD: Words = {
+  auto_phone_number: "Hidden automatically: it seems to include a phone number.",
+  auto_abusive_text: "Hidden automatically: it holds listed abusive or sexual words.",
+};
+
+export const QUEUE_DECISION: Words = { publish: "published", edit_publish: "published with changes", reject: "rejected", merge: "merged", hold: "held" };
+
+export const QUEUE_KIND: Words = { place: "place", event: "event", venue_change: "venue change" };
+
+export const SOURCE_ACTION: Words = {
+  on: "switched on",
+  off: "switched off",
+  market: "market switch changed",
+  review_text: "review text switch changed",
+  reopen_purged: "deleted data allowed back",
+};
+
+export const TRENDING_STATE: Words = { waiting: "waiting", published: "published", rejected: "rejected", ended: "ended", withdrawn: "withdrawn" };
+
+export const TESTER_STATE: Words = { "not used yet": "not used yet", "in use": "in use", ended: "ended", cancelled: "cancelled" };
+
+// The activity log --------------------------------------------------------------------------------
+
+/** Names of the detail a row keeps. */
+export const DETAIL_KEY: Words = { listings_changed: "listings changed", staff_role: "staff role", first_day: "first day", last_day: "last day", target_table: "about" };
+
+/** Who wrote a row that names no person. */
+export const LOG_ACTOR: Words = { service_role: "the app", authenticated: "a signed-in person", postgres: "the database", tonightly_discovery: "discovery runs" };
+
+/** A state, decision or outcome kept in a row's detail, in the words of the thing the row is about. */
+export function detailWords(action: string, value: string): string {
+  const own: Words[] = action.startsWith("admin.booking.")
+    ? [BOOKING_STATE]
+    : action.startsWith("admin.takedown.")
+      ? [TAKEDOWN_STATE, TAKEDOWN_ASK]
+      : [LISTING_STATUS, REPORT_DECISION, QUEUE_DECISION];
+  const found = own.find((w) => Object.hasOwn(w, value));
+  return found ? found[value]! : value.replaceAll("_", " ");
+}

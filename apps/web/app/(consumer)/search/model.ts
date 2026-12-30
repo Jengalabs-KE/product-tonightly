@@ -2,12 +2,13 @@
 // chips, tags, filters, list or map), so every search is a link. This file turns that address into one
 // call to the real search route (GET /search) and its rows into cards and map pins. Pure, for tests.
 // Things to do come from their own list route (GET /activities), which searches and filters them.
+import type { ArtKind } from "@tonightly/ui-web";
 import { THING_KINDS, ageLabel, isPlaceStale, type ActivityCard, type RequestOf, type ResponseOf } from "@tonightly/contracts";
 import { areaByName } from "@/src/consumer/lib/areas";
 import { brandWords } from "@/src/consumer/lib/brandWords";
 import { DEFAULT_CITY } from "@/src/consumer/lib/config";
 import { listedLine, thingPrice } from "@/src/consumer/lib/things";
-import { ago, categoryName, eventHref, joinMeta, money, placeHref, priceLine, sentence, whenLabel } from "@/src/consumer/lib/format";
+import { ago, artFor, categoryName, eventHref, joinMeta, money, placeHref, priceLine, sentence, whenLabel } from "@/src/consumer/lib/format";
 
 export type View = "list" | "map";
 export type Kind = "place" | "event" | "activity";
@@ -260,6 +261,8 @@ export type Card = {
   status: string | null;
   /** Source and when it was checked: on every card. */
   proof: string;
+  /** The drawing that stands in for a picture. */
+  art?: ArtKind;
   flags: string[];
   lat: number | null;
   lng: number | null;
@@ -344,7 +347,8 @@ export function toCard(row: SearchResponse["results"][number], now: Date = new D
       id: row.id, kind: "place", title: name, href: placeHref({ id: row.id, name }),
       meta: joinMeta([str(d.subcategory) ? sentence(str(d.subcategory)!) : str(d.category) ? categoryName(str(d.category)!) : null, str(d.area), price, rating !== null ? `${rating} on Plansy` : null, travelText(travel, d.from, area)]),
       status: openWords(d, now),
-      proof: joinMeta([placeCheck(d, now), brandWords(str(d.source) ?? "Source not recorded")]),
+      proof: joinMeta([placeCheck(d, now), str(d.source) ? brandWords(str(d.source)!) : null]),
+      art: artFor(str(d.category) ?? "other", str(d.subcategory)),
       flags, lat: num(d.lat), lng: num(d.lng),
     };
   }
@@ -354,8 +358,10 @@ export function toCard(row: SearchResponse["results"][number], now: Date = new D
     id: row.id, kind: "event", title, href: eventHref({ id: row.id, title }),
     meta: joinMeta([str(d.venue), str(d.area), fromPrice(num(d.price_from_minor), str(d.currency)), travelText(travel, d.from, area)]),
     status: startsAt ? whenLabel(startsAt, now) : null,
-    proof: joinMeta([checked, str(d.organiser) ?? str(d.label) ?? "Source not recorded"]),
-    flags, lat: num(d.lat), lng: num(d.lng),
+    // Who runs it, when we know. An event the organiser has not confirmed says so, whoever it names.
+    proof: joinMeta([checked, str(d.organiser) ?? (d.label === "verified" ? "Verified" : null)]),
+    art: artFor(str(d.category) ?? "events", null),
+    flags: d.label === "unconfirmed" && !flags.includes("Not confirmed") ? [...flags, "Not confirmed"] : flags, lat: num(d.lat), lng: num(d.lng),
   };
 }
 

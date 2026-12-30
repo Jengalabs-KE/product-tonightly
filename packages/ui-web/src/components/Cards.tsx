@@ -54,11 +54,12 @@ export function PlaceCard({ name, meta, art, artVariant, badges, why, footer, wi
 }
 
 export type EventCardProps = {
-  /** Overline time in Flare 600: "Tonight · 9pm". */
+  /** The day and the time, over the name: "Tonight · 9pm". */
   when: string;
   name: string;
   where: string;
-  price: string;
+  /** Left out when there is nothing to buy: sold out or called off. */
+  price?: string;
   art: ArtKind;
   artVariant?: number;
   badges?: ReactNode;
@@ -77,11 +78,11 @@ export function EventCard({ when, name, where, price, art, artVariant, badges, c
     <article className="tn-card" style={{ width, position: "relative" }}>
       <Illustration kind={art} variant={artVariant} style={{ height: 136 }} topLeft={badges} />
         <div className="tn-card-body">
-          <Text variant="overline" color="accent" as="p" style={{ marginBottom: 4 }}>{when}</Text>
+          <Text variant="overline" color="text-2" as="p" style={{ marginBottom: 4 }}>{when}</Text>
           <Text variant="title-3" as="h3" truncate><Title onPress={onPress} href={href}>{name}</Title></Text>
           <Text variant="caption" color="muted" as="p" truncate style={{ marginTop: 2 }}>{where}</Text>
           <div className="tn-row" style={{ justifyContent: "space-between", marginTop: 10 }}>
-            <Text variant="label">{price}</Text>
+            {price ? <Text variant="label">{price}</Text> : null}
             {checked ? <Freshness stale={stale}>{checked}</Freshness> : null}
           </div>
         </div>

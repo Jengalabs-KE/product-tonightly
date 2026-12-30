@@ -109,7 +109,8 @@ describe("search address and query", () => {
 
   it("cards carry source and checked; flags are in words, unknown ones kept", () => {
     const c = toCard({ kind: "place", id: id(1), score: 1, relevance: null, parts: {}, flags: ["hours_unknown", "mystery_flag"], display: { name: "A", category: "food" } });
-    expect(c.proof).toBe("Not checked yet · Source not recorded");
+    // A source nobody recorded is left out, not announced (F8).
+    expect(c.proof).toBe("Not checked yet");
     expect(c.flags).toEqual(["Hours not checked yet", "Mystery flag"]);
     expect([flagWords("adults_only"), flagWords("age_limit:21")]).toEqual(["18+, bring ID", "21+, bring ID"]);
     expect(flagWords("unconfirmed:diet:vegetarian")).toBe("Not confirmed vegetarian");
@@ -224,7 +225,8 @@ describe("search page on GET /search", () => {
     const r = await page(s({ q: "test", categories: ["food"], tags: ["rooftop"], openNow: true }));
     expect(r.html).toContain('<input type="hidden" name="cat" value="food"/>');
     expect(r.html).toContain('<input type="hidden" name="tags" value="rooftop"/>');
-    expect(r.html).toContain("Filters (1)");
+    // The tags are behind the same button, so it counts them too: open now and rooftop.
+    expect(r.html).toContain('aria-label="Filters (2)"');
   });
 
   it("splitForMap keeps every result", () => {

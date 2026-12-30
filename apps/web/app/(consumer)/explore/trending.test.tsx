@@ -2,8 +2,8 @@
 import { ApiCallError, type Client } from "@tonightly/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { loadTrending, trendKind, trendLine, type TrendingItem } from "./trending";
-import { TrendingLoading, TrendingSection } from "./TrendingSection";
+import { loadTrending, trendingNow, trendKind, trendLine, type TrendingItem } from "./trending";
+import { TrendingSection } from "./TrendingSection";
 
 const CITY = "00000000-0000-4000-8000-000000000001";
 const NOW = new Date("2026-12-04T15:00:00Z");
@@ -75,15 +75,23 @@ describe("Trending now: the section", () => {
     expect(old).not.toContain(">Trending now</");
   });
 
-  it("loading state", () => {
-    expect(renderToStaticMarkup(<TrendingLoading />)).toContain("Loading Trending now");
+  it("a cold start draws nothing, never an empty block or made-up items (F9)", () => {
+    expect(renderToStaticMarkup(<TrendingSection data={{ state: "ready", kind: "event", items: [] }} hrefFor={hrefFor} now={NOW} />)).toBe("");
+    // Somebody picked Places on the switch: they are told, and the switch stays.
+    const html = renderToStaticMarkup(<TrendingSection data={{ state: "ready", kind: "place", items: [] }} hrefFor={hrefFor} now={NOW} />);
+    expect(html).toContain("No places are trending yet.");
+    expect(html).toContain(">Events</a>");
+    expect(html).not.toContain('data-testid="trending-item"');
   });
 
-  it("a cold start shows an honest empty state, never made-up items", () => {
-    const html = renderToStaticMarkup(<TrendingSection data={{ state: "ready", kind: "event", items: [] }} hrefFor={hrefFor} now={NOW} />);
-    expect(html).toContain("No events are trending yet.");
-    expect(html).toContain("We never fill this with made-up picks.");
-    expect(html).not.toContain('data-testid="trending-item"');
+  it("with no event trending it shows the places that are, without a switch to an empty side", async () => {
+    const api = fakeApi(async (q) => ({ kind: q.kind, cityId: CITY, items: q.kind === "place" ? published("place", 2) : [] }));
+    const shown = await trendingNow(api, "nairobi", undefined);
+    expect(shown).toMatchObject({ only: true, data: { kind: "place" } });
+    const html = renderToStaticMarkup(<TrendingSection {...shown} hrefFor={hrefFor} now={NOW} />);
+    expect(html).toContain("Test Bar 1");
+    expect(html).not.toContain(">Events</a>");
+    expect(await trendingNow(api, "nairobi", "place")).toMatchObject({ only: false });
   });
 
   it("a published event shows with its counts", () => {
@@ -101,7 +109,7 @@ describe("Trending now: the section", () => {
   });
 
   it("an error says so; an API without the route shows nothing", () => {
-    expect(renderToStaticMarkup(<TrendingSection data={{ state: "error", kind: "place" }} hrefFor={hrefFor} now={NOW} />)).toContain("can&#x27;t load what&#x27;s trending");
+    expect(renderToStaticMarkup(<TrendingSection data={{ state: "error", kind: "place" }} hrefFor={hrefFor} now={NOW} />)).toContain("couldn&#x27;t load what&#x27;s trending");
     expect(renderToStaticMarkup(<TrendingSection data={{ state: "off", kind: "place" }} hrefFor={hrefFor} now={NOW} />)).toBe("");
   });
 });

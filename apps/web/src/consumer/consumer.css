@@ -1,6 +1,14 @@
 /* Consumer web layout. Components and colours come from @tonightly/ui-web; this file only lays them out.
    Shapes follow design/prototype (web screens at 1440, phone at 393). Phone first. */
 
+/* ---------- letters ----------
+   One style on every page of this site: the device's own letters, as the plan pages have (brand/v2, rule 1). Only while a
+   page of this site is on screen, so the guest and venue pages keep theirs. */
+html:root:has(.c-page) {
+  --font-body: -apple-system, "SF Pro Text", BlinkMacSystemFont, "Roboto Flex", Roboto, "Segoe UI", system-ui, sans-serif;
+  --font-display: -apple-system, "SF Pro Display", BlinkMacSystemFont, "Roboto Flex", Roboto, "Segoe UI", system-ui, sans-serif;
+}
+
 .c-page { min-height: 100dvh; display: flex; flex-direction: column; }
 /* At least one screen high, so the footer starts below the fold and never jumps down when the page fills in. */
 .c-main { flex: 1; min-height: 100dvh; padding-bottom: 2rem; }
@@ -16,6 +24,8 @@
 .c-row-between { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
 .c-wrap-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .c-section { padding-block: var(--space-8) 0; }
+/* The first row sits close to the days it follows, so its cards are on the first screen. */
+.c-section-first { padding-top: var(--space-4); }
 .c-skip { position: absolute; left: -999px; top: 0; z-index: 100; background: var(--surface); padding: 0.75rem 1rem; border-radius: var(--radius-md); }
 .c-skip:focus { left: 1rem; top: 1rem; }
 
@@ -88,15 +98,38 @@ a:has(> .c-wait) { opacity: 0.6; }
 /* The moon only where it clears the text (never white text on Glow). */
 @media (min-width: 1100px) { .c-hero-in > * { max-width: 720px; } }
 @media (min-width: 1240px) { .c-hero-moon { display: block; right: 3%; top: 1.5rem; opacity: 0.95; transform: scale(0.85); } }
-.c-hero-in { position: relative; padding-block: 2.5rem 2.25rem; }
-@media (min-width: 900px) { .c-hero-in { padding-block: 3.5rem; } }
-.c-hero h1 { font: 800 2.5rem/1.05 var(--font-display); letter-spacing: -0.03em; margin: 0.5rem 0 0; max-width: 640px; }
-@media (min-width: 900px) { .c-hero h1 { font-size: 3.75rem; } }
-.c-hero-sub { color: #E9E3FF; margin-top: 0.625rem; font: var(--type-body-lg); }
-.c-hero-over { color: var(--color-brand-glow-300); font: var(--type-overline); letter-spacing: var(--tracking-overline); text-transform: uppercase; }
-.c-hero .c-askform-lg { max-width: 720px; margin-top: 1.5rem; }
+.c-hero-in { position: relative; padding-block: 1rem 0.75rem; }
+@media (min-width: 900px) { .c-hero-in { padding-block: 1.5rem 1.25rem; } }
+.c-hero h1 { font: 800 1.875rem/1.1 var(--font-display); margin: 0.125rem 0 0; max-width: 640px; }
+@media (min-width: 900px) { .c-hero h1 { font-size: 2.5rem; } }
+/* The band is 260 high at most (review round 1, F1): the second line only where there is room for it. */
+.c-hero-sub { display: none; color: #E9E3FF; margin-top: 0.25rem; font: var(--type-body); }
+@media (min-width: 900px) { .c-hero-sub { display: block; } }
+.c-hero-over { color: #E9E3FF; font: 600 0.8125rem/1.385 var(--font-body); }
+.c-hero .c-askform-lg { max-width: 720px; min-height: 3.5rem; margin-top: 0.75rem; }
 .c-hero-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.875rem; }
-.c-hero .c-hero-chips a { background: #ffffff1a; color: #fff; box-shadow: inset 0 0 0 1px #ffffff40; }
+/* The examples: one row that scrolls sideways, out to the edge of the screen. */
+.c-hero .c-hero-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0.375rem -1rem 0; padding: 0.375rem 1rem; }
+.c-hero .c-hero-chips::-webkit-scrollbar { display: none; }
+.c-hero .c-hero-chips a { flex: none; background: #ffffff1a; color: #fff; box-shadow: inset 0 0 0 1px #ffffff40; }
+
+/* ---------- pick from a list: one button, then the days or kinds beside it ---------- */
+.c-pickrow { display: flex; align-items: center; gap: 0.5rem; }
+.c-pickrow > nav { flex: 1; min-width: 0; }
+.c-pick { position: relative; flex: none; max-width: 60%; }
+.c-pick > summary { list-style: none; max-width: 100%; }
+.c-pick > summary::-webkit-details-marker { display: none; }
+.c-pick > summary .tn-icon:last-child { flex: none; transform: rotate(90deg); }
+.c-pick[open] > summary .tn-icon:last-child { transform: rotate(-90deg); }
+.c-pick-list {
+  position: absolute; z-index: 20; top: calc(100% + 0.5rem); left: 0; width: max-content; min-width: 14rem; max-width: calc(100vw - 2rem); max-height: min(24rem, 60vh);
+  overflow-y: auto; padding: 0.5rem; border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-lg), inset 0 0 0 1px var(--line);
+}
+.c-pick-end .c-pick-list { left: auto; right: 0; }
+.c-pick-list a { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 2.75rem; padding: 0.25rem 0.75rem; border-radius: var(--radius-md); color: var(--text); font: var(--type-label); text-decoration: none; }
+.c-pick-list a:hover { background: var(--surface-2); }
+.c-pick-list a[aria-current="page"] { color: var(--primary-text); background: var(--primary-soft); }
+.c-pick-list a:focus-visible { outline: 2.5px solid var(--primary); outline-offset: -2px; }
 
 /* ---------- link styled as a kit chip or button ---------- */
 a.tn-chip, a.tn-btn { text-decoration: none; }
@@ -105,7 +138,7 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 .c-grid { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
 .c-grid-2 { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
 .c-grid > .tn-card, .c-grid-2 > .tn-card { width: auto !important; }
-.c-scroller { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(15rem, 1fr); gap: var(--space-4); overflow-x: auto; padding-bottom: 0.25rem; scroll-snap-type: x mandatory; }
+.c-scroller { display: grid; grid-auto-flow: column; grid-auto-columns: 15rem; gap: var(--space-4); overflow-x: auto; padding-bottom: 0.25rem; scroll-snap-type: x mandatory; }
 .c-scroller > * { scroll-snap-align: start; }
 @media (min-width: 900px) { .c-scroller { grid-auto-flow: row; grid-template-columns: repeat(4, 1fr); overflow: visible; } }
 .c-collections { display: grid; gap: var(--space-3); grid-template-columns: repeat(2, 1fr); }
@@ -130,9 +163,10 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 .c-card-actions { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-top: 0.625rem; position: relative; z-index: 2; }
 
 /* ---------- place page ---------- */
-.c-crumbs { font: var(--type-caption); color: var(--text-muted); display: flex; gap: 0.375rem; flex-wrap: wrap; padding-top: var(--space-6); }
-.c-crumbs a { color: var(--text-muted); }
-.c-title { font: 800 2rem/1.1 var(--font-display); letter-spacing: -0.02em; margin: 0.5rem 0 0; overflow-wrap: anywhere; }
+.c-crumbs { font: var(--type-caption); color: var(--text-muted); display: flex; gap: 0.375rem; flex-wrap: wrap; padding-top: var(--space-2); }
+.c-crumbs { align-items: center; }
+.c-crumbs a { display: inline-flex; align-items: center; min-width: 2.75rem; min-height: 2.75rem; color: var(--text-muted); }
+.c-title { font: 800 2rem/1.1 var(--font-display); margin: 0.5rem 0 0; overflow-wrap: anywhere; }
 @media (min-width: 900px) { .c-title { font-size: 2.5rem; } }
 .c-gallery { display: grid; gap: 0.5rem; margin-top: var(--space-5); border-radius: var(--radius-xl); overflow: hidden; grid-template-columns: 1fr 1fr; grid-template-rows: 11rem 6rem; }
 .c-gallery > :first-child { grid-column: span 2; }
@@ -193,13 +227,43 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 .c-share { display: flex; gap: 0.5rem; align-items: stretch; flex-wrap: wrap; }
 .c-share code { flex: 1; min-width: 12rem; background: var(--surface-2); border-radius: var(--radius-md); padding: 0.75rem 0.875rem; font: 600 0.875rem/1.4 var(--font-mono); overflow-wrap: anywhere; }
 
-/* ---------- map ---------- */
-.c-map { height: 26rem; border-radius: var(--radius-lg); overflow: hidden; background: var(--surface-2); }
-@media (min-width: 900px) { .c-map { height: 34rem; } }
+/* ---------- map ----------
+   A place is a dot, an event a rounded square; marks too close to tap apart are one circle with their number.
+   Every mark takes a 44 wide tap, and marks are never drawn closer than that (lib/mapGroups.ts). */
+.c-mapbox { position: relative; }
+.c-map { height: max(20rem, calc(100dvh - 19rem)); border-radius: var(--radius-lg); overflow: hidden; background: var(--surface-2); }
+@media (min-width: 900px) { .c-map { height: max(26rem, calc(100dvh - 16rem)); } }
+.c-pin, .c-pins { display: grid; place-items: center; box-sizing: border-box; width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 3px solid var(--surface); background: var(--primary-fill); color: var(--on-primary-fill); box-shadow: 0 2px 6px #0004; cursor: pointer; }
+.c-pin::after, .c-pins::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; }
+.c-pin-event { border-radius: 9px; }
+.c-pins { width: 36px; height: 36px; border-width: 2px; background: var(--ink-fill); color: var(--on-ink-fill); font: 700 0.8125rem/1 var(--font-body); }
+.c-pin-on { width: 36px; height: 36px; z-index: 2; }
+:is(.c-pin, .c-pins):hover { z-index: 2; }
+:is(.c-pin, .c-pins):focus-visible { outline: 3px solid var(--text); outline-offset: 2px; z-index: 3; }
+.c-mapcard { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 4; max-width: 26rem; max-height: 60%; overflow-y: auto; border-radius: var(--radius-lg); background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg), inset 0 0 0 1px var(--line); }
+.c-mapcard-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem; }
+.c-mapcard-row + .c-mapcard-row { border-top: 1px solid var(--line); }
+.c-mapcard-art { flex: none; width: 56px; height: 56px; border-radius: var(--radius-md); }
+.c-mapcard-words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: no-preference) {
+  .c-mapcard { animation: c-mapcard var(--motion-duration-move) var(--motion-easing-standard); }
+  @keyframes c-mapcard { from { opacity: 0; transform: translateY(8px); } }
+}
+/* The list that goes with the map: read out, and drawn as soon as the keyboard is in it. */
+.c-maplist:not(:focus-within) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.c-maplist { margin-top: 1rem; }
+.c-maplist ul { list-style: none; margin: 0; padding: 0; }
+.c-maplist a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 
 /* ---------- footer ---------- */
 .c-foot { border-top: 1px solid var(--line); padding-block: var(--space-8); margin-top: var(--space-12); color: var(--text-muted); font: var(--type-caption); }
-.c-foot a { color: var(--text-muted); }
+.c-foot a { display: inline-flex; align-items: center; min-width: 2.75rem; min-height: 2.75rem; color: var(--text-muted); }
+
+/* ---------- results ---------- */
+.c-told { display: grid; gap: 0.25rem; margin-top: var(--space-3); }
+.c-result { position: relative; padding: 0.75rem 1rem; }
+.c-result a { color: inherit; text-decoration: none; }
+.c-more-row { display: flex; justify-content: center; margin-top: 1.5rem; }
 
 /* ---------- small helpers ---------- */
 .c-muted { color: var(--text-muted); }
@@ -207,17 +271,45 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 .c-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .c-link-btn { background: none; border: 0; padding: 0.625rem 0; color: var(--primary-text); font: 700 0.875rem/1.3 var(--font-body); cursor: pointer; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
 .c-link-btn:focus-visible { outline: 2.5px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+/* A link in a sentence with a finger's room round it. */
+.c-inline-tap { position: relative; display: inline-block; }
+.c-inline-tap::after { content: ""; position: absolute; inset: -0.875rem -0.5rem; }
 .c-phone-only { display: inline-flex; }
 @media (min-width: 900px) { .c-phone-only { display: none !important; } }
-.c-pin { display: block; position: relative; width: 22px; height: 22px; border-radius: 50%; background: var(--primary); border: 3px solid var(--surface); box-shadow: 0 2px 6px #0004; }
-.c-pin:hover, .c-pin:focus-visible { background: var(--accent); outline: 2.5px solid var(--primary); outline-offset: 2px; }
 .c-toolbar { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-6); }
 .c-searchrow { display: flex; gap: 0.5rem; align-items: flex-end; }
 .c-searchrow > :first-child { flex: 1; min-width: 0; }
+.c-toolbar-map { gap: var(--space-2); padding-top: var(--space-2); }
+.c-find-head { flex-wrap: nowrap; }
+.c-find-head > .tn-btn { flex: none; }
+.c-find-title { display: flex; align-items: center; gap: 0.25rem 0.75rem; flex-wrap: wrap; min-width: 0; }
+.c-find-title .c-pick { max-width: 100%; }
+.c-find-row { display: flex; align-items: center; gap: 0.5rem; }
+/* The search field, with Search at its start and Filters at its end. */
+.c-find { position: relative; flex: 1; min-width: 0; }
+.c-find-form { padding: 0 3.25rem 0 0.25rem; gap: 0.25rem; background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line); }
+.c-find-go, .c-find-tune { display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem; min-width: 2.75rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: 0.75rem; background: none; color: var(--text); cursor: pointer; font: var(--type-label); }
+.c-find-filters { position: absolute; right: 0.25rem; top: 0.25rem; max-width: none; }
+.c-find-tune:has(> span:last-child:not(.tn-icon)) { padding: 0 0.5rem; color: var(--primary-text); background: var(--primary-soft); }
+:is(.c-find-go, .c-find-tune):focus-visible { outline: 2.5px solid var(--primary); outline-offset: -2px; }
+.c-find-filters .c-pick-list { width: min(22rem, calc(100vw - 2rem)); max-height: min(32rem, 70vh); padding: 1rem; right: -0.25rem; }
+/* What is in Filters: groups with a name, each control 44 high. */
+.c-filters { display: grid; gap: var(--space-4); }
+.c-filters h2 { margin: 0 0 0.5rem; font: 600 0.8125rem/1.385 var(--font-body); color: var(--text-2); }
+.c-filters .tn-chips a { display: inline-flex; min-height: 2rem; padding: 0 0.6875rem; justify-content: center; border-radius: var(--radius-pill); font-size: 0.8125rem; }
+.c-filters .tn-chips a[aria-current="page"] { background: var(--primary-soft); }
+.c-filters form { display: grid; gap: 0.25rem; }
+.c-filters label { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 2.75rem; font: var(--type-label); }
+.c-filters label:has(input[type="checkbox"]) { flex-direction: row-reverse; justify-content: flex-end; }
+.c-filters input[type="checkbox"] { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--primary-fill); }
+.c-filters :is(select, input[type="number"]) { min-height: 2.75rem; max-width: 60%; padding: 0 0.75rem; border: 0; border-radius: 0.75rem; background: var(--surface-2); color: var(--text); font: var(--type-label); }
+.c-filters :is(select, input):focus-visible { outline: 2.5px solid var(--primary); outline-offset: 1px; }
+.c-filters a.tn-btn { display: inline-flex; min-height: 2.375rem; padding: 0 1rem; border-radius: var(--radius-pill); }
 .c-view { display: inline-flex; gap: 0.25rem; padding: 0.25rem; border-radius: var(--radius-pill); background: var(--surface-2); }
-.c-view a { min-height: 2.5rem; padding: 0 1rem; display: inline-flex; align-items: center; border-radius: var(--radius-pill); color: var(--text-2); font: var(--type-label); text-decoration: none; }
+.c-view a { min-height: 2.75rem; padding: 0 1rem; display: inline-flex; align-items: center; border-radius: var(--radius-pill); color: var(--text-2); font: var(--type-label); text-decoration: none; }
 .c-view a[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
-.tn-chip[data-selected] { background: var(--primary); color: var(--on-primary); box-shadow: none; }
+/* A chosen chip is tinted, not filled: the one filled button on a page is its main action (spec rule 7). */
+.tn-chip[data-selected] { background: var(--primary-soft); color: var(--primary-text); box-shadow: inset 0 0 0 1.5px var(--primary-text); }
 .c-planlist { list-style: none; padding: 0; margin: 0.75rem 0 0; display: flex; flex-direction: column; gap: 0.5rem; }
 .c-planrow { display: flex; align-items: center; gap: 0.75rem; padding: 0.875rem 1rem; border-radius: var(--radius-lg); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); text-decoration: none; color: var(--text); min-height: 4rem; flex-wrap: wrap; }
 .c-planrow:hover { box-shadow: inset 0 0 0 1.5px var(--primary); }
@@ -227,10 +319,6 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 .c-title-link:focus-visible { outline: 2.5px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
 .c-winner .c-plan-head { position: relative; padding-right: 6.5rem; }
 .c-winner-moon { position: absolute; right: 1.25rem; top: 1.25rem; }
-/* Events are rounded squares; places are dots. */
-.c-pin-event { border-radius: 7px; }
-.c-pin-event::after { border-radius: 9px; }
-.c-pin::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; }
 /* Focus on the night bands: the kit's Dusk ring is too dark there, so it turns white. */
 .c-hero :focus-visible, .c-plan-head :focus-visible { outline-color: #fff !important; }
 .c-tabs .tn-tab { text-decoration: none; }

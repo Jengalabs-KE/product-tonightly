@@ -1,7 +1,7 @@
 // Place and event cards from the API's card shapes, drawn with the kit's cards.
-// Every card carries its trust label and a freshness line (docs/product/11 design notes).
+// One tag at most, only for something to know before you go; an event also says when it was last checked.
 import { isMadeUpVenueName, isPlaceStale, MADE_UP_VENUE, type ResponseOf } from "@tonightly/contracts";
-import { Badge, EventCard, Freshness, PlaceCard, TrustLabel } from "@tonightly/ui-web";
+import { Badge, EventCard, Freshness, PlaceCard, Text, type BadgeTone } from "@tonightly/ui-web";
 import { artFor, artVariant, distance, eventHref, freshness, joinMeta, kindLabel, money, placeHref, priceLine, whenLabel } from "../lib/format";
 
 export type PlaceCardData = ResponseOf<"searchPlaces">["places"][number];
@@ -11,9 +11,35 @@ export type EventCardData = ResponseOf<"listEvents">["events"][number];
 export type PlaceTileData = Pick<PlaceCardData, "id" | "name" | "category" | "subcategory" | "status" | "isClaimed" | "pricePerHeadMinor" | "currency" | "priceBand" | "distanceM">;
 export type EventTileData = Pick<EventCardData, "id" | "title" | "startsAt" | "category" | "priceFromMinor" | "currency" | "status" | "label" | "lastChecked" | "venueText">;
 
+/** The one tag a card may carry, the strongest first: what you must know before you go, then what is new (spec rule 6). */
+const TAGS: ReadonlyArray<[flag: string, tone: BadgeTone, words: string]> = [
+  ["cancelled", "error", "Cancelled"],
+  ["postponed", "warning", "Postponed"],
+  ["sold_out", "warning", "Sold out"],
+  ["moved", "warning", "Moved"],
+  ["closed_permanently", "warning", "Closed"],
+  ["closed_temporarily", "warning", "Closed for now"],
+  ["unconfirmed", "warning", "Unconfirmed"],
+  ["opening_soon", "new", "Opening soon"],
+  ["made_up", "new", MADE_UP_VENUE],
+];
+const wordsOf = (flag: string): string => TAGS.find(([f]) => f === flag)?.[2] ?? flag;
+
+/** The card's one tag, and the flags it leaves over: those are said in words under it, so no warning is lost. */
+export function oneTag(flags: readonly (string | null | undefined | false)[]): { tag: React.ReactNode; rest: string[] } {
+  const on = [...new Set(flags.filter((f): f is string => !!f))];
+  const top = TAGS.find(([f]) => on.includes(f));
+  if (!top) return { tag: null, rest: on };
+  return { tag: <Badge tone={top[1]}>{top[2]}</Badge>, rest: on.filter((f) => f !== top[0]) };
+}
+
+/** Nothing can be bought for a night that is full or off, so its card names no price. */
+export const noPrice = (flags: readonly string[]): boolean => ["sold_out", "cancelled", "postponed"].some((f) => flags.includes(f));
+
 export function PlaceTile({ place, area, why, width = "auto", footerExtra }: { place: PlaceTileData; area?: string | null; why?: string; width?: number | string; footerExtra?: React.ReactNode }) {
-  const closed = place.status === "closed_permanently" ? "Closed" : place.status === "closed_temporarily" ? "Closed for now" : null;
   const price = priceLine(place);
+  const { tag, rest } = oneTag([place.status === "open" ? null : place.status === "unverified" ? "unconfirmed" : place.status, isMadeUpVenueName(place.name) && "made_up"]);
+  const more = rest.map(wordsOf).join(" · ");
   return (
     <PlaceCard
       name={place.name}
@@ -23,20 +49,8 @@ export function PlaceTile({ place, area, why, width = "auto", footerExtra }: { p
       href={placeHref(place)}
       width={width}
       why={why}
-      badges={
-        <span className="c-wrap-row" style={{ gap: 6 }}>
-          {closed ? <Badge tone="warning" icon="warning">{closed}</Badge> : null}
-          {isMadeUpVenueName(place.name) ? <Badge tone="new">{MADE_UP_VENUE}</Badge> : null}
-          {place.isClaimed ? <TrustLabel kind="claimed" /> : null}
-          {place.status === "opening_soon" ? <Badge tone="new">Opening soon</Badge> : null}
-        </span>
-      }
-      footer={
-        <span className="c-wrap-row" style={{ justifyContent: "space-between" }}>
-          <TrustLabel kind={place.status === "unverified" ? "unconfirmed" : "found"} />
-          {footerExtra}
-        </span>
-      }
+      badges={tag}
+      footer={more || footerExtra ? <span className="c-wrap-row" style={{ justifyContent: "space-between" }}>{more ? <Text variant="caption" color="muted">{more}</Text> : null}{footerExtra}</span> : null}
     />
   );
 }
@@ -44,25 +58,20 @@ export function PlaceTile({ place, area, why, width = "auto", footerExtra }: { p
 export function EventTile({ event, now, where, width = "auto" }: { event: EventTileData; now: Date; where?: string; width?: number | string }) {
   const f = freshness(event.lastChecked, "event", now);
   const price = event.priceFromMinor === 0 ? "Free entry" : money(event.priceFromMinor, event.currency) ? `From ${money(event.priceFromMinor, event.currency)}` : "Price not listed";
-  const status =
-    event.status === "sold_out" ? <Badge tone="warning">Sold out</Badge>
-    : event.status === "cancelled" ? <Badge tone="error">Cancelled</Badge>
-    : event.status === "postponed" ? <Badge tone="warning">Postponed</Badge>
-    : event.status === "moved" ? <Badge tone="warning">Moved</Badge>
-    : null;
+  const { tag, rest } = oneTag([["scheduled", "expected"].includes(event.status) ? null : event.status, event.label === "unconfirmed" && "unconfirmed"]);
   return (
     <EventCard
       when={whenLabel(event.startsAt, now)}
       name={event.title}
-      where={where ?? event.venueText ?? kindLabel(event.category, null)}
-      price={price}
+      where={joinMeta([where ?? event.venueText ?? kindLabel(event.category, null), ...rest.map(wordsOf)])}
+      price={noPrice([event.status]) ? undefined : price}
       art={artFor(event.category, null)}
       artVariant={artVariant(event.id)}
       href={eventHref(event)}
       checked={f.text}
       stale={f.stale}
       width={width}
-      badges={<span className="c-wrap-row" style={{ gap: 6 }}><TrustLabel kind={event.label} />{status}</span>}
+      badges={tag}
     />
   );
 }

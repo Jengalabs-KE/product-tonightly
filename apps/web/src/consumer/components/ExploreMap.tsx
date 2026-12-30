@@ -1,72 +1,173 @@
 "use client";
-// The Explore map: the current results as pins on open map tiles (MapLibre, OpenFreeMap, no key).
+// The results as dots on open map tiles (MapLibre, OpenFreeMap, no key). Dots that would touch join into a circle with
+// their number, and a tap on it zooms in. A tap on one dot picks it: its name and facts show in a card at the bottom,
+// and only "Open" leaves the map. All of it works by finger, mouse and keyboard, and without the street picture.
 // MapLibre is large, so it loads only when someone opens the map view.
 import { useEffect, useRef, useState } from "react";
-import { Notice } from "@tonightly/ui-web";
+import { Illustration, Notice, type ArtKind } from "@tonightly/ui-web";
+import { groupSpots, onOneSpot } from "../lib/mapGroups";
+import { ButtonLink } from "./links";
 import "maplibre-gl/dist/maplibre-gl.css";
 
-export type Pin = { id: string; name: string; href: string; meta: string; lat: number; lng: number; kind?: "place" | "event" };
+export type Pin = {
+  id: string; name: string; href: string; meta: string; lat: number; lng: number; kind?: "place" | "event";
+  /** What to know before going: "Usually open now", "Sold out", "Hours not checked yet". */
+  note?: string | null;
+  art?: ArtKind; artVariant?: number;
+};
 
 const LIGHT = process.env.NEXT_PUBLIC_MAP_STYLE_URL ?? "https://tiles.openfreemap.org/styles/positron";
 const DARK = process.env.NEXT_PUBLIC_MAP_STYLE_DARK_URL ?? "https://tiles.openfreemap.org/styles/dark";
+const MAX_ZOOM = 18;
 
 function prefersDark(): boolean {
   const t = document.documentElement.getAttribute("data-theme");
   if (t) return t === "dark";
   return window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
+const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const said = (p: Pin) => [p.name, p.meta, p.note].filter(Boolean).join(". ");
 
 export function ExploreMap({ pins, centre }: { pins: Pin[]; centre: { lat: number; lng: number } }) {
   const el = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
-  // (the map's own error events are tile-level and not shown)
+  // The picked dot, or the few that share one spot.
+  const [picked, setPicked] = useState<string[]>([]);
+  // Where the keyboard goes back to when the card is shut.
+  const from = useRef<string | null>(null);
 
   useEffect(() => {
     let map: import("maplibre-gl").Map | null = null;
     let gone = false;
+    let slow: ReturnType<typeof setTimeout> | undefined;
+    setPicked([]);
     import("maplibre-gl")
       .then((ml) => {
         if (gone || !el.current) return;
         ml.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
-        map = new ml.Map({
+        const m = new ml.Map({
           container: el.current,
           style: prefersDark() ? DARK : LIGHT,
           center: [centre.lng, centre.lat],
           zoom: 12,
-          attributionControl: { compact: true },
+          maxZoom: MAX_ZOOM,
+          attributionControl: false,
         });
-        map.addControl(new ml.NavigationControl({ showCompass: false }), "top-right");
-        const bounds = new ml.LngLatBounds();
-        for (const p of pins) {
-          const a = document.createElement("a");
-          a.href = p.href;
-          a.className = p.kind === "event" ? "c-pin c-pin-event" : "c-pin";
-          a.setAttribute("aria-label", `${p.name}. ${p.meta}`);
-          a.title = p.name;
-          // An event sits at its place: nudge its square up and right so it never covers the place dot.
-          new ml.Marker({ element: a, offset: p.kind === "event" ? [16, -16] : [0, 0] }).setLngLat([p.lng, p.lat]).addTo(map);
-          bounds.extend([p.lng, p.lat]);
-        }
-        if (pins.length > 1) map.fitBounds(bounds, { padding: 48, maxZoom: 15, duration: 0 });
+        map = m;
+        // Top left, so the card at the bottom never covers the credit.
+        m.addControl(new ml.AttributionControl({ compact: true }), "top-left");
+        m.addControl(new ml.NavigationControl({ showCompass: false }), "top-right");
+        const byId = new Map(pins.map((p) => [p.id, p]));
+        const boundsOf = (list: Pin[]) => list.reduce((b, p) => b.extend([p.lng, p.lat]), new ml.LngLatBounds());
+        let marks: import("maplibre-gl").Marker[] = [];
+        let drawnAt = NaN;
+
+        const draw = () => {
+          if (m.getZoom() === drawnAt) return;
+          drawnAt = m.getZoom();
+          // The keyboard stays with the dot it was on, or with the circle that now holds it.
+          const held = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.first : undefined;
+          for (const x of marks) x.remove();
+          marks = groupSpots(pins.map((p) => ({ id: p.id, ...pointOf(m.project([p.lng, p.lat])) }))).map((g) => {
+            const list = g.ids.map((i) => byId.get(i)!);
+            const one = list.length === 1 ? list[0]! : null;
+            const b = document.createElement("button");
+            b.type = "button";
+            b.dataset.first = g.ids[0]!;
+            b.dataset.ids = g.ids.join(" ");
+            b.className = one ? (one.kind === "event" ? "c-pin c-pin-event" : "c-pin") : "c-pins";
+            if (one) {
+              b.setAttribute("aria-label", said(one));
+              b.title = one.name;
+            } else {
+              b.textContent = String(list.length);
+              b.setAttribute("aria-label", onOneSpot(list) ? `${list.length} at one spot. Show their names` : `${list.length} close together. Zoom in`);
+            }
+            b.addEventListener("click", (e) => {
+              // The map under it would take the same tap as "nothing picked".
+              e.stopPropagation();
+              const keyboard = e.detail === 0;
+              if (one || onOneSpot(list)) {
+                from.current = keyboard ? g.ids[0]! : null;
+                setPicked(g.ids);
+                return;
+              }
+              setPicked([]);
+              m.fitBounds(boundsOf(list), { padding: 72, maxZoom: MAX_ZOOM, duration: still() ? 0 : 240 });
+            });
+            return new ml.Marker({ element: b }).setLngLat(one ? [one.lng, one.lat] : m.unproject([g.x, g.y])).addTo(m);
+          });
+          if (held) (marks.map((x) => x.getElement()).find((x) => x.dataset.ids?.split(" ").includes(held)))?.focus({ preventScroll: true });
+          el.current?.dispatchEvent(new Event("marks"));
+        };
+        if (pins.length > 1) m.fitBounds(boundsOf(pins), { padding: 48, maxZoom: 15, duration: 0 });
+        draw();
+        m.on("zoomend", draw);
+        m.on("click", () => setPicked([]));
         // Only a style that never loads counts as failed; a single missing tile is normal.
-        const t = setTimeout(() => map && !map.isStyleLoaded() && setFailed(true), 15_000);
-        map.once("load", () => {
-          clearTimeout(t);
+        slow = setTimeout(() => !gone && !m.isStyleLoaded() && setFailed(true), 15_000);
+        m.once("load", () => {
+          clearTimeout(slow);
           // Start the credit box closed on small screens (the footer credits OpenStreetMap too).
           el.current?.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
         });
       })
-      .catch(() => setFailed(true));
+      .catch(() => !gone && setFailed(true));
     return () => {
       gone = true;
+      clearTimeout(slow);
       map?.remove();
     };
   }, [pins, centre.lat, centre.lng]);
 
+  // The picked dot grows, and says it is picked. Drawn again after each zoom, which makes new dots.
+  useEffect(() => {
+    const at = el.current;
+    if (!at) return;
+    const mark = () => at.querySelectorAll<HTMLElement>("[data-ids]").forEach((b) => {
+      const on = b.dataset.ids === picked.join(" ");
+      b.classList.toggle("c-pin-on", on);
+      if (b.classList.contains("c-pin")) b.setAttribute("aria-pressed", String(on));
+    });
+    mark();
+    at.addEventListener("marks", mark);
+    // Picked with the keyboard: go on to "Open". The dots between would be a long way round.
+    if (picked.length && from.current) box.current?.querySelector<HTMLElement>(".c-mapcard a")?.focus({ preventScroll: true });
+    return () => at.removeEventListener("marks", mark);
+  }, [picked]);
+
+  const shut = () => {
+    const back = from.current ?? picked[0];
+    from.current = null;
+    setPicked([]);
+    if (back) [...(el.current?.querySelectorAll<HTMLElement>("[data-ids]") ?? [])].find((b) => b.dataset.ids!.split(" ").includes(back))?.focus({ preventScroll: true });
+  };
+  const shown = picked.map((i) => pins.find((p) => p.id === i)).filter((p): p is Pin => !!p);
+
   return (
     <div>
-      <div ref={el} className="c-map" role="region" aria-label="Map of these results. Each pin links to its place." />
-      {failed ? <div style={{ marginTop: 8 }}><Notice tone="warning">The map didn&apos;t load. The list has every result.</Notice></div> : null}
+      <div ref={box} className="c-mapbox" onKeyDown={(e) => { if (e.key === "Escape" && picked.length) { e.stopPropagation(); shut(); } }}>
+        <div ref={el} className="c-map" role="region" aria-label="Map of these results. Pick a dot to see its name. The same results are in a list after the map." />
+        {/* Always there, so a screen reader hears the name when a dot is picked. */}
+        <div role="status" className={shown.length ? "c-mapcard" : undefined} data-testid="map-card">
+          {shown.map((p) => (
+            <div key={p.id} className="c-mapcard-row">
+              {p.art ? <Illustration kind={p.art} variant={p.artVariant} className="c-mapcard-art" /> : null}
+              <div className="c-mapcard-words">
+                <p className="tn-text tn-t-label">{p.name}</p>
+                <p className="tn-text tn-t-caption tn-c-muted">{p.meta}</p>
+                {p.note ? <p className="tn-text tn-t-caption">{p.note}</p> : null}
+              </div>
+              <ButtonLink href={p.href} size="sm" aria-label={`Open ${p.name}`}>Open</ButtonLink>
+            </div>
+          ))}
+        </div>
+      </div>
+      {failed ? <div style={{ marginTop: 8 }}><Notice tone="warning">We couldn&apos;t load the street map. The dots still work, and the list has every result.</Notice></div> : null}
     </div>
   );
 }
+
+const pointOf = (p: { x: number; y: number }) => ({ x: p.x, y: p.y });

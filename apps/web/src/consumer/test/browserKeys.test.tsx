@@ -140,7 +140,7 @@ describe("what a person leaves in the browser", () => {
     await end();
     const left = new Set([...Object.keys(localStorage), ...Object.keys(sessionStorage)]);
     expect(Object.keys(KEYS).filter((k) => KEYS[k] === "goes" && left.has(real(k)))).toEqual([]);
-    for (const k of ["tn.theme", "tn.low-data", "tn.venue.device.v1", "another-app"]) expect(left).toContain(k);
+    for (const k of ["tn.theme", "tn.low-data", "tn.tilly-off", "tn.venue.device.v1", "another-app"]) expect(left).toContain(k);
   });
 });
 

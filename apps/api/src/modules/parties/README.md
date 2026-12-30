@@ -53,13 +53,28 @@ added to an open report moves it up, and earlier words stay in the note, harassm
 - **18+:** the invite says "18+, bring ID" and asks nothing. The host checks at the door (docs/product/09,
   J10). Someone who told us they are under 18 cannot say they are coming. `party_rsvps.confirmed_18_plus_at`
   holds ticks from older versions of the app; nothing needs it.
-- **Capacity:** `maxGuests` counts accepted going guests plus their plus-ones.
+- **Capacity:** `maxGuests` counts accepted going guests plus their plus-ones, behind the party's lock. A guest whose
+  account waits to be deleted keeps their places and their row until the day it goes (`stillHere` in `read.ts`), so
+  nothing moves for anybody else and there is room if they keep it. What the host did meanwhile (a no, fewer plus-ones,
+  a call-off) reaches them after they keep the account (`sendHeldPartyNews`). A block takes the answer away for good.
+  Every way places come and go: `test/parties/places-stay.test.ts`.
+- **Still waiting when approval is switched off** (there was no room): the guest's next answer counts as a first answer.
 - **Answers close** at the RSVP deadline, or at the start if there is none.
 - **Host messages** are `plan_messages` rows of kind `party_update`, not Plan chat. At most 10 a day
   per party.
 - **Notifications** (rows in `notifications`, sent by B24): `party_rsvp`, `party_join_request`
   (host); `party_accepted`, `party_declined`, `party_message`, `party_updated` (time or place),
   `party_cancelled`, `party_reminder` (guests). Payloads hold IDs only.
+  A new type needs its row in `services/notify/src/catalogue.ts`; `services/notify/test/api-written-types.test.ts` is red without it.
+- **One way to call it off: `cancelParty`.** The plan route for calling off, and the host leaving, answer 409 for a
+  party (`CALL_OFF_ON_ITS_PAGE` in `off.ts`; for the host leaving, inside `removeMember`, after who asks is known), because they would tell no guest. A party that is off stays off.
+- **Deciding on a guest:** `was` is how the guest stood on the host's screen. If they stand differently now, the answer
+  is 409 with what happened, and nothing changes. The same answer twice tells the guest once. A new decision drops
+  the guest's earlier "You're in" or "Not this time" if it has not gone out yet (`dropOldDecision`). A no to somebody
+  who had been let in carries `wasLetIn`, so it stays a line in their Activity also when they turned the notice off.
+- **Called off before that no went out:** the no is dropped, because the party is off, so the guest gets the call-off
+  instead (`letInAndNotToldNo`; `noNotSent` in the payload). Somebody who has the no, as a notice or as a line, does not.
+- **The guest list** leaves out accounts that are gone (not those that wait to be deleted) and anybody across a block with the host.
 - **Reminders:** `party.reminder` jobs, queued for the day before and 3 hours before, to the host and
   every accepted guest who is coming. A new time bumps `plans.state_version`, so old reminders do
   nothing.
@@ -68,7 +83,7 @@ added to an open report moves it up, and earlier words stay in the note, harassm
 - **A host who deletes their account** calls off a party still to come (trigger in `b31_01`);
   everyone coming is told. A past party is left as it was.
 - **Deletion:** B08's nightly sweep deletes guest answers, and clears the address and questions, 90
-  days after the party. A guest who deletes their account takes their answer with them.
+  days after the party. A guest's answer goes with their account, on the day it is deleted.
 - **Out of search, feeds, Ask and the warehouse:** search and feeds read only places and events
   (B25). Migration `b31_01` narrows B32's export views: no party Plan, member, pitch, vote, result or
   `party_*` notification is exported, and a tracked event loses a party's Plan ID. Views of modules

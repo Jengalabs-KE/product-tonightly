@@ -10,6 +10,7 @@ import type { Tx } from "../../lib/db";
 import type { JobHandler } from "../../worker/handlers";
 import { enqueue } from "../../worker/queue";
 import { partiesAreOn } from "./off";
+import { stillHere } from "./read";
 
 export const REMINDERS = [
   { which: "day_before", hoursBefore: 24 },
@@ -42,7 +43,7 @@ export async function partyAudience(tx: Tx, planId: string, opts: { hosts: boole
     select r.user_id from public.party_rsvps r join public.users u on u.id = r.user_id
       join public.plans p on p.id = r.plan_id
      where r.plan_id = ${planId} and r.answer in ('going', 'maybe') and not r.declined
-       and (r.accepted or ${opts.waiting ?? false}) and u.deleted_at is null
+       and (r.accepted or ${opts.waiting ?? false}) and ${stillHere(tx)}
        and not private.is_blocked_between(p.organiser_id, r.user_id)
        and (${opts.from ?? null}::uuid is null or not private.is_blocked_between(${opts.from ?? null}::uuid, r.user_id))
     union
@@ -55,6 +56,57 @@ export async function notifyAll(tx: Tx, userIds: string[], type: string, payload
   if (!userIds.length) return;
   await tx`insert into public.notifications (user_id, type, payload)
            select u, ${type}, ${tx.json(payload as never)} from unnest(${userIds}::uuid[]) as u`;
+}
+
+/**
+ * A new decision about a guest: an earlier "You're in" or "Not this time" for this party that has not gone out yet,
+ * that is only a line in their Activity, or that was held while their account waited to be deleted, no longer holds. What was sent stays as it was.
+ */
+export async function dropOldDecision(tx: Tx, planId: string, userId: string): Promise<void> {
+  await tx`update public.notifications
+              set state = 'suppressed', suppression_reason = 'stale', channel = null, content = null, last_error = 'a newer decision', updated_at = now()
+            where user_id = ${userId} and type in ('party_accepted', 'party_declined') and payload ->> 'planId' = ${planId}
+              and (state = 'queued' or (state = 'suppressed' and (channel = 'in_app' or suppression_reason = 'account_inactive')))`;
+}
+
+/**
+ * Guests who were let in and then told no, where that "Not this time" has reached them in no way: it still waits (quiet
+ * hours), is on its way, or was dropped because its moment passed. A line in Activity counts as reached. Only their
+ * newest no counts: an older one was replaced by it. Never somebody who can't come, or is across a block with the host.
+ */
+export async function letInAndNotToldNo(tx: Tx, planId: string): Promise<string[]> {
+  const rows = await tx<{ userId: string }[]>`
+    select r.user_id from public.party_rsvps r join public.users u on u.id = r.user_id
+      join public.plans p on p.id = r.plan_id
+      join lateral (select n.state, n.channel, n.payload from public.notifications n
+                     where n.user_id = r.user_id and n.type = 'party_declined' and n.payload ->> 'planId' = ${planId}
+                     order by n.created_at desc, n.id desc limit 1) no on true
+     where r.plan_id = ${planId} and r.answer in ('going', 'maybe') and r.declined and ${stillHere(tx)}
+       and not private.is_blocked_between(p.organiser_id, r.user_id)
+       and no.payload -> 'wasLetIn' = 'true'::jsonb
+       and (no.state in ('queued', 'sending') or (no.state = 'suppressed' and no.channel is null))`;
+  return rows.map((r) => r.userId);
+}
+
+/**
+ * The parties this person answered, locked in one order. Taken before anything else by who keeps an account that
+ * waited to be deleted: an answer counted at the same moment either still saw their places, or waits and sees them.
+ */
+export async function lockAnsweredParties(tx: Tx, userId: string): Promise<void> {
+  await tx`select p.id from public.plans p
+            where p.kind = 'party' and exists (select 1 from public.party_rsvps r where r.plan_id = p.id and r.user_id = ${userId})
+            order by p.id for update of p`;
+}
+
+/**
+ * What happened at their parties since `since` and was held because the account waited to be deleted (a no, fewer
+ * plus-ones, a call-off) goes out after all, as if made now. The sender drops what no longer holds.
+ */
+export async function sendHeldPartyNews(tx: Tx, userId: string, since: Date): Promise<void> {
+  await tx`update public.notifications
+              set state = 'queued', suppression_reason = null, last_error = null, deliver_after = null, created_at = now(), updated_at = now()
+            where user_id = ${userId} and state = 'suppressed' and suppression_reason = 'account_inactive' and created_at >= ${since}
+              and type in ('party_accepted', 'party_declined', 'party_updated', 'party_message', 'party_cancelled')`;
 }
 
 export const partyJobHandlers: Record<string, JobHandler> = {

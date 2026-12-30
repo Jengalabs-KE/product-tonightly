@@ -75,7 +75,7 @@ describe("/delete-account, what goes and what stays", () => {
   });
   it("with parties on, says the party you host stays, called off", () => {
     vi.stubEnv("PARTIES", "on");
-    expect(words()).toContain("A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted, and those coming are told.");
+    expect(words()).toContain("A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted, and those coming are told. Your answer to a party, with your first name, stays on its guest list until your account is deleted.");
     vi.unstubAllEnvs();
   });
 });

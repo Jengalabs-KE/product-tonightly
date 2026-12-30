@@ -13,7 +13,7 @@ const byHand = storeName({
   DEV: import.meta.env.DEV,
 }) !== 'supabase';
 const formWords = byHand ? ': a person deletes that by hand, once a month. If a notice of your form went to our mail box, that copy can stay longer.' : '.';
-const partyWords = partiesOn(process.env) ? ' A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted, and those coming are told.' : '';
+const partyWords = partiesOn(process.env) ? ' A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted, and those coming are told. Your answer to a party, with your first name, stays on its guest list until your account is deleted.' : '';
 // Google Play's account deletion rule: this page must work without the app and name the app and the developer.
 // Facts: apps/api/src/modules/privacy (DELETION_GRACE_DAYS), private.delete_account, docs/legal/01 section 8.
 const subject = encodeURIComponent('Delete my Plansy account');

@@ -102,6 +102,7 @@ function database(s: State) {
   const getsAddress = isHost(s) || (p.status !== "cancelled" && !blocked && !!r?.accepted && !r.declined && r.answer !== "cant"); // private.party_address_for
   const tx = async (q: TemplateStringsArray) => {
     const sql = q.join("?");
+    if (sql === "(u.deleted_at is null or u.deleted_at > now())") return []; // stillHere: a part of the questions below
     if (sql.includes("join public.party_details")) return [p];
     if (sql.includes("from public.plan_members")) return isHost(s) ? [{}] : [];
     if (sql.includes("party_address_for")) return [{ address: s.address === "given" && getsAddress ? HOME : null }];
@@ -255,7 +256,9 @@ const RULES: [string | RegExp, (f: Facts) => boolean][] = [
   [/^RSVP by Fri 4 Jan/, (f) => f.canAnswer],
   ["Plus-one welcome", (f) => f.canAnswer],
   // Who gets the address.
-  ["The address is only for guests Amani lets in.", (f) => !f.over && !f.off && (asks(f.s) || f.waiting)],
+  ["The address is only for guests Amani lets in.", (f) => !f.over && !f.off && asks(f.s)],
+  // Waiting, and approval is not asked any more: the host lets them in, or their next answer does (rsvpParty in routes.ts).
+  ["The address is only for guests on the list.", (f) => f.guest && f.live && !asks(f.s) && f.waiting],
   // With approval off, the server lets a new guest in by itself (rsvpParty in routes.ts), whoever still waits.
   ["The address is only for guests you let in.", (f) => f.host && f.live && asks(f.s)],
   ["The address is only for guests who answer Going or Maybe.", (f) => f.live && !asks(f.s) && (f.host || !f.waiting)],

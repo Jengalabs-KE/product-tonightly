@@ -38,12 +38,23 @@ const contexts = (type: string, payload: Record<string, unknown>): RenderCtx[] =
 const links = CATALOGUE.flatMap((d) =>
   (VARIANTS[d.type] ?? [{}]).flatMap((p) => contexts(d.type, p).map((c) => [d.type, render(c).url] as const)));
 
+/**
+ * A party's own page, which its guests may open (the plan's page is not theirs). The website has no party page
+ * by ID yet, only by link code, so its Activity list shows these with no link. When it gets one, this goes red:
+ * take the list away, and every notice is checked on the web again.
+ */
+const NO_WEB_PAGE_YET = ["party_accepted", "party_cancelled", "party_declined", "party_join_request", "party_message", "party_rsvp", "party_updated"];
+
 describe("every notice leads somewhere", () => {
   it("on the web", () => {
-    expect(links.filter(([, url]) => webHref(url) === null)).toEqual([]);
+    expect(links.filter(([type, url]) => webHref(url) === null && !NO_WEB_PAGE_YET.includes(type))).toEqual([]);
+    expect([...new Set(links.filter(([, url]) => webHref(url) === null).map(([type]) => type))].sort()).toEqual(NO_WEB_PAGE_YET);
   });
   it("on the phone", () => {
     expect(links.filter(([, url]) => pathFromLink(url) === null)).toEqual([]);
+  });
+  it.each(NO_WEB_PAGE_YET)("%s opens the party's own page on the phone", (type) => {
+    expect(pathFromLink(render(contexts(type, {})[0]!).url)).toBe(`/party/${PLAN_ID}`);
   });
   it.each([
     ["plan_walkin_offer", `/plans/${PLAN_ID}`, `/plan/${PLAN_ID}`],

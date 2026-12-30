@@ -46,7 +46,7 @@ const NOT_TOLD = 'The venue has not been told. Call them if they expect you.';
 const NOT_TOLD_YET = 'The venue has not been told yet. We tell them as soon as we can. Call them if they expect you.';
 
 /** The line for a venue that should have heard the table is not needed and has not, or null. */
-function notTold(b: Booking): string | null {
+export function notToldLine(b: Booking): string | null {
   if (!b.closingNote || b.closingNote.state === 'sent') return null;
   return noteWaiting(b) ? NOT_TOLD_YET : NOT_TOLD;
 }
@@ -95,12 +95,18 @@ export function bookingStatus(b: Booking): BookingStatus {
       detail = 'Venues usually answer within 20 minutes. We tell you the moment they do.';
       break;
     case 'followed_up':
+      if (b.undelivered?.includes('followup')) {
+        headline = 'No answer from the venue yet';
+        detail = 'Wait a little longer, try another place, or call them.';
+        break;
+      }
       headline = 'Tilly nudged the venue once';
       detail = 'No answer yet. Tilly sends one reminder, never more.';
       break;
     case 'clarifying':
       headline = 'Checking a detail';
       detail = 'The answer was not clear, so Tilly asked the venue to confirm in one word.';
+      if (b.undelivered?.includes('clarify')) detail = 'A person reads unclear answers. You hear from us soon.';
       break;
     case 'needs_info':
       tone = 'action';
@@ -167,7 +173,7 @@ export function bookingStatus(b: Booking): BookingStatus {
       headline = 'Request withdrawn';
       detail = venueTold(b)
         ? 'The venue was told you no longer need the table.'
-        : b.firstSentAt ? notTold(b) ?? NOT_TOLD : 'The venue never got the request, so there is nothing to tell them.';
+        : b.firstSentAt ? notToldLine(b) ?? NOT_TOLD : 'The venue never got the request, so there is nothing to tell them.';
       actions.push('replan');
       break;
     case 'cancelled_by_user':
@@ -198,7 +204,7 @@ export function bookingStatus(b: Booking): BookingStatus {
       headline = 'Booking';
   }
   // Also where the headline is about something else: never silent about a venue that still expects the group.
-  if (['declined', 'no_reply', 'expired'].includes(b.state) && notTold(b)) detail = `${detail} ${notTold(b)}`;
+  if (['declined', 'no_reply', 'expired'].includes(b.state) && notToldLine(b)) detail = `${detail} ${notToldLine(b)}`;
   if (WITHDRAWABLE.includes(b.state) && !final && b.state !== 'draft' && !actions.includes('withdraw')) actions.push('withdraw');
 
   return {

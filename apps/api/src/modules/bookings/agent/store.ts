@@ -22,6 +22,7 @@ import { venueVerdicts } from "../../../lib/venue-guard";
 import { alertChange } from "../../plans/night";
 import type { BookingHandoff } from "@tonightly/contracts";
 import { askDeskFor, handoffView, tellOrganiser } from "../handoff";
+import { venueWord } from "./venue-word";
 import { asksForTable, KEPT, movedLine, planMoved, type PlanMoved } from "./plan-moved";
 import { tillyBooking as TB, providerFromEnv, withRedaction, type ModelProvider } from "../../ask/agents";
 
@@ -88,7 +89,8 @@ export async function loadAgentBooking(tx: Tx, planId: string, bookingId: string
 export async function settleIfMovedElsewhere(tx: Tx, row: AgentRow): Promise<AgentRow> {
   if (row.state === row.agentMemory.state) return row;
   await tx`update public.job_timers set fired_at = now(), result = 'cancelled', updated_at = now()
-            where target_id = ${row.id} and kind in ('booking_agent', 'demo_venue_delivery') and fired_at is null`;
+            where target_id = ${row.id} and kind in ('booking_agent', 'demo_venue_delivery') and fired_at is null
+              and not (kind = 'demo_venue_delivery' and coalesce(payload ->> 'held', '') = 'true')`; // words that wait to be read count for the venue, not for this booking
   const memory = { ...row.agentMemory, state: row.state, timers: [] };
   await tx`update public.bookings set agent_memory = ${tx.json(memory as never)} where id = ${row.id}`;
   return { ...row, agentMemory: memory as Machine };
@@ -131,10 +133,14 @@ export interface RunOptions {
   freshApprovalId?: string;
 }
 
-/** The send context of 8.1 for a demo venue: opted in while it is still on the demo list, and the staff pauses as they are now. */
+/**
+ * The send context of 8.1 for a demo venue, read right before each message: opted in while it is still on the demo list,
+ * the venue's own stop, and the staff pauses. Words of the venue that nobody has read yet may be a stop: they pause it.
+ */
 async function demoFacts(tx: Tx, placeId: string): Promise<{ venue: TB.VenueOptIn; pauses: TB.Pauses }> {
   const [d] = await tx<{ n: number }[]>`select count(*)::int as n from public.demo_venues where place_id = ${placeId}`;
-  return { venue: { exists: (d?.n ?? 0) > 0, optedOut: false, paused: false }, pauses: await pausesOn(tx, "booking", { placeId }) };
+  const word = await venueWord(tx, placeId);
+  return { venue: { exists: (d?.n ?? 0) > 0, optedOut: word.stopped, paused: word.unread }, pauses: await pausesOn(tx, "booking", { placeId }) };
 }
 
 async function scriptOf(tx: Tx, placeId: string): Promise<TB.DemoScript | null> {
@@ -238,17 +244,26 @@ export async function deskHasOne(tx: Tx, planId: string, exceptId: string | null
   return Boolean(r);
 }
 
+/** The machine knows a stop said in its own request. One said in another group's request, or a START since, is told to it here. */
+async function withVenueStop(tx: Tx, row: AgentRow): Promise<AgentRow> {
+  const word = await venueWord(tx, row.placeId);
+  const venueOptedOut = word.stopped || (row.agentMemory.venueOptedOut && !word.freed);
+  return venueOptedOut === row.agentMemory.venueOptedOut ? row : { ...row, agentMemory: { ...row.agentMemory, venueOptedOut } };
+}
+
 /**
  * Runs one event and everything it sets off, in the caller's transaction. The row must have been
  * loaded `for update`. Returns the row as it now is, and the first step's outcome.
  */
-export async function runAgentEvent(tx: Tx, row: AgentRow, event: TB.BookingEvent, opts: RunOptions): Promise<RunResult> {
+export async function runAgentEvent(tx: Tx, loaded: AgentRow, event: TB.BookingEvent, opts: RunOptions): Promise<RunResult> {
+  const row = await withVenueStop(tx, loaded);
   const held = await holdBack(tx, row, event, opts);
   if (held) return held;
   const now = opts.now ?? new Date();
   let version = row.stateVersion;
   const script = await scriptOf(tx, row.placeId);
   const startState = row.state;
+  const promised = TB.noteWaiting(row.agentMemory);
 
   const ports: TB.ExecutorPorts = {
     sendFacts: (b) => demoFacts(tx, b.details.placeId),
@@ -298,6 +313,7 @@ export async function runAgentEvent(tx: Tx, row: AgentRow, event: TB.BookingEven
                  values ('booking_agent', ${b.organiserId}, 'send', 'bookings', ${b.id}, ${a.approvalId}, 'refused', ${a.reason.slice(0, 200)})`;
         return;
       }
+      if (a.type === "notify_organiser" && a.notice === "venue_not_told" && promised) await tellNotTold(tx, row);
       const detail: Record<string, unknown> = { action: a.type, demo: true };
       if (a.type === "notify_organiser") Object.assign(detail, { notice: a.notice, options: a.options });
       if (a.type === "hand_to_desk" || a.type === "replan" || a.type === "offer_self_route" || a.type === "flag_venue_ops") detail.reason = a.reason.slice(0, 160);
@@ -336,6 +352,19 @@ export async function runAgentEvent(tx: Tx, row: AgentRow, event: TB.BookingEven
   const end = result.booking.state;
   if (end !== startState) await syncPlan(tx, row.planId, startState, end, opts.by);
   return { row: (await reload(tx, row.id))!, first: result.first, steps: result.steps };
+}
+
+/**
+ * The booking said "we tell them as soon as we can", and the note will not go: the organiser gets "Booking changed", which
+ * opens the booking, where the words are. Not when the plan has a newer booking: that one would open, and it has not changed.
+ */
+async function tellNotTold(tx: Tx, row: AgentRow): Promise<void> {
+  await tx`insert into public.notifications (user_id, type, payload)
+    select p.organiser_id, 'plan_changed', jsonb_build_object('planId', p.id, 'change', 'booking', 'bookingState', ${row.state}::text)
+      from public.plans p
+     where p.id = ${row.planId} and p.organiser_id is not null and p.status not in ('cancelled', 'expired', 'happened')
+       and not exists (select 1 from public.bookings o join public.bookings b on b.id = ${row.id}
+                        where o.plan_id = p.id and o.id <> b.id and o.created_at >= b.created_at)`;
 }
 
 /** The plan follows its booking: booking while the venue has it, booked when confirmed, back to locked when it ends. */

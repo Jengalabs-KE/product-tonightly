@@ -27,6 +27,9 @@ class Run {
   gateway: () => GatewayAnswer = () => 'accepted';
   /** What reached the venue, by key: a repeat of a key is not a second message. */
   readonly venueHas = new Map<string, SendAction>();
+  /** Every hand-over to the gateway, repeats too. */
+  readonly handedOver: string[] = [];
+  readonly desk: string[] = [];
   readonly refusals: string[] = [];
   readonly notices: string[] = [];
   readonly flags: string[] = [];
@@ -46,6 +49,7 @@ class Run {
       sendFacts: async () => this.facts(),
       send: async (_b, a) => {
         const answer = this.gateway();
+        this.handedOver.push(a.step);
         if (answer === 'accepted') this.venueHas.set(a.key, a);
         return answer;
       },
@@ -55,6 +59,7 @@ class Run {
         if (a.type === 'log_refusal') this.refusals.push(a.reason);
         if (a.type === 'notify_organiser') this.notices.push(a.notice);
         if (a.type === 'flag_venue_ops') this.flags.push(a.reason);
+        if (a.type === 'hand_to_desk') this.desk.push(a.reason);
       },
     };
     const r = await drive(this.b, ev, this.now, ports);
@@ -266,12 +271,15 @@ describe('a note that waits', () => {
     await told(r);
   });
 
-  it('lifted at night with the table before the opening: it goes, as a note at that hour always did', async () => {
+  it('lifted at night with the table before the opening: it does not go, and the person hears it', async () => {
     const r = await waiting('sent', eat('2026-12-04T23:30'));
     await r.until(eat('2026-12-04T22:00'));
     r.paused = false;
     await r.until(eat('2026-12-04T22:06'));
-    await told(r);
+    notTold(r, NEVER);
+    expect(r.notices).toContain('venue_not_told');
+    expect(r.refusals.at(-1)).toMatch(/^quiet_hours/);
+    expect(r.b.timers).toEqual([]);
   });
 
   it('a cancel lifted inside 2 hours of the table is not sent: the person is told to call', async () => {
@@ -381,5 +389,118 @@ describe('a note that waits', () => {
     await r.do({ type: 'withdraw', reason: 'organiser' });
     delete r.b.closingNote;
     expect(r.words()).toBe('The venue was told you no longer need the table.');
+  });
+});
+
+describe('pxagent3-fix1: the hours of a note that is late or sent again', () => {
+  it('a quick retry handled hours later, at night: it waits for 9 and goes once', async () => {
+    const r = await runIn('sent');
+    r.gateway = () => 'failed_temp';
+    await r.do({ type: 'withdraw', reason: 'organiser' });
+    r.gateway = () => 'accepted';
+    r.now = eat('2026-12-04T22:30');
+    await r.timer('send_retry');
+    expect(r.notes()).toEqual([]);
+    expect(r.words()).toMatch(YET);
+    await r.until(eat('2026-12-05T08:59'));
+    expect(r.notes()).toEqual([]);
+    await r.until(eat('2026-12-05T09:00'));
+    await told(r);
+  });
+
+  it('a hard stop handled late, at night: the note is not handed over, and it says so', async () => {
+    const r = await runIn('sent', eat('2026-12-05T01:00'));
+    r.now = eat('2026-12-04T23:40'); // due at 23:00
+    await r.timer('hard_stop', { tellVenue: true });
+    expect(r.b.state).toBe('expired');
+    notTold(r, NEVER);
+    expect(r.handedOver).toEqual(['request']);
+    expect(r.notices).toContain('venue_not_told');
+  });
+
+  it('a note at the tap goes at night, as before', async () => {
+    const r = await runIn('sent');
+    r.now = eat('2026-12-04T23:00');
+    await r.do({ type: 'withdraw', reason: 'organiser' });
+    await told(r);
+  });
+
+  it('an owed note sent again by the hard stop at night does not go', async () => {
+    const r = await runIn('no_reply', eat('2026-12-05T01:00'));
+    r.gateway = () => 'failed_temp';
+    await r.do({ type: 'own_table_booked' });
+    await r.until(new Date(r.now.getTime() + 10 * MIN));
+    r.gateway = () => 'accepted';
+    await r.timer('hard_stop', { tellVenue: true });
+    notTold(r, NEVER);
+  });
+});
+
+describe('pxagent3-fix1: failed is not told, and a stop is a stop', () => {
+  it('no answer, another table taken, the note comes back as failed: the hard stop does not send it again', async () => {
+    const r = await runIn('no_reply');
+    await r.do({ type: 'own_table_booked' });
+    await r.do({ type: 'message_status', key: r.b.closingNote!.action!.key, status: 'failed' });
+    const before = r.handedOver.length;
+    await r.timer('hard_stop', { tellVenue: true });
+    expect(r.b.state).toBe('expired');
+    expect(r.handedOver).toHaveLength(before);
+    expect(venueTold(r.b)).toBe(false);
+    expect(r.words()).toMatch(NEVER);
+  });
+
+  it('the desk took over, so no message is in flight any more: failed still counts', async () => {
+    const r = await runIn('no_reply');
+    await r.do({ type: 'own_table_booked' });
+    r.b = { ...r.b, pendingSends: [] };
+    await r.do({ type: 'message_status', key: r.b.closingNote!.action!.key, status: 'failed' });
+    expect(r.b.closingNote).toMatchObject({ state: 'not_sent', bounced: true });
+    expect(venueTold(r.b)).toBe(false);
+  });
+
+  it('a nudge that came back as failed is not said to have been sent', async () => {
+    const r = await runIn('followed_up');
+    expect(bookingStatus(r.b).headline).not.toBe('No answer from the venue yet');
+    const key = [...r.venueHas.values()].find((a) => a.step === 'followup')!.key;
+    await r.do({ type: 'message_status', key, status: 'failed' });
+    expect(bookingStatus(r.b).headline).toBe('No answer from the venue yet');
+    expect(`${bookingStatus(r.b).headline} ${r.words()}`).not.toMatch(/nudge/i);
+  });
+
+  it('a question to the venue that came back as failed goes to the desk, and is not said to have been asked', async () => {
+    const r = await runIn('clarifying');
+    const key = [...r.venueHas.values()].find((a) => a.step === 'clarify')!.key;
+    await r.do({ type: 'message_status', key, status: 'failed' });
+    expect(r.desk.at(-1)).toMatch(/clarify was not delivered/);
+    expect(r.words()).not.toMatch(/asked the venue/);
+  });
+
+  it('the caller says the venue stopped in another request: no nudge, and none is claimed', async () => {
+    const r = await runIn('sent');
+    r.b = { ...r.b, venueOptedOut: true };
+    await r.timer('reply_window');
+    expect(r.b.state).toBe('sent');
+    expect(r.b.followUpSent).toBe(false);
+    expect(r.handedOver).toEqual(['request']);
+  });
+
+  it('a note waits and the venue stopped in another request: given up, and the person hears it', async () => {
+    const r = await runIn('sent');
+    r.paused = true;
+    await r.do({ type: 'withdraw', reason: 'organiser' });
+    r.paused = false;
+    r.b = { ...r.b, venueOptedOut: true };
+    await r.timer('closing_note');
+    notTold(r, NEVER);
+    expect(r.notices).toContain('venue_not_told');
+    expect(r.refusals.at(-1)).toMatch(/^venue_opted_out/);
+  });
+
+  it('a note starts to wait on a request the desk may still take: the desk is told once', async () => {
+    const r = await runIn('no_reply');
+    r.paused = true;
+    await r.do({ type: 'own_table_booked' });
+    await r.timer('closing_note');
+    expect(r.desk.filter((x) => /still has to hear/.test(x))).toHaveLength(1);
   });
 });

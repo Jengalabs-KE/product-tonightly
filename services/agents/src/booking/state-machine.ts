@@ -45,6 +45,7 @@ import {
   type PauseFailure,
   type PlanAttempt,
   type SendContext,
+  type VenueFailure,
 } from './rules.js';
 
 // ---------- states (plan/03 8.2) ----------
@@ -208,6 +209,8 @@ export const LIMITS = {
   minCounterRestartMin: 5,
   /** A note to the venue stopped by a pause is tried again after this long. */
   noteRetryMin: 5,
+  /** A timer handled later than this after it was due is late: its note to the venue keeps the quiet hours. */
+  lateTimerMin: 15,
   /** 8.6: completed 3 hours after the booked time. */
   completeAfterMs: 3 * HOUR_MS,
   /** First contact is a template; free-form only inside the 24-hour window the venue's reply opens (8.4). */
@@ -419,6 +422,8 @@ export interface ClosingNote {
   until: string;
   /** It left and came back as failed: its key is used, so it does not go again. */
   bounced: boolean;
+  /** The desk was told that this note is owed. */
+  deskTold?: boolean;
 }
 
 // ---------- the booking ----------
@@ -502,7 +507,7 @@ export interface Booking {
   closedToVenue: boolean;
   /** The note of that close, or of a cancel. Null: none was due. Missing on rows written before it existed. */
   closingNote?: ClosingNote | null;
-  /** The venue said STOP. Nothing more is sent to it from this booking, whatever the state. */
+  /** The venue said STOP, here or in another group's request (the caller tells). Nothing more is sent to it, whatever the state. */
   venueOptedOut: boolean;
   followUpSent: boolean;
   unclearCount: number;
@@ -525,6 +530,8 @@ export interface Booking {
   tappedPartySize: number;
   /** Messages (not the request) handed over and not yet delivered: retried on a temporary failure (8.4). */
   pendingSends: PendingSend[];
+  /** Messages that never reached the venue, so no screen says they did. Missing on rows written before it existed. */
+  undelivered?: SendStep[];
   /** A cancel or release is due but the venue has not been told (not sent, or not delivered). */
   venueNotTold: boolean;
   /** A request or a hold (GD-5; `bookings.intent`). */
@@ -971,8 +978,8 @@ export function noteWaiting(b: Booking): boolean {
   return b.closingNote?.state === 'waiting' && b.timers.some((t) => isNoteTimer(b, t));
 }
 
-/** Why the send guard stops every message for now (`checkPauses`): the note waits. Any other refusal is final. */
-const PAUSE_REASONS: readonly string[] = ['agent_paused', 'venue_paused_by_ops', 'city_paused'] satisfies PauseFailure[];
+/** Why the send guard stops every message for now (`guardSend`): the note waits. Any other refusal is final. */
+const PAUSE_REASONS: readonly string[] = ['agent_paused', 'venue_paused_by_ops', 'city_paused', 'venue_paused'] satisfies (PauseFailure | VenueFailure)[];
 
 /** The approval action of the first message: a request's tap or a hold's. Later "covered" sends go out under it. */
 export function requestCover(b: Booking): ApprovalAction {
@@ -1020,6 +1027,8 @@ export function effectiveAnswer(r: VenueReply, state: BookingState): VenueAnswer
 class Step {
   readonly b: Booking;
   readonly actions: Action[] = [];
+  /** What set this step off. A note to the venue keeps the quiet hours when it is late or sent again, unless a person taps now. */
+  clock: 'tap' | 'timer' | 'late' = 'tap';
   constructor(
     src: Booking,
     readonly now: Date,
@@ -1131,7 +1140,8 @@ class Step {
   /** The closing note: "no longer needed, thank you", once, only if the venue has the request. */
   closeWithVenue(): void {
     if (!this.b.firstSentAt || !this.b.approvalId) return;
-    if (this.noteOwed()) return this.tellAgain();
+    if (this.noteOwed()) return this.clock === 'tap' ? this.tellAgain() : this.tellLate();
+    if (this.b.venueOptedOut && this.b.closingNote?.state === 'waiting') this.giveUpNote('venue_opted_out');
     if (this.b.closedToVenue) return;
     this.tell('closing', this.b.approvalId, requestCover(this.b), this.b.details.slot);
     this.b.closedToVenue = true;
@@ -1141,7 +1151,52 @@ class Step {
   tell(step: SendStep, approvalId: string, coveredBy: ApprovalAction, until: string): string | null {
     const key = this.send(step, approvalId, coveredBy);
     this.b.closingNote = { state: key ? 'sent' : 'not_sent', action: key ? this.b.pendingSends.at(-1)!.action : null, until, bounced: false };
+    if (key && this.clock === 'late' && this.noteHours().sendAt !== 'now') {
+      // Its timer ran late, into the quiet hours: not handed over now.
+      this.actions.splice(this.actions.indexOf(this.b.closingNote.action!), 1);
+      this.b.pendingSends = this.b.pendingSends.filter((x) => x.action.key !== key);
+      this.b.closingNote.state = 'waiting';
+      this.tellLate();
+    }
     return key;
+  }
+
+  /**
+   * One rule for every note that is late or sent again, like a cancel: 09:00 to 21:00, else at the next opening if that comes
+   * before the table, else never. A cancel also keeps its 2 hours before the table.
+   */
+  noteHours(): { sendAt: 'now' } | { sendAt: 'queued'; at: string } | { sendAt: 'never' } {
+    const n = this.b.closingNote!;
+    const cancel = n.action!.step === 'cancel' && this.b.state === 'cancelled_by_user';
+    const table = new Date(new Date(n.until).getTime() + (cancel ? 0 : MIN_LEAD_MS));
+    const when = checkTiming(this.now, table, this.b.utcOffsetMinutes, this.cfg);
+    return when.ok ? when : { sendAt: 'never' };
+  }
+
+  /** Sends the note that has not gone if the hour allows it; else it waits for the opening, or is given up. */
+  tellLate(): void {
+    const when = this.noteHours();
+    if (when.sendAt === 'now') this.tellAgain();
+    else if (when.sendAt === 'queued') this.noteWaits(when.at);
+    else this.giveUpNote('quiet_hours');
+  }
+
+  /** The note will not go: the booking says so, and the organiser is told. */
+  giveUpNote(why: string): void {
+    const a = this.b.closingNote!.action;
+    this.dropNote();
+    this.notify('venue_not_told', ['call_yourself', 'message_yourself']);
+    if (a) this.actions.push({ type: 'log_refusal', reason: `${why}: ${a.step} not sent`, approvalId: a.approvalId });
+  }
+
+  /**
+   * The desk may take over a request that is still open, and that stops the note's timer: only the hard stop sends it then.
+   * So the desk is told when the note starts to wait.
+   */
+  noteOwedToDesk(): void {
+    if (this.b.closingNote!.deskTold || !WITHDRAWABLE.includes(this.b.state)) return;
+    this.b.closingNote = { ...this.b.closingNote!, deskTold: true };
+    this.actions.push({ type: 'hand_to_desk', reason: 'the venue still has to hear that the table is not needed' });
   }
 
   /** A note that has not gone, may still go, and still matters. */
@@ -1168,6 +1223,7 @@ class Step {
 
   /** The note has not gone: a timer sends it. */
   noteWaits(dueAt: string): void {
+    this.noteOwedToDesk();
     const n = this.b.closingNote!;
     this.stopNoteTimers();
     this.b.closingNote = { ...n, state: 'waiting' };
@@ -1739,7 +1795,10 @@ function onLaterSendFailed(b: Booking, key: string, now: Date, cfg: BookingRules
   if (kind === 'temp' && entry.retries < LIMITS.retryDelaysMs.length) {
     s.schedule('send_retry', s.at(LIMITS.retryDelaysMs[entry.retries]!), key);
     entry.retries += 1;
-    if (isNote) s.b.closingNote = { ...s.b.closingNote!, state: 'waiting' };
+    if (isNote) {
+      s.noteOwedToDesk();
+      s.b.closingNote = { ...s.b.closingNote!, state: 'waiting' };
+    }
     return result(s, b, b.state, 'stayed');
   }
   giveUpOnSend(s, key, kind === 'perm' ? reason : 'temporary failures after 3 retries', kind === 'perm');
@@ -1755,6 +1814,9 @@ function giveUpOnSend(s: Step, key: string, reason: string, flagOps: boolean, bo
   const isNote = s.b.closingNote?.action?.key === key;
   if (isNote) s.b.closingNote = { ...s.b.closingNote!, state: 'not_sent', bounced };
   s.dropSend(key);
+  if (p) s.b.undelivered = [...(s.b.undelivered ?? []), p.action.step];
+  // The venue asked something, or was unclear, and our answer never reached it: a person has to go on.
+  if (p && ['clarify', 'answer', 'organiser_answer'].includes(p.action.step)) s.actions.push({ type: 'hand_to_desk', reason: `the ${p.action.step.replace('_', ' ')} was not delivered` });
   // A change or size note that never reached the venue changes nothing: the sizes go back and the ask closes.
   if (s.b.openAsk?.key === key) s.closeAsk(true);
   // An acceptance that never reached the venue: the offer is open again (a new tap works), its hold restarts, the desk is told.
@@ -1790,41 +1852,25 @@ function noteArrived(s: Step, key: string): void {
 
 const laterOf = (a: string, b: string): string => (new Date(a).getTime() >= new Date(b).getTime() ? a : b);
 
-/** The timer of a note that has not gone. `retry`: one of the three quick tries of 8.4, at any hour, as the note itself. */
-function onNoteTimer(s: Step, b: Booking, tellVenue: boolean | undefined, retry: boolean): StepResult {
+/** The timer of a note that has not gone: after a pause, or one of the three quick tries of 8.4. It keeps the quiet hours. */
+function onNoteTimer(s: Step, b: Booking, tellVenue: boolean | undefined): StepResult {
   const n = b.closingNote;
-  if (!n?.action || n.state !== 'waiting' || b.venueOptedOut) return ignore(b, 'no note is waiting');
-  const step = n.action.step;
-  const stop = (why: string): StepResult => {
+  if (!n?.action || n.state !== 'waiting') return ignore(b, 'no note is waiting');
+  if (tellVenue === false) {
     s.dropNote();
-    s.actions.push({ type: 'log_refusal', reason: `${why}: ${step} not sent`, approvalId: n.action!.approvalId });
-    return result(s, b, b.state, 'stayed');
-  };
-  if (tellVenue === false) return stop('table_wanted_again');
-  const table = new Date(n.until);
-  const tooLate = (): StepResult => {
-    s.notify('venue_not_told', ['call_yourself', 'message_yourself']);
-    return stop('too_late');
-  };
-  if (s.now.getTime() >= table.getTime()) return tooLate();
-  if (!retry) {
-    // Late already, so it does not wake the venue. A cancel keeps to K6, 2 hours before the table too. The others were
-    // never held to K6: they wait for the next opening only when that comes before the table.
-    const cancel = step === 'cancel' && b.state === 'cancelled_by_user';
-    const when = checkTiming(s.now, cancel ? table : new Date(table.getTime() + MIN_LEAD_MS), b.utcOffsetMinutes, s.cfg);
-    if (!when.ok && cancel) return tooLate();
-    if (when.ok && when.sendAt === 'queued') {
-      s.noteWaits(when.at);
-      return result(s, b, b.state, 'stayed');
-    }
-  }
-  s.tellAgain();
+    s.actions.push({ type: 'log_refusal', reason: `table_wanted_again: ${n.action.step} not sent`, approvalId: n.action.approvalId });
+  } else if (b.venueOptedOut) s.giveUpNote('venue_opted_out');
+  else if (s.now.getTime() >= new Date(n.until).getTime()) s.giveUpNote('too_late');
+  else s.tellLate();
   return result(s, b, b.state, 'stayed');
 }
 
 function onStatus(b: Booking, ev: { key: string; status: 'delivered' | 'read' | 'failed' }, now: Date, cfg: BookingRulesConfig): StepResult {
   const pending = b.pendingSends.find((x) => x.action.key === ev.key);
-  if (pending && ev.status === 'failed') {
+  // Once the desk takes over, the list of messages in flight is empty; the note may still come back.
+  const note = b.closingNote?.action?.key === ev.key && b.closingNote.state === 'sent' ? b.closingNote.action : null;
+  const cancelArrived = (note?.step === 'cancel' || note?.step === 'hold_release') && !b.venueNotTold;
+  if (ev.status === 'failed' && (pending || (note && !cancelArrived))) {
     const s = new Step(b, now, cfg);
     giveUpOnSend(s, ev.key, 'WhatsApp reported the message failed', false, true);
     return result(s, b, b.state, 'stayed');
@@ -1888,6 +1934,7 @@ function onTimer(b: Booking, ev: { timerId: string; ctx?: SendContext; keptYes?:
   if (!t) return ignore(b, 'timer not live');
   if (new Date(t.dueAt).getTime() > now.getTime()) return ignore(b, 'timer not due yet');
   const s = new Step(b, now, cfg);
+  s.clock = now.getTime() - new Date(t.dueAt).getTime() > LIMITS.lateTimerMin * MINUTE_MS ? 'late' : 'timer';
   s.b.timers = s.b.timers.filter((x) => x.id !== t.id);
   const live = TIMERS[t.kind].liveIn.includes(b.state);
   if (!live) return { outcome: 'ignored', booking: b, actions: [], reason: `${t.kind} does nothing in ${b.state}` };
@@ -1916,7 +1963,7 @@ function onTimer(b: Booking, ev: { timerId: string; ctx?: SendContext; keptYes?:
       return result(s, b, 'approved');
     }
     case 'send_retry': {
-      if (isNoteTimer(b, t)) return onNoteTimer(s, b, ev.tellVenue, true);
+      if (isNoteTimer(b, t)) return onNoteTimer(s, b, ev.tellVenue);
       if (t.key && t.key !== b.requestKey) {
         const p = b.pendingSends.find((x) => x.action.key === t.key);
         if (!p || b.venueOptedOut) return ignore(b, 'the message is no longer in flight');
@@ -1929,8 +1976,9 @@ function onTimer(b: Booking, ev: { timerId: string; ctx?: SendContext; keptYes?:
     }
     case 'reply_window': {
       if (b.followUpSent) return ignore(b, 'one follow-up only');
+      // It may not go (the venue said stop to another group): then nothing says that it was nudged.
+      if (!s.send('followup', b.approvalId, requestCover(b))) return result(s, b, b.state, 'stayed');
       s.b.followUpSent = true;
-      s.send('followup', b.approvalId, requestCover(b));
       s.notify('followed_up');
       return result(s, b, 'followed_up');
     }
@@ -1967,7 +2015,7 @@ function onTimer(b: Booking, ev: { timerId: string; ctx?: SendContext; keptYes?:
       return result(s, b, 'expired');
     }
     case 'closing_note':
-      return onNoteTimer(s, b, ev.tellVenue, false);
+      return onNoteTimer(s, b, ev.tellVenue);
     case 'counter_reminder': {
       s.notify('counter_reminder', ['accept', 'try_elsewhere']);
       return result(s, b, 'counter_offered');
@@ -2066,7 +2114,8 @@ function onReply(b: Booking, r: VenueReply, now: Date, cfg: BookingRulesConfig):
   // STOP is honoured at once, in every state (8.5; plan/12 2.6 rule 7).
   if (answer === 'STOP') {
     s.b.venueOptedOut = true;
-    s.dropNote();
+    if (noteWaiting(b)) s.giveUpNote('venue_opted_out');
+    else s.dropNote();
     s.actions.push({ type: 'record_opt_out', messageId: r.messageId });
     s.actions.push({ type: 'flag_venue_ops', reason: 'venue said stop' });
     if (TERMINAL_STATES.includes(b.state) || b.state === 'confirmed') {

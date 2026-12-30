@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: the host's side of a party on the phone (pxparty1)
+
+The host sees who is coming and says yes or no to each guest. A party that is called off reaches everybody who was told yes, also when a no was still on its way. No notice holds an address. Parties stay switched off. No database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxparty1-fix2.md`.
+
 ## 30 Dec 2026: the phone says about a booking only what is so (pxtrue1)
 
 A request, a wait for the organiser's yes, a booking of one's own and a cancelled one each have their own true words, for the organiser and for friends. An offer that changes under the finger is not taken. The booking switch is off and was not touched. No database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxtrue1-fix2.md`.

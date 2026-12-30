@@ -70,6 +70,19 @@ export interface TypeDef {
    * WhatsApp. It uses no cap slot and no daily slot. (plan/G3-PARTS.md type table: "in-app").
    */
   inApp?: boolean;
+  /**
+   * For a party's guests, who are not plan members. Who it still fits when it is sent: "answered" (going or
+   * maybe, let in or waiting), "let_in" (going or maybe, and let in) or "refused". Anybody else, and anybody
+   * across a block with the host, does not get it. One exception: a call-off also fits a refused guest who never got
+   * the no (payload.noNotSent).
+   */
+  partyGuest?: "answered" | "let_in" | "refused";
+  /**
+   * Turned off, it is still a line in Activity (never on the lock screen), because somebody could travel for nothing:
+   * "always", or "was_let_in" when the guest had been let in before (payload.wasLetIn). What no longer fits, or is
+   * across a block, is not kept.
+   */
+  keepsLine?: "always" | "was_let_in";
   /** Pushed at once: quiet hours do not hold it (T25, table lost). */
   ignoresQuiet?: boolean;
 }
@@ -79,6 +92,8 @@ export type CapRole = "friend" | "organiser";
 
 const OPEN = ["draft", "gathering", "voting"] as const;
 const DECIDED = ["locked", "booking", "booked"] as const;
+/** Parties do not vote or lock: they stay "gathering" until they happen. */
+const PARTY_ON = ["gathering", "voting", ...DECIDED] as const;
 
 const T = (d: Omit<TypeDef, "canBeTonight" | "switchable" | "marketing"> & Partial<TypeDef>): TypeDef => ({
   canBeTonight: d.base === "plan",
@@ -107,11 +122,22 @@ export const CATALOGUE: readonly TypeDef[] = [
   // pxneworg (DECISIONS #59): the organiser deleted their account and someone else runs the plan now. Everyone in it needs to know.
   T({ type: "plan_new_organiser", label: "A plan has a new organiser", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 12 * 60, reachesOut: true, planCap: "outside" }),
 
+  // Parties (queued by apps/api's parties module; docs/product/09). The words say that something happened and
+  // open the party's page: never the address, a door code, the host's message or what a guest answered. The
+  // same limits, quiet hours and switches as a plan's. The first two go to the host and co-hosts.
+  T({ type: "party_join_request", label: "Someone wants to come to your party", group: "plans", base: "plan", planBound: true, liveStates: PARTY_ON, whatsapp: "never", staleAfterMin: 12 * 60, canBeTonight: false, planCap: "outside" }),
+  T({ type: "party_rsvp", label: "A guest answers your party", group: "plans", base: "plan", planBound: true, liveStates: PARTY_ON, whatsapp: "never", staleAfterMin: 12 * 60, canBeTonight: false, planCap: "outside" }),
+  T({ type: "party_accepted", label: "You're let in to a party", group: "plans", base: "plan", planBound: true, liveStates: PARTY_ON, whatsapp: "never", staleAfterMin: 12 * 60, canBeTonight: false, planCap: "outside", partyGuest: "let_in" }),
+  T({ type: "party_declined", label: "A host can't fit you in", group: "plans", base: "plan", planBound: true, liveStates: PARTY_ON, whatsapp: "never", staleAfterMin: 12 * 60, canBeTonight: false, planCap: "outside", partyGuest: "refused", keepsLine: "was_let_in" }),
+  T({ type: "party_updated", label: "A party changes", group: "plans", base: "plan", planBound: true, liveStates: PARTY_ON, whatsapp: "never", staleAfterMin: 12 * 60, planCap: "outside", partyGuest: "answered" }),
+  T({ type: "party_message", label: "A host writes to the guests", group: "plans", base: "plan", planBound: true, liveStates: PARTY_ON, whatsapp: "never", staleAfterMin: 12 * 60, planCap: "outside", partyGuest: "let_in" }),
+  T({ type: "party_cancelled", label: "A party is called off", group: "plans", base: "plan", planBound: true, liveStates: ["cancelled"], whatsapp: "never", staleAfterMin: 12 * 60, planCap: "outside", partyGuest: "answered", keepsLine: "always" }),
+
   // Reminders (made here, docs/product/03 E2 and 09) --------------------------------------------
   // The one reminder counts for a friend and for the organiser (plan/G3-PARTS.md table).
   T({ type: "plan_reminder", label: "Plan reminders", group: "reminders", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "day_of", staleAfterMin: 3 * 60, planCap: { counts: ["friend", "organiser"] } }),
-  // Parties do not vote or lock: they stay "gathering" until they happen. Outside the group-loop cap.
-  T({ type: "party_reminder", label: "Party reminders", group: "reminders", base: "plan", planBound: true, liveStates: ["gathering", "voting", ...DECIDED], whatsapp: "never", staleAfterMin: 3 * 60, planCap: "outside" }),
+  // Outside the group-loop cap.
+  T({ type: "party_reminder", label: "Party reminders", group: "reminders", base: "plan", planBound: true, liveStates: PARTY_ON, whatsapp: "never", staleAfterMin: 3 * 60, planCap: "outside" }),
 
   // The group loop (plan/12 1.7). The ids, cap flags, in-app flags and live states follow the fixed
   // type table of plan/G3-PARTS.md (plg3n1); the shared list is PLAN_NOTIFICATION_TYPES in

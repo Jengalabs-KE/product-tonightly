@@ -228,8 +228,9 @@ export class Notifier {
       if (d.action === "suppress") {
         // Held back, but still worth a line in Activity (in the app, not on the lock screen),
         // unless it no longer applies or the person turned it off.
-        // Offers without the marketing consent are not kept either.
-        const keep = !["stale", "account_inactive", "type_off"].includes(d.reason) && !(def.marketing && d.reason === "no_consent");
+        // Offers without the marketing consent are not kept either. A party that is off is kept also then (keepsLine).
+        const line = d.reason === "type_off" && (def.keepsLine === "always" || (def.keepsLine === "was_let_in" && row.payload.wasLetIn === true));
+        const keep = (line || !["stale", "account_inactive", "type_off"].includes(d.reason)) && !(def.marketing && d.reason === "no_consent");
         const content = keep ? render(loaded.ctx) : null;
         await tx`update public.notifications set state = 'suppressed', suppression_reason = ${d.reason}, class = ${d.class},
                    channel = ${keep ? "in_app" : null}, content = ${content ? tx.json(content as never) : null}, claimed_at = null,

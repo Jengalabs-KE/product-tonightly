@@ -32,6 +32,17 @@ function AgainField({ text, keep }: { text?: string; keep: boolean }) {
   return <AskForm id="ask-again" defaultValue={text} />;
 }
 
+/** The words a link brought are out of the address; here they go from what the page keeps besides: the data it was built
+ * from, which has been read by now, and the router's note of its address for this entry of the browser's history. */
+export function forgetLinkWords() {
+  for (const s of document.scripts) if (s.textContent.includes("__next_f")) s.textContent = "";
+  const { state } = window.history as { state: { __NA?: boolean } | null };
+  if (!state?.__NA) return;
+  // With the router's own mark on it, it is taken as it is.
+  const clean = JSON.stringify(state).replace(/\?(?:[^"\\]*&)?q=[^"\\]*/g, window.location.search);
+  window.history.replaceState(JSON.parse(clean), "");
+}
+
 type Found = { at: string | null; question: HeldQuestion | null; dropped?: boolean; deleted?: boolean; over?: boolean };
 
 /** `linked`: the words a link or an example brought. `empty`: the page with no question. `after`: what stands under the answer. */
@@ -59,6 +70,8 @@ export function AskHeld({ linked, empty, after, avatar }: { linked: string; empt
     });
     return () => clearTimeout(t);
   }, [at, linked, brought]);
+  // The address has changed, and the router has noted it.
+  useEffect(() => { if (linked && !brought) forgetLinkWords(); }, [linked, brought]);
   const now = found && (!at || found.at === at) ? found : null;
   const question = now?.question;
   const me = state.me?.id;

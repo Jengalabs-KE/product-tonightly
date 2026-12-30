@@ -163,7 +163,10 @@ export async function accountAnswer(api: Pick<Client, "call">, userId: string): 
   const waited = noWaits(userId);
   const last = await lastSaved(api);
   if (waited || noWaits(userId) || last?.granted === false) return "no";
-  return last?.wordingVersion === C_AI.version && !doubted(userId, Date.parse(last.at)) ? "yes" : null;
+  const doubt = last && doubted(userId, Date.parse(last.at));
+  // What was out for too long is settled by this read.
+  if (yeses(userId).length) replace(YES, userId, ...yeses(userId).filter(mayLand));
+  return last?.wordingVersion === C_AI.version && !doubt ? "yes" : null;
 }
 
 /** A save that got no reply in time. `later`: how it ends after all, when it had started. */

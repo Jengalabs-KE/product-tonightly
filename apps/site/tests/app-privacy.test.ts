@@ -228,7 +228,7 @@ test('the app notice covers Plansy in a browser', () => {
   assert.match(app, /When a map loads, it gets your internet address and the part of the map you look at\./);
   assert.match(app, /It never asks your browser for your position/);
   // What a sign-out leaves (apps/web/src/consumer/me/tillyAnswer.ts, `noteFor`).
-  assert.match(app, /Signing out clears your account's details from the browser\. If you said no to Tilly and we could not save it yet, that no stays in this browser after you sign out, without your name or your account number, until it is saved\./);
+  assert.match(app, /Signing out clears your account's details from the browser\. If we are not sure yet that your yes or no to Tilly was saved, a note of it stays in this browser after you sign out, without your name or your account number, until we can check it\./);
   assert.match(app, /The website asks you before your first question to Tilly/);
   // The one place where nobody is asked first; the web app's own page says it in the same words.
   assert.match(app, /On a plan link it is different: a guest who is not signed in can ask Tilly there without being asked first\. So can you while you are signed in, if this browser is a guest on that plan, also after a no to Tilly\. Our own fixed rules answer there, and no AI provider gets the question\./);
@@ -260,7 +260,7 @@ test('the words on AI providers hold with live answers on and off, and everyone 
 test('what a browser keeps, and that picks made for you need a yes, are said in full', () => {
   const app = text(read('privacy/app/index.html'));
   assert.match(app, /the plan's title, its day and when you opened it\./);
-  assert.match(app, /places and events you save .*? the plan links you opened, and small settings and marks that make the site work, and, until you close the tab, what you typed before you sign in\./);
+  assert.match(app, /places and events you save .*? the plan links you opened, and small settings and marks that make the site work, and, until you close the tab, what you typed before you sign in and your questions to Tilly\./);
   assert.match(app, /Only with your yes\. We also use the tastes you pick and the places you have been\./);
 });
 

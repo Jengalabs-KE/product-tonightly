@@ -62,7 +62,7 @@ class Day {
   held: Said | null = null;
   out = 0;
   wrong: string[] = [];
-  /** A yes and another device's no crossed while the yes was saved in time: only the server could tell their order. */
+  /** Two devices at the same moment, which no browser can put in order. Counted on their own (docs/OPEN-ITEMS.md). */
   crossed = 0;
   /** The account already held a no as the question came: the API reads nothing then (apps/api/src/modules/ask/said-no.ts). */
   stopped = 0;

@@ -24,6 +24,7 @@ const { TopBar } = await import("../src/consumer/components/Nav");
 const { AskForm } = await import("../src/consumer/components/AskForm");
 const { useAnswers } = await import("../app/(consumer)/me/privacy/_parts/useAnswers");
 const { default: AskPage } = await import("../app/(consumer)/ask/page");
+const { forgetLinkWords } = await import("../app/(consumer)/ask/AskHeld");
 const { forgetVisitorAnswer } = await import("../app/(consumer)/ask/AskAnswer");
 const { C_AI } = await import("../src/consumer/me/consentFlow");
 const { noWaits, noteFor } = await import("../src/consumer/me/tillyAnswer");
@@ -1119,6 +1120,25 @@ describe("no address holds the words of a question", () => {
     await until(() => box.querySelector("#ask-page"));
     expect(window.location.search).toBe("?h=made-up1");
     expect(sessionStorage.getItem("tonightly.ask.held")).not.toContain("quiet");
+  });
+
+  it("words that a link brought go from the page's own data and from the router's note of its address, not only from the address", async () => {
+    signedIn();
+    const data = document.body.appendChild(document.createElement("script"));
+    data.type = "text/made-up"; // not run here; the page's own are read by the time ours runs
+    data.textContent = `self.__next_f.push([1,"{\\"linked\\":\\"${Q}\\"}"])`;
+    await go(`/ask?q=${encodeURIComponent(Q)}`);
+    await until(card);
+    expect(data.textContent).toBe("");
+    // As the router writes it once it knows the new address (it is not here in this test).
+    const tree = (search: string) => ({ __NA: true, tree: ["", { children: ["__PAGE__", {}, null, search] }], renderedSearch: search });
+    for (const search of [`?q=${encodeURIComponent(Q)}`, `?from=x&q=${encodeURIComponent(Q)}&y=1`]) {
+      window.history.replaceState(tree(search), "");
+      forgetLinkWords();
+      expect(window.history.state).toEqual(tree(window.location.search));
+    }
+    expect(window.location.search).toMatch(/^\?h=\w+$/);
+    data.remove();
   });
 
   it("an address to come back to has the number only", async () => {

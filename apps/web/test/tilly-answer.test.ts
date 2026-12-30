@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Two tabs of one browser give, take back, save and read the answer about Tilly at the same time, with every request and
 // reply delayed at random (src/consumer/me/tillyAnswer.ts). The person's last word stands. All data is made up.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const ME = "u-made-up";
 type Tab = typeof import("../src/consumer/me/tillyAnswer");
@@ -145,6 +145,206 @@ describe("a save that is given up", () => {
     await expect(a.recordTilly(fine, ME, body(true), () => false)).rejects.toThrow("Somebody else");
     expect(sent).toEqual([]);
     done();
+  });
+});
+
+/** The API as it is, with each save landing, and its reply coming, when the test says so. */
+function slowApi() {
+  const saves: Array<{ yes: boolean; land: () => void; reply: () => void; lose: () => void }> = [];
+  const call = (name: string, req?: { body: { granted: boolean; surface: string } }) => {
+    if (name === "listConsents") return Promise.resolve({ consents: rows });
+    let row: unknown;
+    return new Promise((ok, no) => saves.push({
+      yes: req!.body.granted,
+      land: () => { add(req!.body.granted); rows = [Object.assign(rows.at(-1)!, { surface: req!.body.surface })]; row = rows[0]; },
+      reply: () => ok({ consent: row }),
+      lose: () => no(new Error("lost")),
+    }));
+  };
+  const all = async (i: number) => { saves[i]!.land(); saves[i]!.reply(); await wait(2); };
+  return { api: { call } as never, saves, all };
+}
+/** The limit, and the time until a page looks once more, pass in a moment. */
+const quick = () => {
+  const real = globalThis.setTimeout;
+  vi.spyOn(globalThis, "setTimeout").mockImplementation(((f: () => void, ms?: number, ...a: []) => real(f, ms === 15_000 ? 20 : ms === 30_000 ? 40 : ms, ...a)) as never);
+};
+
+describe("the last word", () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it("answers in two tabs are saved in the order of the taps", async () => {
+    const [a, b] = [await tab(), await tab()];
+    const { api: slow, saves, all } = slowApi();
+    const taps = [a.recordTilly(slow, ME, body(false), still), a.recordTilly(slow, ME, body(true), still), b.recordTilly(slow, ME, body(false), still)];
+    for (let i = 0; i < 3; i++) { await wait(2); await all(i); }
+    await Promise.all(taps);
+    expect(saves.map((s) => s.yes)).toEqual([false, true, false]);
+    expect(await a.accountAnswer(slow, ME)).toBe("no");
+  });
+
+  it("a page load while a yes is out, and then a no: the no holds on, and when the yes has landed it is saved again", async () => {
+    const before = await tab();
+    const { api: slow, saves, all } = slowApi();
+    void before.recordTilly(slow, ME, body(true), still).catch(() => undefined);
+    await wait(2);
+    // The page has gone, and its lock with it. Its yes is still on the way, and nobody hears the reply.
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator) as Navigator, { locks: locks() }));
+    const after = await tab();
+    quick();
+    const no = after.recordTilly(slow, ME, body(false), still);
+    await wait(2);
+    await all(1);
+    await no;
+    expect(after.noWaits(ME)).toBe(true);
+    expect(after.noUnsaved(ME)).toBe(false); // the Privacy page does not call it unsaved
+    saves[0]!.land();
+    expect(await after.accountAnswer(slow, ME)).toBe("no");
+    // The page only stays open.
+    await vi.waitFor(() => expect(saves).toHaveLength(3));
+    await all(2);
+    expect(saves[2]!.yes).toBe(false);
+    expect(rows.at(-1)!.granted).toBe(false);
+    expect(await after.accountAnswer(slow, ME)).toBe("no");
+  });
+
+  it("a yes that is given up on, a no in another tab, and then the yes lands: the no is saved again at once", async () => {
+    const [a, b] = [await tab(), await tab()];
+    const { api: slow, saves, all } = slowApi();
+    quick();
+    await expect(a.recordTilly(slow, ME, body(true), still)).rejects.toThrow("No answer in time.");
+    const no = b.recordTilly(slow, ME, body(false), still);
+    await wait(2);
+    await all(1);
+    await no;
+    await all(0);
+    expect(saves.map((s) => s.yes)).toEqual([true, false, false]);
+    await all(2);
+    expect(rows.at(-1)!.granted).toBe(false);
+    // Nothing is out any more, so nothing stays here.
+    expect([a.noWaits(ME), localStorage.getItem("tn.tilly-yes")]).toEqual([false, null]);
+  });
+
+  it("an older no that is tried again does not take away the note of a newer one that is lost", async () => {
+    const a = await tab();
+    localStorage.setItem("tn.tilly-off", a.noteFor(ME));
+    rows = [];
+    add(false); // the older one is in the account: only its reply was lost
+    const { api: slow, saves, all } = slowApi();
+    const again = a.saveNoAgain(slow, ME, still);
+    const yes = a.recordTilly(slow, ME, body(true), still);
+    const no = a.recordTilly(slow, ME, body(false), still);
+    no.catch(() => undefined);
+    await again;
+    await wait(2);
+    await all(0);
+    await yes;
+    saves[1]!.lose();
+    await expect(no).rejects.toThrow("lost");
+    expect(rows.at(-1)!.granted).toBe(true);
+    expect(a.noUnsaved(ME)).toBe(true);
+    expect(await a.accountAnswer(slow, ME)).toBe("no");
+  });
+
+  it("a no said while the answer is read, and one saved in that time too: a reply that still says yes is not used", async () => {
+    for (const saved of [false, true]) {
+      localStorage.clear();
+      rows = [];
+      add(true);
+      const a = await tab();
+      const old = rows;
+      let come!: () => void;
+      const read = a.accountAnswer({ call: () => new Promise((r) => { come = () => r({ consents: old }); }) } as never, ME);
+      const { api: slow, saves, all } = slowApi();
+      const no = a.recordTilly(slow, ME, body(false), still);
+      no.catch(() => undefined);
+      await wait(2);
+      if (saved) await all(0); else saves[0]!.lose();
+      await wait(2);
+      expect(a.noWaits(ME)).toBe(!saved);
+      come();
+      expect(await read).not.toBe("yes");
+    }
+  });
+
+  it("a no here, and soon after it a yes that this browser did not hear of: it is not used here and not written over; a yes said here is", async () => {
+    const a = await tab();
+    const { api: slow, saves, all } = slowApi();
+    const no = a.recordTilly(slow, ME, body(false), still);
+    await wait(2);
+    await all(0);
+    await no;
+    add(true);
+    rows = [Object.assign(rows.at(-1)!, { surface: "web.ask" })];
+    expect(await a.accountAnswer(slow, ME)).toBe(null);
+    await a.saveNoAgain(slow, ME, still);
+    expect(saves).toHaveLength(1);
+    const yes = a.recordTilly(slow, ME, body(true), still);
+    await wait(2);
+    await all(1);
+    await yes;
+    expect(await a.accountAnswer(slow, ME)).toBe("yes");
+  });
+
+  it("a yes from the phone long after a no here counts at once", async () => {
+    const a = await tab();
+    const { api: slow, all } = slowApi();
+    const no = a.recordTilly(slow, ME, body(false), still);
+    await wait(2);
+    await all(0);
+    await no;
+    clock = Date.now() + 3_600_000;
+    add(true);
+    expect(await a.accountAnswer(slow, ME)).toBe("yes");
+  });
+
+  it("a yes that got no reply counts only once the person says it again; what was out for too long is forgotten", async () => {
+    const a = await tab();
+    const { api: slow, saves, all } = slowApi();
+    const yes = a.recordTilly(slow, ME, body(true), still);
+    yes.catch(() => undefined);
+    await wait(2);
+    saves[0]!.land();
+    saves[0]!.lose();
+    await expect(yes).rejects.toThrow("lost");
+    expect(a.yesUnsure(ME)).toBe(true);
+    expect(await a.accountAnswer(slow, ME)).toBe(null);
+    const again = a.recordTilly(slow, ME, body(true), still);
+    await wait(2);
+    await all(1);
+    await again;
+    expect(await a.accountAnswer(slow, ME)).toBe("yes");
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 700_000);
+    expect(a.yesUnsure(ME)).toBe(false);
+    expect(await a.accountAnswer(slow, ME)).toBe("yes");
+    expect(localStorage.getItem("tn.tilly-yes")).toBeNull();
+  });
+
+  it("a yes the API refuses is not out: a no after it leaves nothing here", async () => {
+    const a = await tab();
+    const refuse = { call: () => Promise.reject(Object.assign(new Error("no"), { status: 429 })) } as never;
+    await expect(a.recordTilly(refuse, ME, body(true), still)).rejects.toThrow("no");
+    expect(localStorage.getItem("tn.tilly-yes")).toBeNull();
+  });
+
+  it("a page that stays open tries a lost no again by itself", async () => {
+    const a = await tab();
+    const { api: slow, saves, all } = slowApi();
+    quick();
+    const no = a.recordTilly(slow, ME, body(false), still);
+    no.catch(() => undefined);
+    await wait(2);
+    saves[0]!.lose();
+    await vi.waitFor(() => expect(saves).toHaveLength(2));
+    await all(1);
+    expect(a.noWaits(ME)).toBe(false);
+  });
+
+  it("a saved no that is only marked as such is no new no for the other tabs", async () => {
+    const a = await tab();
+    const one = a.noteFor(ME);
+    const told = (oldValue: string | null, newValue: string) => a.saidNoElsewhere({ key: "tn.tilly-off", oldValue, newValue } as StorageEvent, ME);
+    expect([told(null, one), told(one, `${one}@${Date.now()}`), told(one, a.noteFor(ME))]).toEqual([true, false, true]);
   });
 });
 

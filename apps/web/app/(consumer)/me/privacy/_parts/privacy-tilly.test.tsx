@@ -225,3 +225,93 @@ describe("a no that could not be saved", () => {
     expect(host.textContent).not.toContain(LINE);
   });
 });
+
+describe("a save with no reply in time", () => {
+  const UNANSWERED = "You haven't answered yet";
+  const CONFIRM = "We couldn't confirm that your answer was saved.";
+  const wait = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+  let end: { save: () => void; lose: () => void };
+  /** The person taps, and the limit passes in a moment. */
+  async function tap(granted: boolean) {
+    const real = globalThis.setTimeout;
+    const spy = vi.spyOn(globalThis, "setTimeout").mockImplementation(((f: () => void, ms?: number, ...a: []) => real(f, ms === 15_000 ? 20 : ms, ...a)) as never);
+    const usual = api.call.getMockImplementation()!;
+    api.call.mockImplementation((name: string, o?: { body: { granted: boolean } }) => name !== "recordConsent" ? usual(name, o) : new Promise((ok, no) => {
+      end = { save: () => { const row = { ...o!.body, at: new Date().toISOString() }; rows = [row as never]; ok({ consent: row }); }, lose: () => no(new Error("lost")) };
+    }));
+    await mount();
+    await act(async () => sw().click());
+    await button(granted ? "Allow and ask" : on() ? "Turn off" : "Not now");
+    await wait(60);
+    spy.mockRestore();
+  }
+
+  it("a yes: nobody knows, and the page says no more than that; when the answer is there after all it shows it, without a reload", async () => {
+    await tap(true);
+    expect(host.textContent).toContain(CONFIRM);
+    expect(host.textContent).not.toContain("That didn't work");
+    expect(host.textContent).not.toContain(UNANSWERED);
+    expect(sw().hasAttribute("disabled")).toBe(false);
+    await act(async () => end.save());
+    await wait(5);
+    expect(on()).toBe(true);
+    expect(host.textContent).not.toContain(CONFIRM);
+    expect(host.textContent).not.toContain(UNANSWERED);
+  });
+
+  it("it is still not known after a reload: the page does not say that the person has not answered", async () => {
+    await tap(true);
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await mount();
+    expect(on()).toBe(false);
+    expect(host.textContent).not.toContain(UNANSWERED);
+  });
+
+  it("lost in the end: the line stays", async () => {
+    await tap(true);
+    await act(async () => end.lose());
+    await wait(5);
+    expect(host.textContent).toContain(CONFIRM);
+    expect(on()).toBe(false);
+  });
+
+  it("a no: off, and not saved yet; when it is saved after all, plainly off", async () => {
+    rows = [{ ...body(true), at: "2026-12-01T10:00:00Z" }];
+    await tap(false);
+    expect(on()).toBe(false);
+    expect(host.textContent).toContain(CONFIRM);
+    expect(host.textContent).toContain("Off, not saved yet.");
+    await act(async () => end.save());
+    await wait(5);
+    expect(on()).toBe(false);
+    expect(host.textContent).not.toContain(CONFIRM);
+    expect(host.textContent).not.toContain("Off, not saved yet.");
+  });
+
+  it("a no that holds on over a yes that is out is not called unsaved, though the account shows that yes for a moment", async () => {
+    rows = [{ ...body(true), at: "2026-12-01T10:00:00Z" }];
+    localStorage.setItem("tn.tilly-off", `${noteFor("u1")}@${Date.now()}`);
+    localStorage.setItem("tn.tilly-yes", noteFor("u1"));
+    api.call.mockImplementation(async (name: string) => name === "listConsents" ? { consents: rows } : Promise.reject(new Error("down")));
+    await mount();
+    expect(on()).toBe(false);
+    expect(host.textContent).not.toContain("Off, not saved yet.");
+  });
+});
+
+it("only the reply to a no was lost: the page sees it in the account and does not call it unsaved", async () => {
+  await mount();
+  const usual = api.call.getMockImplementation()!;
+  api.call.mockImplementation(async (name: string, o?: never) => {
+    const r = await usual(name, o);
+    if (name === "recordConsent") throw new Error("reply lost");
+    return r;
+  });
+  await act(async () => sw().click());
+  await button("Not now");
+  await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+  expect(on()).toBe(false);
+  expect(host.textContent).not.toContain("Off, not saved yet.");
+  expect(noWaits("u1")).toBe(false);
+});

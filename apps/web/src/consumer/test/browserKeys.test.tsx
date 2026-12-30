@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getToken, _resetApiForTests } from "../../../app/(guest)/_lib/api";
 import { readSession, saveSession, _resetStoreForTests } from "../../../app/(guest)/_lib/store";
+import "../me/tillyAnswer"; // read ahead: a sign-out loads it when a no waits, and a busy computer takes longer than the test waits
 import { SessionProvider, useSession } from "../session/SessionProvider";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

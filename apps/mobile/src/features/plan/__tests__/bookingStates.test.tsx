@@ -513,7 +513,9 @@ describe("a finger held on a button that changes presses nothing (pxtrue1 round 
 
 describe("what the second check found (pxtrue1 round 2)", () => {
   it.each([[true, false], [true, true], [false, false], [false, true]])("a failed request the desk took is in progress on the result, switch on: %s, friend: %s", async (live, friend) => {
-    const t = await tilly("send_failed", { live, friend, plan: "booking", handoff: { withDesk: true, line: "Our desk has it.", nameChange: null } });
+    const t = await tilly("send_failed", { live, friend, plan: "locked", handoff: { withDesk: true, line: "Our desk has it.", nameChange: null } });
+    // With the switch off the phone reads the plan's booking, which carries the desk there.
+    Object.assign(t.row, { handoff: { withDesk: true, line: "Our desk has it.", nameChange: null } });
     t.open(<PlanResultScreen />);
     await screen.findByText("Booking in progress.");
     expect(screen.queryByText(/There's no table yet/)).toBeNull();
@@ -532,8 +534,8 @@ describe("what the second check found (pxtrue1 round 2)", () => {
     row.state = "confirmed";
     row.confirmedSlot = row.slot;
     fireEvent.click(screen.getByTestId("quick-revote"));
-    // Sooner than the page's next read.
-    await screen.findByTestId("booked");
+    // Sooner than the page's next read, which comes after five seconds.
+    await screen.findByTestId("booked", {}, { timeout: 1500 });
     expect(page()).toContain("This booking changed while you were reading.");
   });
 

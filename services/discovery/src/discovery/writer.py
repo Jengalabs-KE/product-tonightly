@@ -1179,7 +1179,7 @@ class LiveWriter:
         parts = json.loads(r["score_parts"]) if isinstance(r["score_parts"], str) else (r["score_parts"] or {})
         codes = reason_codes(reasons)
         fetched = max((s.fetched_at for s in item.sources), default=now)
-        if isinstance(item, Event):  # the console dates the listing it makes with this: the oldest read of its facts
+        if isinstance(item, Event):  # the console dates the event it makes by this: the oldest read of its facts
             fetched = item.last_checked or fetched
         if r["candidate_id"] is None:
             held = self._held_without_new_source(item, now)

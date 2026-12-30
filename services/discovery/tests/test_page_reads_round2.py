@@ -408,12 +408,13 @@ class Way:
         self.sync()
 
     def approved(self):
-        """A person approves it, and the listing has the time of the click (as the console did it until pxread1_01)."""
+        """A person approves it. A listing that is in the app gets the time of the click, as a correction on its page still
+        does. One that waits keeps its time: the console's own buttons leave it (pxread1_01, pressed in round 3's tests)."""
         i = self.main()
         if i and i["listing_id"] and not i["human_resolved"]:
             self.store.resolve(i["id"], "approved", "staff", self.at)
             if i["listing_role"] == "created" and not self.typed:
-                self.conn.execute("update events set last_checked = ? where id = ?", (self.at.isoformat(), i["listing_id"]))
+                self.conn.execute("update events set last_checked = ? where id = ? and listing_status = 'live'", (self.at.isoformat(), i["listing_id"]))
             self.sync()
 
     def edited(self):

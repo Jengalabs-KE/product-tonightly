@@ -41,7 +41,7 @@ Closed in the code, each held by a test (made-up pages only, no real site was re
 
 - **At most once an hour, whoever asks.** The listing guide's reader and the venue crawl share the limit too. With no database to share, they do not start.
 - **No descriptions or posters.** The text of a feed (partner, iCal, RSS) is not stored, and what an earlier version stored goes at the next run.
-- **"Last checked" is the time when the facts shown were read.** Kept facts carry their own time of reading, and a page that answers with an error does not count as checked. A re-check moves the time on only when the page is still the page the facts came from. A listing that a person approved, edited or joined moves on only when it shows what was read. An event made of two sources is as old as the older read. One way is still open: joining two events by hand in the console sets it to that moment (`docs/OPEN-ITEMS.md`).
+- **"Last checked" is the time when the facts shown were read.** Kept facts carry their own time of reading, and a page that answers with an error does not count as checked. A re-check moves the time on only when the page is still the page the facts came from. A listing that a person approved, edited or joined moves on only when it shows what was read. An event made of two sources is as old as the older read. Publishing a find in the console, or joining it to an event, does not set it to that moment. One way is still open: saving a correction on an event's page there does (`docs/OPEN-ITEMS.md`).
 - **A no counts at once**, also during a run, and a site that refuses one of our readers rests for all of them.
 
 ## Placeholders

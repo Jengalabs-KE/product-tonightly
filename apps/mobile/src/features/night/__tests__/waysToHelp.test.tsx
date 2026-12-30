@@ -1,0 +1,346 @@
+/**
+ * The night's ways to help, on the night page and on Home safe: in every state of a night each one is there, and they
+ * stand in their order, above what is about the crew. Where they stand in points is measured in the browser build;
+ * here the order holds, so nothing comes in between.
+ */
+import { ThemeProvider } from "@tonightly/ui-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ShellProvider } from "@/src/shell/Shell";
+import { router } from "@/src/shell/__tests__/setup";
+import { ME, OTIENO, PLACES, WANJIRU } from "../../plan/__tests__/fakePlanApi";
+import { planHarness } from "../../plan/__tests__/harness";
+import { localBookings } from "../../plan/data/booking";
+import { BookingPortProvider } from "../../plan/data/bookingPort";
+import { forgetPlanMemory } from "../../plan/data/usePlan";
+import { addDays, dayOf, isoAt } from "../../plan/logic/time";
+import { rememberPlanRow } from "../../plan/ui/sharedTitle";
+import { PlanScreen } from "../../plan/screens/PlanHome";
+import { PlanResultScreen } from "../../plan/screens/Result";
+import { fakeDevice } from "../data/device";
+import { stopHomeSafeRetries } from "../data/homeSafeTell";
+import { NightPortsProvider } from "../data/ports";
+import { nightKeys, saveContact } from "../data/store";
+import { forgetNightSends } from "../data/useNightMarks";
+import { HomeSafeScreen } from "../screens/HomeSafe";
+import { PlanDirectionsScreen } from "../screens/Night";
+import { fakeNightApi } from "./fakeNightApi";
+
+const env = vi.hoisted(() => ({ params: {} as Record<string, string>, net: { isConnected: true, isInternetReachable: true } }));
+vi.mock("expo-router", async () => {
+  const React = await import("react");
+  const { router: r } = await import("@/src/shell/__tests__/setup");
+  return { router: r, useRouter: () => r, useLocalSearchParams: () => env.params, useFocusEffect: (fn: () => void) => React.useEffect(fn, [fn]), usePathname: () => "/", Stack: Object.assign(() => null, { Screen: () => null }) };
+});
+vi.mock("expo-network", () => ({ useNetworkState: () => env.net }));
+vi.mock("expo-crypto", () => ({ randomUUID: () => "11111111-2222-4333-8444-555555555555", CryptoDigestAlgorithm: { SHA256: "SHA-256" }, digestStringAsync: async (_a: string, t: string) => `sha(${t})` }));
+vi.mock("expo-notifications", () => ({
+  requestPermissionsAsync: vi.fn(async () => ({ granted: true })), getPermissionsAsync: vi.fn(async () => ({ granted: true })),
+  getExpoPushTokenAsync: vi.fn(async () => { throw new Error("no project id"); }), scheduleNotificationAsync: vi.fn(), cancelScheduledNotificationAsync: vi.fn(),
+  SchedulableTriggerInputTypes: { DATE: "date" },
+}));
+vi.setConfig({ testTimeout: 20_000 });
+
+const H = 3600_000;
+const id = (t: string) => screen.getByTestId(t);
+const has = (t: string) => screen.queryByTestId(t) !== null;
+const find = (t: string) => screen.findByTestId(t);
+/** The part takes a tap now: nothing above it holds taps back. */
+const takes = (t: string) => {
+  for (let e: HTMLElement | null = id(t); e; e = e.parentElement) if (getComputedStyle(e).pointerEvents === "none") return false;
+  return true;
+};
+/** Each is there, and each stands after the one before it. */
+function inOrder(ids: string[]) {
+  const at = ids.map((t) => {
+    const e = screen.queryByTestId(t);
+    expect(e, `${t} is there`).not.toBeNull();
+    return e!;
+  });
+  at.slice(1).forEach((e, i) => expect(!!(at[i]!.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING), `${ids[i]} before ${ids[i + 1]}`).toBe(true));
+}
+
+/** A plan of three, 8pm to 11pm in a week. The organiser is on this phone, or a friend. */
+async function night(o: { role?: "organiser" | "friend"; status?: string } = {}) {
+  const bookings = localBookings({ seenAfterMs: 10 });
+  const h = await planHarness({ bookings });
+  const day = addDays(dayOf(new Date()), 7);
+  const { plan } = await h.client.call("createPlan", { body: { occasion: "dinner", planDate: day, proposedWindow: { start: isoAt(day, 20 * 60), end: isoAt(day, 23 * 60) }, memberIds: [WANJIRU, OTIENO] } as never });
+  h.api.as(WANJIRU).join(plan.id);
+  h.api.as(OTIENO).join(plan.id);
+  await h.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: PLACES[0]!.id, source: "search" } });
+  h.api.lock(plan.id);
+  if (o.role === "friend") h.api.asFriendOf(plan.id, WANJIRU);
+  h.api.plans.get(plan.id)!.status = (o.status ?? "happened") as never;
+  const start = Date.parse(isoAt(day, 20 * 60));
+  const marks = fakeNightApi({ members: [ME, WANJIRU, OTIENO] });
+  env.params = { planId: plan.id };
+  let base = h.client;
+  /** Shows one page at an hour counted from the start. */
+  const show = (hour: number, ui: ReactNode) => {
+    const deps = { ...h.deps, api: marks.routed(base, ME) };
+    return render(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+        <ThemeProvider theme="light" fonts="system">
+          <ShellProvider deps={deps}>
+            <BookingPortProvider port={h.bookings}>
+              <NightPortsProvider ports={{ device: fakeDevice(), now: () => start + hour * H }}>{ui}</NightPortsProvider>
+            </BookingPortProvider>
+          </ShellProvider>
+        </ThemeProvider>
+      </SafeAreaProvider>,
+    );
+  };
+  /** The card is on the phone, as after an earlier look at the night page. Then the app was closed. */
+  const copy = async (hour: number) => {
+    show(hour, <PlanDirectionsScreen />);
+    await waitFor(async () => expect(await h.kv.get(nightKeys.card(ME, plan.id))).toBeTruthy());
+    cleanup();
+    forgetPlanMemory();
+  };
+  /** From now on the plan's own calls never answer, or fail. */
+  const cut = (how: "slow" | "failed" | "offline") => {
+    if (how === "offline") {
+      h.api.setOffline(true);
+      env.net = { isConnected: false, isInternetReachable: false };
+    } else base = { ...h.client, call: (() => (how === "slow" ? new Promise<never>(() => undefined) : Promise.reject(new Error("no answer")))) as typeof h.client.call };
+  };
+  return { h, planId: plan.id, start, show, copy, cut, marks };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  forgetPlanMemory();
+  forgetNightSends();
+  env.net = { isConnected: true, isInternetReachable: true };
+});
+afterEach(() => {
+  cleanup();
+  stopHomeSafeRetries();
+  vi.restoreAllMocks();
+});
+
+const WAYS = ["go-home-safe", "act-directions", "act-ride", "act-call", "going-home-ride-uber", "share-trip"];
+const HOME_WAYS = ["call-999", "call-112", "contact", "home-ride-uber"];
+const CONTACT = { name: "Zawadi", phone: "+254700000222" };
+const ON = [["the start", 0.1, "locked"], ["somebody is there", 0.6, "happened"], ["the planned end", 3.5, "happened"], ["1am", 5, "happened"]] as const;
+const ROLES = ["organiser", "friend"] as const;
+
+describe("the night page while the night is on", () => {
+  for (const role of ROLES) for (const [name, hour, status] of ON)
+    it(`${name}, ${role}: "I'm home safe", the way to Home safe, Directions, Ride, Call, the way home, "Share my trip", then the crew`, async () => {
+      const { show, h } = await night({ role, status });
+      await saveContact(h.kv, ME, CONTACT);
+      show(hour, <PlanDirectionsScreen />);
+      await find("night-im-home");
+      await find("trip-contact-whatsapp");
+      inOrder(["were-here", "night-im-home", ...WAYS, "trip-contact-whatsapp", "on-the-night", "night-card"]);
+    });
+
+  for (const role of ROLES) it(`${role}: all of it stays once somebody has said that they are home, here or elsewhere`, async () => {
+    const { show } = await night({ role });
+    show(3.5, <PlanDirectionsScreen />);
+    await waitFor(() => expect(takes("night-im-home")).toBe(true));
+    fireEvent.click(id("night-im-home"));
+    await find("night-home-done");
+    inOrder(["night-home-done", ...WAYS, "on-the-night"]);
+    cleanup();
+    // Said on the website: this phone keeps nothing of its own.
+    const other = await night({ role });
+    await other.marks.routed(other.h.client, ME).call("nightHomeSafe", { params: { planId: other.planId } });
+    other.show(3.5, <PlanDirectionsScreen />);
+    await find("night-home-done");
+    inOrder(["night-home-done", ...WAYS, "on-the-night"]);
+  });
+
+  it("before the first answer of the crew's part, and after it, the ways stand in the same place in the page", async () => {
+    const { show } = await night();
+    show(3.5, <PlanDirectionsScreen />);
+    await find("night-card");
+    // Whatever comes late comes under them.
+    inOrder([...WAYS, "on-the-night"]);
+    await find("ask-crew-go");
+    inOrder([...WAYS, "ask-crew-go"]);
+  });
+
+  it("a button that tells the crew takes no press in the second after it came; the ways home need less", async () => {
+    const { show } = await night();
+    show(3.5, <PlanDirectionsScreen />);
+    await find("ask-crew-go");
+    const t0 = Date.now();
+    expect(takes("ask-crew-go")).toBe(false);
+    await waitFor(() => expect(takes("go-home-safe")).toBe(true), { timeout: 3000 });
+    await waitFor(() => expect(takes("ask-crew-go")).toBe(true), { timeout: 3000 });
+    expect(Date.now() - t0).toBeGreaterThan(900);
+  });
+
+  for (const role of ROLES) for (const hour of [-3, 1, 5]) it(`called off, ${role}, hour ${hour}: the way to Home safe is there and works`, async () => {
+    const { show, planId } = await night({ role, status: "cancelled" });
+    show(hour, <PlanDirectionsScreen />);
+    await find("night-card");
+    fireEvent.click(id("go-home-safe"));
+    expect(router.push).toHaveBeenCalledWith(`/plan/${planId}/home-safe`);
+    inOrder(["go-home-safe", "night-card"]);
+  });
+});
+
+describe("Home safe", () => {
+  for (const role of ROLES) for (const [name, hour, status] of ON) for (const contact of [true, false])
+    it(`${name}, ${role}, ${contact ? "a" : "no"} contact saved: the numbers, the contact, the rides, then the check`, async () => {
+      const { show, h } = await night({ role, status });
+      if (contact) await saveContact(h.kv, ME, CONTACT);
+      show(hour, <HomeSafeScreen />);
+      await find("im-home");
+      await find(contact ? "contact" : "contact-form");
+      inOrder([...HOME_WAYS.map((t) => (t === "contact" && !contact ? "contact-form" : t)), "im-home"]);
+    });
+
+  it("after \"I'm home\" the contact and the rides stay where they are, under the numbers", async () => {
+    const { show, h } = await night();
+    await saveContact(h.kv, ME, CONTACT);
+    show(3.5, <HomeSafeScreen />);
+    await find("contact");
+    await waitFor(() => expect(takes("im-home")).toBe(true), { timeout: 3000 });
+    fireEvent.click(id("im-home"));
+    await find("home-done");
+    inOrder([...HOME_WAYS, "home-done"]);
+  });
+
+  it("called off: all of it", async () => {
+    const { show, h } = await night({ status: "cancelled" });
+    await saveContact(h.kv, ME, CONTACT);
+    show(1, <HomeSafeScreen />);
+    await find("contact");
+    inOrder(HOME_WAYS);
+  });
+});
+
+describe("no answer, with a copy on the phone", () => {
+  for (const role of ROLES) for (const how of ["slow", "failed", "offline"] as const) it(`${how}, ${role}: the copy within about a second, marked as one, with every way`, async () => {
+    const { show, copy, cut, h } = await night({ role });
+    await saveContact(h.kv, ME, CONTACT);
+    await copy(3.5);
+    cut(how);
+    show(3.6, <PlanDirectionsScreen />);
+    // At once, while nothing else is known.
+    await find("go-home-safe");
+    await screen.findByText(/^A copy\. Saved /, {}, { timeout: 2000 });
+    inOrder([...WAYS, "on-the-night"]);
+    expect(id("saved-copy")).toBeTruthy();
+    cleanup();
+    forgetPlanMemory();
+    show(3.6, <HomeSafeScreen />);
+    await screen.findByText(/^A copy\. Saved /, {}, { timeout: 2000 });
+    await find("contact");
+    inOrder(HOME_WAYS);
+  });
+
+  it("an answer that comes later takes the copy's place, and its mark goes", async () => {
+    const { show, copy, h } = await night();
+    await copy(3.5);
+    // Every read of the plan waits until it is let go.
+    let go!: () => void;
+    const gate = new Promise<void>((r) => (go = r));
+    const real = h.client.call.bind(h.client) as (...a: unknown[]) => Promise<unknown>;
+    h.client.call = (async (...a: unknown[]) => { await gate; return real(...a); }) as typeof h.client.call;
+    show(3.6, <PlanDirectionsScreen />);
+    await screen.findByText(/^A copy\. Saved /, {}, { timeout: 2000 });
+    go();
+    await waitFor(() => expect(screen.queryByText(/^A copy\. Saved /)).toBeNull());
+    inOrder([...WAYS, "on-the-night"]);
+  });
+});
+
+describe("no answer, and no copy", () => {
+  for (const how of ["slow", "failed", "offline"] as const) it(`${how}: the way to Home safe and "Try again" at once; Home safe has the numbers, the contact and the rides`, async () => {
+    const { show, cut, h, planId } = await night();
+    await saveContact(h.kv, ME, CONTACT);
+    cut(how);
+    show(3.6, <PlanDirectionsScreen />);
+    // In the room of the two buttons, so the way to Home safe is where it will be once there is an answer.
+    await find("try-load-again");
+    inOrder(["try-load-again", "go-home-safe"]);
+    fireEvent.click(id("go-home-safe"));
+    expect(router.push).toHaveBeenCalledWith(`/plan/${planId}/home-safe`);
+    cleanup();
+    show(3.6, <HomeSafeScreen />);
+    await find("contact");
+    inOrder(HOME_WAYS);
+  });
+
+  it("after ten seconds it says that it is slow, in the website's words", async () => {
+    const { show, cut } = await night();
+    cut("slow");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true, advanceTimeDelta: 200 });
+    try {
+      show(3.6, <PlanDirectionsScreen />);
+      expect(document.body.textContent).not.toContain("Still opening your night");
+      await vi.advanceTimersByTimeAsync(10_500);
+      await waitFor(() => expect(document.body.textContent).toContain("Still opening your night"));
+      expect(document.body.textContent).toContain("Your connection may be weak. We keep trying.");
+      inOrder(["try-load-again", "go-home-safe"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("the plan page and the result lead to a night that is on, also with no answer", () => {
+  const at = (ms: number) => vi.useFakeTimers({ toFake: ["Date"], now: ms });
+  afterEach(() => { vi.useRealTimers(); });
+  for (const [page, Page] of [["the plan", PlanScreen], ["the result", PlanResultScreen]] as const) for (const how of ["slow", "failed", "offline"] as const) it(`${page}, ${how}: from the saved copy`, async () => {
+    const { show, copy, cut, planId, start } = await night();
+    await copy(3.5);
+    cut(how);
+    at(start + 3.6 * H);
+    show(3.6, <Page />);
+    if (how !== "slow") await find("load-failed");
+    fireEvent.click(await find("open-night"));
+    expect(router.push).toHaveBeenCalledWith(`/plan/${planId}/directions`);
+  });
+
+  it("from the tapped row, with no copy; and neither for a night that is over nor for one still to come", async () => {
+    const { show, cut, start, planId } = await night();
+    cut("slow");
+    at(start + 3.6 * H);
+    rememberPlanRow(ME, { planId, title: "Dinner", sub: null, on: true });
+    show(3.6, <PlanScreen />);
+    await find("open-night");
+    cleanup();
+    rememberPlanRow(ME, { planId, title: "Dinner", sub: null, on: false });
+    show(3.6, <PlanScreen />);
+    await find("plan-skeleton");
+    expect(has("open-night")).toBe(false);
+    cleanup();
+    vi.useRealTimers();
+    const later = await night({ status: "locked" });
+    await later.copy(-48);
+    later.cut("slow");
+    for (const h of [-48, 14]) {
+      at(later.start + h * H);
+      later.show(h, <PlanScreen />);
+      await find("plan-skeleton");
+      await new Promise((r) => setTimeout(r, 50));
+      expect(has("open-night"), `${h}`).toBe(false);
+      cleanup();
+    }
+  });
+
+  it("when the answer comes, nothing on the page takes a tap that was on its way to the bar", async () => {
+    const { show, copy, h, start } = await night();
+    await copy(3.5);
+    let go!: () => void;
+    const gate = new Promise<void>((r) => (go = r));
+    const real = h.client.call.bind(h.client) as (...a: unknown[]) => Promise<unknown>;
+    h.client.call = (async (...a: unknown[]) => { await gate; return real(...a); }) as typeof h.client.call;
+    at(start + 3.6 * H);
+    show(3.6, <PlanScreen />);
+    await find("open-night");
+    go();
+    await find("go-result");
+    expect(takes("go-result")).toBe(false);
+    await waitFor(() => expect(takes("go-result") && takes("open-night")).toBe(true), { timeout: 3000 });
+  });
+});

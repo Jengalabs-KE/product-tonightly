@@ -12,6 +12,7 @@ import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
 import { isDecided, memberLine, tallyText, type Step } from "../logic/rules";
 import type { Availability, PitchTotals, Plan, PlanMember, PlanStatus } from "../logic/types";
 import type { UsePlan, PlanBundle } from "../data/usePlan";
+import { Settle } from "@/src/ui";
 import { LoadFailed } from "./LoadFailed";
 import { SharedTitle } from "./sharedTitle";
 import { PlanSkeleton } from "./skeletons";
@@ -207,15 +208,17 @@ const TILLY_ROW = 48;
  * be (with what the tapped row already knew) and the page's shape. `tillyRow` keeps the room of the page's Tilly
  * button, so nothing drops. The button itself comes with the plan: a sheet opened here would vanish as the plan lands.
  */
-export function PlanFrame({ q, back, children, title, testID, skeleton, page, known, shared, tillyRow }: {
+export function PlanFrame({ q, back, children, title, testID, skeleton, page, bottom, known, shared, tillyRow }: {
   q: UsePlan; back: string; title: string; children: (d: PlanBundle) => ReactNode; testID?: string;
-  skeleton?: ReactNode; /** The whole page while it loads, for one that is not drawn on the light page. */ page?: (back: () => void) => ReactNode; known?: { title: string; sub: string | null } | null; shared?: string; tillyRow?: boolean;
+  skeleton?: ReactNode; /** The whole page while it loads, for one that is not drawn on the light page. */ page?: (back: () => void) => ReactNode; /** The bar at the bottom while there is no answer. */ bottom?: ReactNode; known?: { title: string; sub: string | null } | null; shared?: string; tillyRow?: boolean;
 }) {
   const router = useRouter();
   const s = useSession();
   const { kv } = useShell();
   const path = usePathname();
   const goBack = useBack(back);
+  const [hadBar, setHadBar] = useState(false);
+  if (bottom && !hadBar) setHadBar(true);
   if (s.status === "signedOut") {
     return (
       <Screen testID={testID}>
@@ -228,7 +231,8 @@ export function PlanFrame({ q, back, children, title, testID, skeleton, page, kn
       </Screen>
     );
   }
-  if (q.data) return <>{children(q.data)}</>;
+  // The bar at the bottom went when the plan came: a tap on its way to it falls on nothing else.
+  if (q.data) return hadBar ? <Settle what="plan" style={{ flex: 1 }} testID="plan-settle">{children(q.data)}</Settle> : <>{children(q.data)}</>;
   if (q.notFound) {
     return (
       <Screen testID={testID}>
@@ -239,7 +243,7 @@ export function PlanFrame({ q, back, children, title, testID, skeleton, page, kn
   }
   if (q.error) {
     return (
-      <Screen testID={testID}>
+      <Screen testID={testID} bottom={bottom}>
         <PlanHeader title={title} onBack={goBack} />
         <LoadFailed title="We couldn't load this plan" offline={q.offline} onRetry={() => void q.refresh()} />
       </Screen>
@@ -247,7 +251,7 @@ export function PlanFrame({ q, back, children, title, testID, skeleton, page, kn
   }
   if (page) return <>{page(goBack)}</>;
   return (
-    <Screen testID={testID}>
+    <Screen testID={testID} bottom={bottom}>
       {tillyRow ? <View style={{ height: TILLY_ROW }} testID="tilly-room" /> : null}
       <PlanHeader title={known?.title ?? title} sub={known?.sub} shared={known ? shared : undefined} onBack={goBack} />
       {skeleton ?? <PlanSkeleton />}

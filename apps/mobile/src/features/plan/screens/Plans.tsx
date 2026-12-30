@@ -100,7 +100,7 @@ export function PlansScreen() {
 
   const open = (p: PlanSummary) => {
     // The page draws the title at once, so it can move there from the row (M6-06).
-    rememberPlanRow(s.status === "signedIn" ? s.user.id : null, { planId: p.id, title: planTitle(p), sub: p.planDate ? dayText(p.planDate) : null });
+    rememberPlanRow(s.status === "signedIn" ? s.user.id : null, { planId: p.id, title: planTitle(p), sub: p.planDate ? dayText(p.planDate) : null, on: nightIsOn(nightStage(p)) });
     router.push(`/plan/${p.id}${p.status === "locked" || p.status === "booking" || p.status === "booked" ? "/result" : ""}` as never);
   };
 

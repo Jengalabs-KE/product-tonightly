@@ -20,7 +20,7 @@ export function SharedTitle({ planId, children }: { planId: string; children: Re
 }
 
 /** What the tapped row already knew, for the account that tapped it. In memory only. */
-type Known = { planId: string; title: string; sub: string | null };
+type Known = { planId: string; title: string; sub: string | null; /** Its night was on, by what the list knew. */ on?: boolean };
 let tapped: { by: string | null; row: Known } | null = null;
 forgetWithPerson(() => { tapped = null; });
 export const rememberPlanRow = (by: string | null, row: Known): void => { tapped = { by, row }; };

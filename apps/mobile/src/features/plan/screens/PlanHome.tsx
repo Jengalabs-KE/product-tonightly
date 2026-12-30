@@ -28,6 +28,7 @@ import { CantMakeIt, IconTile, NoteLine, PlanFrame, PlanHeader, QueueNotice, Row
 import { NotifyAsk } from "../ui/NotifyAsk";
 import { PinnedNote } from "../ui/PinnedNote";
 import { planTitle } from "./Plans";
+import { useSavedNight } from "../data/useSavedNight";
 import { tappedPlanRow } from "../ui/sharedTitle";
 import { useReasons } from "../ui/reasons";
 import { StillSending } from "../ui/stillSending";
@@ -39,9 +40,12 @@ export function PlanScreen() {
   const { planId, joined } = useLocalSearchParams<{ planId: string; joined?: string }>();
   const q = usePlan(planId);
   const s = useSession();
+  const router = useRouter();
   const known = tappedPlanRow(s.status === "signedIn" ? s.user.id : null, planId);
+  const night = useSavedNight(q, planId);
   return (
-    <PlanFrame q={q} back="/plans" title="Plan" testID="plan-home" known={known} shared={planId} tillyRow>
+    <PlanFrame q={q} back="/plans" title="Plan" testID="plan-home" known={known} shared={planId} tillyRow
+      bottom={night ? <Button full onPress={() => router.push(`/plan/${planId}/directions` as never)} testID="open-night">Open the night</Button> : undefined}>
       {(d) => <PlanHome q={q} d={d} joined={joined === "1"} />}
     </PlanFrame>
   );

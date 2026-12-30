@@ -8,8 +8,10 @@ import { View, type StyleProp, type ViewStyle } from "react-native";
 
 /** Longer than a tap that was already on its way, and the second tap of a double one. */
 export const SETTLE_MS = 600;
+/** For a button that tells the crew something: it takes no press in the second after it appeared, or moved. As on the website. */
+export const TELLS_MS = 1000;
 
-export function Settle({ what, children, style, testID, first = true }: { what: string; /** False: only a change of `what` counts, not the first drawing or a new height. */ first?: boolean; children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string }) {
+export function Settle({ what, children, style, testID, first = true, ms = SETTLE_MS }: { what: string; /** How long it takes no tap. */ ms?: number; /** False: only a change of `what` counts, not the first drawing or a new height. */ first?: boolean; children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string }) {
   const [seen, setSeen] = useState(what);
   // Counts the changes; `calm` is the last one that has had its moment.
   const [n, setN] = useState(1);
@@ -20,9 +22,9 @@ export function Settle({ what, children, style, testID, first = true }: { what: 
     setN(n + 1);
   }
   useEffect(() => {
-    const id = setTimeout(() => setCalm(n), SETTLE_MS);
+    const id = setTimeout(() => setCalm(n), ms);
     return () => clearTimeout(id);
-  }, [n]);
+  }, [n, ms]);
   return (
     <View testID={testID} style={style} pointerEvents={calm === n ? "auto" : "none"}
       onLayout={(e) => {

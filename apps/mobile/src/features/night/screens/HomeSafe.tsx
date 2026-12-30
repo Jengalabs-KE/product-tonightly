@@ -12,7 +12,7 @@ import { View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useShell } from "@/src/shell/Shell";
 import { formatPhone, normalisePhone } from "@/src/shell/phone";
-import { Appear, Settle } from "@/src/ui";
+import { Appear, radius, Settle, Skeleton, TELLS_MS } from "@/src/ui";
 import { NotifyAsk } from "../../plan/ui/NotifyAsk";
 import { whatsappToUrl } from "../../plan/logic/invite";
 import { cardTimes, isOn, isOver, phaseOf, type NightCard } from "../logic/card";
@@ -22,21 +22,17 @@ import { whenText } from "../logic/reminders";
 import { useNightPorts } from "../data/ports";
 import { loadContact, saveContact } from "../data/store";
 import { useHomeSafe } from "../data/useHomeSafe";
-import { useNight } from "../data/useNight";
+import { useNight, type UseNight } from "../data/useNight";
 import { useNightMarks } from "../data/useNightMarks";
-import { NightFrame, PlanHeader, SavedCopyNotice, SectionLabel, useBack } from "../ui/parts";
-import { HomeSafeSkeleton } from "../ui/skeletons";
+import { copyLine, NO_SUB, NoCard, PlanHeader, SavedCopyNotice, SectionLabel, useBack } from "../ui/parts";
+import { CheckSkeleton } from "../ui/skeletons";
 import { liveOnWeb, useSpoken } from "../ui/spoken";
 
 export function HomeSafeScreen() {
   const { planId } = useLocalSearchParams<{ planId: string }>();
   const { now } = useNightPorts();
   const n = useNight(planId, { now });
-  return (
-    <NightFrame n={n} back={`/plan/${planId}/directions`} title="Home safe?" testID="home-safe" skeleton={<HomeSafeSkeleton />} always={<Emergency />}>
-      {(card) => <HomeSafe card={card} n={n} />}
-    </NightFrame>
-  );
+  return <HomeSafe planId={planId} n={n} card={n.loading ? null : n.card} />;
 }
 
 /**
@@ -48,7 +44,7 @@ function Emergency() {
   const c = useTheme().colors;
   const { device } = useNightPorts();
   return (
-    <View style={{ marginBottom: 14, padding: 14, borderRadius: 14, backgroundColor: c["error-soft"], gap: 8 }} testID="emergency">
+    <View style={{ marginBottom: 6, padding: 14, borderRadius: 14, backgroundColor: c["error-soft"], gap: 8 }} testID="emergency">
       <Text variant="label">In danger? Call for help.</Text>
       <View style={PAIR}>
         {EMERGENCY_NUMBERS.map((num) => (
@@ -59,58 +55,65 @@ function Emergency() {
   );
 }
 
-function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> }) {
+/**
+ * One page in every state: the numbers, the trusted contact and the rides home stand first and in the same place, with
+ * the plan, before it is read, and when it can't be. None of them needs it. `card`: null while there is none.
+ */
+function HomeSafe({ planId, card, n }: { planId: string; card: NightCard | null; n: UseNight }) {
   const analytics = useAnalytics();
   const { kv } = useShell();
   const { device, now: nowFn } = useNightPorts();
-  const goBack = useBack(`/plan/${card.planId}/directions`);
+  const goBack = useBack(`/plan/${planId}/directions`);
+  const myId = card?.myId ?? n.myId;
   const [now, setNow] = useState(nowFn);
   const [contact, setContact] = useState<TrustedContact | null | undefined>(undefined);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [phoneErr, setPhoneErr] = useState<string | null>(null);
-  const { s, busy, note, alertsOn, store, imHome, tellAgain, notYet, reload, doneLine, again } = useHomeSafe(card, now);
-  useEffect(() => reload(), [reload]);
+  const { s, busy, note, alertsOn, store, imHome, tellAgain, notYet, reload, doneLine, again } = useHomeSafe({ myId: myId ?? "", planId }, now);
+  useEffect(() => (myId ? reload() : undefined), [reload, myId]);
 
   useEffect(() => {
     let live = true;
-    void loadContact(kv, card.myId).then((x) => live && setContact(x));
+    if (myId) void loadContact(kv, myId).then((x) => live && setContact(x));
     const id = setInterval(() => setNow(nowFn()), 30_000);
     return () => {
       live = false;
       clearInterval(id);
     };
-  }, [kv, card.myId, card.planId, nowFn]);
+  }, [kv, myId, nowFn]);
 
-  const me = card.people.find((p) => p.me);
+  const me = card?.people.find((p) => p.me);
   const myName = me?.name ?? null;
   const state = s ? checkState(s, now) : "off";
-  const phase = phaseOf(card, now);
+  const phase = card ? phaseOf(card, now) : null;
   // Its day has come and nobody wrote down an hour: the night may well be on.
-  const unknownHour = phase === "today" && cardTimes(card) === null;
-  const marks = useNightMarks(card.planId, (isOn(phase) || isOver(phase) || unknownHour) && !n.fromCache);
+  const unknownHour = phase === "today" && !!card && cardTimes(card) === null;
+  const marks = useNightMarks(planId, phase !== null && (isOn(phase) || isOver(phase) || unknownHour) && !n.fromCache);
   const turnOn = async (offset: number) => {
-    const at = checkTime(card, offset);
+    const at = card && checkTime(card, offset);
     if (at === null) return;
     await store({ ...HOME_SAFE_OFF, on: true, at });
   };
 
   const saveTrusted = async () => {
+    if (!myId) return;
     const e164 = normalisePhone(phone);
     if (!e164) {
       setPhoneErr("Type a phone number, like 0712 345 678.");
       return;
     }
     const c2 = { name: name.trim(), phone: e164 };
-    await saveContact(kv, card.myId, c2);
+    await saveContact(kv, myId, c2);
     setContact(c2);
     setEditing(false);
     setPhoneErr(null);
   };
 
   const removeTrusted = async () => {
-    await saveContact(kv, card.myId, null);
+    if (!myId) return;
+    await saveContact(kv, myId, null);
     setContact(null);
     setEditing(false);
   };
@@ -123,20 +126,60 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
   const done = state === "done" || saidElsewhere;
   const line = saidElsewhere ? "Your crew can see it on the night card. Sleep well." : doneLine;
   // While the night is on the button is always here, asked or not. After 6am it stays, quieter.
-  const offer = !done && (asking || isOn(phase) || unknownHour || isOver(phase));
+  const offer = !done && phase !== null && (asking || isOn(phase) || unknownHour || isOver(phase));
 
   // Spoken only once the person has tapped something here: opening the screen says nothing by itself.
   useSpoken(done ? `You're home. ${line}` : note?.text ?? null, busy || note !== null);
 
-  // What the phone keeps is read before anything below the header is drawn, so nothing jumps (M9-05).
+  // What the phone keeps is read before the check is drawn, so nothing jumps (M9-05).
   const ready = s !== null && contact !== undefined;
+  /** What the contact is sent. Without the plan there is nothing to say yet, so their chat opens empty. */
+  const toContact = done ? homeSafeText(myName) : card ? sharePlanMessage(card, myName) : "";
 
   return (
     <Screen testID="home-safe">
-      <PlanHeader title="Home safe?" sub={card.venue?.name ?? card.title} onBack={goBack} />
+      <PlanHeader title="Home safe?" sub={!card ? NO_SUB : n.fromCache ? copyLine(card.savedAt, now) : card.venue?.name ?? card.title} onBack={goBack} />
       <Emergency />
-      {!ready ? <HomeSafeSkeleton /> : (
-      <Settle testID="home-settle" what={`${done}|${offer}|${asking}|${s.told}|${again}|${contact ? contact.phone : ""}|${editing}`}>
+      {myId ? (
+        <Settle testID="home-ways" what={`${done}|${contact === undefined}|${contact ? contact.phone : ""}|${editing}`}>
+        <SectionLabel first>Trusted contact</SectionLabel>
+        {contact && !editing ? (
+          <View style={{ gap: 8 }} testID="contact">
+            <Text variant="label">{`${contact.name || "Your contact"} · ${formatPhone(contact.phone)}`}</Text>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Button style={{ flex: 1 }} size="sm" variant="secondary" icon="whatsapp-logo" onPress={() => void device.open(whatsappToUrl(contact.phone, toContact))} testID="contact-whatsapp">
+                {done ? "Tell them I'm home" : card ? "Send my plan" : "WhatsApp"}
+              </Button>
+              <Button style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => void device.open(smsUrl(contact.phone, toContact))} testID="contact-sms">Text instead</Button>
+            </View>
+            <Button size="sm" variant="ghost" onPress={() => { setName(contact.name); setPhone(contact.phone); setEditing(true); }} testID="contact-edit">Change</Button>
+          </View>
+        ) : contact === undefined ? <Skeleton height={88} radius={radius.md} /> : (
+          <View style={{ gap: 10 }} testID="contact-form">
+            <Text variant="caption" color="muted">Someone you'd want to know where you are. Kept on this phone only: Plansy never sees or messages them.</Text>
+            {/* Side by side where they fit, so the rides under them stay near. */}
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+              <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 130 }}><TextField label="Their name" value={name} onChangeText={setName} maxLength={40} outline testID="contact-name" /></View>
+              <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 130 }}><TextField label="Their phone number" value={phone} onChangeText={(t) => { setPhone(t); setPhoneErr(null); }} keyboardType="phone-pad" outline error={phoneErr ?? undefined} testID="contact-phone" /></View>
+            </View>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Button style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => void saveTrusted()} testID="contact-save">Save</Button>
+              {contact ? <Button style={{ flex: 1 }} size="sm" variant="ghost" onPress={() => void removeTrusted()} testID="contact-remove">Remove</Button> : null}
+            </View>
+          </View>
+        )}
+
+        <SectionLabel>Ride home</SectionLabel>
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          {rideLinks(card?.venue ?? null, { home: true }).map((r) => (
+            <Button key={r.key} style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => { analytics.track("ride_link_tapped", {}, { planId }); void device.open(r.url); }} testID={`home-ride-${r.key}`}>{r.label}</Button>
+          ))}
+        </View>
+        <Text variant="caption" color="muted" style={{ marginTop: 6 }}>Use the ride app's own "share trip" so someone can follow the ride.</Text>
+        </Settle>
+      ) : null}
+      {!card ? <NoCard n={n} skeleton={<CheckSkeleton />} /> : !ready ? <CheckSkeleton /> : (
+      <Settle ms={TELLS_MS} testID="home-settle" style={{ marginTop: 22 }} what={`${done}|${offer}|${asking}|${s.told}|${again}|${contact ? contact.phone : ""}|${editing}`}>
       <Appear>
         {done ? (
           <Card style={{ padding: 18 }}>
@@ -186,38 +229,6 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
             </Text>
           </>
         ) : null}
-
-        <SectionLabel>Trusted contact</SectionLabel>
-        {contact && !editing ? (
-          <View style={{ gap: 8 }} testID="contact">
-            <Text variant="label">{`${contact.name || "Your contact"} · ${formatPhone(contact.phone)}`}</Text>
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              <Button style={{ flex: 1 }} size="sm" variant="secondary" icon="whatsapp-logo" onPress={() => void device.open(whatsappToUrl(contact.phone, done ? homeSafeText(myName) : sharePlanMessage(card, myName)))} testID="contact-whatsapp">
-                {done ? "Tell them I'm home" : "Send my plan"}
-              </Button>
-              <Button style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => void device.open(smsUrl(contact.phone, done ? homeSafeText(myName) : sharePlanMessage(card, myName)))} testID="contact-sms">Text instead</Button>
-            </View>
-            <Button size="sm" variant="ghost" onPress={() => { setName(contact.name); setPhone(contact.phone); setEditing(true); }} testID="contact-edit">Change</Button>
-          </View>
-        ) : contact === undefined ? null : (
-          <View style={{ gap: 10 }} testID="contact-form">
-            <Text variant="caption" color="muted">Someone you'd want to know where you are. Kept on this phone only: Plansy never sees or messages them.</Text>
-            <TextField label="Their name" value={name} onChangeText={setName} maxLength={40} outline testID="contact-name" />
-            <TextField label="Their phone number" value={phone} onChangeText={(t) => { setPhone(t); setPhoneErr(null); }} keyboardType="phone-pad" outline error={phoneErr ?? undefined} testID="contact-phone" />
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              <Button style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => void saveTrusted()} testID="contact-save">Save</Button>
-              {contact ? <Button style={{ flex: 1 }} size="sm" variant="ghost" onPress={() => void removeTrusted()} testID="contact-remove">Remove</Button> : null}
-            </View>
-          </View>
-        )}
-
-        <SectionLabel>Ride home</SectionLabel>
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          {rideLinks(card.venue, { home: true }).map((r) => (
-            <Button key={r.key} style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => { analytics.track("ride_link_tapped", {}, { planId: card.planId }); void device.open(r.url); }} testID={`home-ride-${r.key}`}>{r.label}</Button>
-          ))}
-        </View>
-        <Text variant="caption" color="muted" style={{ marginTop: 6 }}>Use the ride app's own "share trip" so someone can follow the ride.</Text>
         <View style={{ marginTop: 18 }}><SavedCopyNotice n={n} now={now} /></View>
       </Appear>
       </Settle>

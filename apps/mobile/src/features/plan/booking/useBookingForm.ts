@@ -67,6 +67,8 @@ export function useBookingForm(i: FormInput) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [opened, setOpened] = useState(false);
+  // The way the person took, when the page offers a call and WhatsApp: that one is kept with the answer.
+  const [took, setTook] = useState<"self_whatsapp" | "call_self" | null>(null);
   const place = i.place;
   const hasPlan = !!i.planId && !!i.pitchId;
   // Only a booking inside a plan can use Tilly's route, so only then is the venue's opt-in asked for.
@@ -131,7 +133,7 @@ export function useBookingForm(i: FormInput) {
     setErr(null);
     if (outcome === "yes") markJustBooked(i.planId!);
     try {
-      await port.recordOwn(i.planId!, i.pitchId!, details, route, outcome, i.decision);
+      await port.recordOwn(i.planId!, i.pitchId!, details, took ?? route, outcome, i.decision);
       i.onSent();
     } catch (e) {
       clearJustBooked(i.planId!);
@@ -158,11 +160,13 @@ export function useBookingForm(i: FormInput) {
   };
   const openWhatsApp = async () => {
     if (!place?.whatsapp) return;
+    setTook("self_whatsapp");
     setOpened(true);
     await Linking.openURL(whatsappToUrl(place.whatsapp, selfRequest(details))).catch(() => setErr("WhatsApp didn't open on this phone."));
   };
   const call = async () => {
     if (!place?.phone) return;
+    setTook("call_self");
     analytics.track("outbound_link_tapped", { kind: "phone_call" }, { placeId: place.id, ...(i.planId ? { planId: i.planId } : {}) });
     setOpened(true);
     await Linking.openURL(`tel:${place.phone.replace(/[^+0-9]/g, "")}`).catch(() => setErr("This phone can't make calls."));

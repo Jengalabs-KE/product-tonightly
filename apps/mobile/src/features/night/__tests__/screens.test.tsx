@@ -1740,10 +1740,14 @@ describe("M9-05: loading shapes, not spinners", () => {
     await screen.findByText("Home safe?");
     await new Promise((r) => setTimeout(r, 100));
     expect(id("home-safe-skeleton")).toBeTruthy();
-    expect(screen.queryByText("Trusted contact")).toBeNull();
+    // Nothing of the check is said before it is known. The numbers, the contact and the rides do not wait for it.
+    expect(screen.queryByTestId("home-check")).toBeNull();
+    expect(screen.queryByText("The check")).toBeNull();
     expect(id("emergency")).toBeTruthy();
+    expect(id("home-ride-uber")).toBeTruthy();
     await act(async () => open());
-    await find("contact-form");
+    await find("home-check");
+    expect(id("contact-form")).toBeTruthy();
     expect(screen.getAllByTestId("emergency")).toHaveLength(1);
     expect(screen.queryByTestId("home-safe-skeleton")).toBeNull();
   });
@@ -2203,13 +2207,15 @@ describe("the night page, smaller things", () => {
     expect(document.body.textContent).not.toContain("Book it");
   }));
 
-  it("called off: nothing about a night that will not happen", async () => {
+  it("called off: nothing about a night that will not happen, and the way to Home safe", async () => {
     const { h, planId, start } = await decidedPlan();
     h.api.plans.get(planId)!.status = "cancelled";
     env.params = { planId };
     render(withPorts(h, { device: fakeDevice(), now: () => start - 3 * H })(<PlanDirectionsScreen />));
     await waitFor(() => expect(id("phase-line").textContent).toBe("This plan was called off."));
-    for (const t of ["travel", "address", "go-home-safe", "go-square-up", "night-now"]) expect(screen.queryByTestId(t), t).toBeNull();
+    for (const t of ["travel", "address", "go-square-up", "night-now"]) expect(screen.queryByTestId(t), t).toBeNull();
+    fireEvent.click(await find("go-home-safe"));
+    expect(router.push).toHaveBeenCalledWith(`/plan/${planId}/home-safe`);
   });
 });
 

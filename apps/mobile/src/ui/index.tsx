@@ -13,7 +13,7 @@ import { useThumb } from "./motion";
 
 export * from "@tonightly/ui-native/v2";
 export { Appear } from "./motion";
-export { Settle, SETTLE_MS } from "./Settle";
+export { Settle, SETTLE_MS, TELLS_MS } from "./Settle";
 export { SharedPhoto, type SharedKind } from "./sharedPhoto";
 
 /** Gutter and the spacing scale, from the tokens. */

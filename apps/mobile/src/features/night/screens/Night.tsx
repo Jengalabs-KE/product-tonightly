@@ -10,11 +10,11 @@ import { ORGANISER_BOOKS, WALK_IN_LINE } from "../../plan/booking/takes";
 import { Button } from "../../plan/ui/Button";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Platform, View } from "react-native";
+import { Platform, View, type LayoutChangeEvent } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useShell } from "@/src/shell/Shell";
 import { formatPhone } from "@/src/shell/phone";
-import { Appear, radius, Settle, Skeleton, useHaptics } from "@/src/ui";
+import { Appear, radius, Settle, Skeleton, TELLS_MS, useHaptics } from "@/src/ui";
 import { overlineDay } from "../logic/dayLine";
 import { dayText } from "../../plan/logic/time";
 import { nightWords, useBookingWords } from "../../plan/booking/words";
@@ -34,14 +34,14 @@ import { useNightMarks } from "../data/useNightMarks";
 import { useHomeSafe } from "../data/useHomeSafe";
 import { LiveNightAlbum } from "../ui/Album";
 import { liveOnWeb, useSpoken } from "../ui/spoken";
-import { ActionTile, NightFrame, PlanHeader, Row, SavedCopyNotice, SectionLabel, StarPicker, TimelineRow, useBack, IconTile } from "../ui/parts";
+import { ActionTile, copyLine, NightFrame, PlanHeader, Row, SavedCopyNotice, SectionLabel, StarPicker, TimelineRow, ToHomeSafe, TWO_BUTTONS, useBack, IconTile } from "../ui/parts";
 
 export function PlanDirectionsScreen() {
   const { planId } = useLocalSearchParams<{ planId: string }>();
   const { now } = useNightPorts();
   const n = useNight(planId, { now });
   return (
-    <NightFrame n={n} back={`/plan/${planId}`} title="The night" testID="night">
+    <NightFrame n={n} back={`/plan/${planId}`} title="The night" testID="night" help={<ToHomeSafe planId={planId} />}>
       {(card) => <Night card={card} n={n} />}
     </NightFrame>
   );
@@ -123,6 +123,9 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   const [calNote, setCalNote] = useState<string | null>(null);
   const [travel, setTravel] = useState<number | null>(null);
   const [askNote, setAskNote] = useState<{ text: string; sent: boolean } | null>(null);
+  /** How high what stands above the crew's part is: when that changes, its buttons have moved. */
+  const [above, setAbove] = useState(0);
+  const onAbove = (e: LayoutChangeEvent) => setAbove(Math.round(e.nativeEvent.layout.height));
 
   const home = useHomeSafe(card, now);
   const { s: homeSafe, reload: readHome } = home;
@@ -173,16 +176,17 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   const hasTime = cardTimes(card) !== null;
   const hs = homeSafe ? checkState(homeSafe, now) : "off";
   const onTheNight = decided && !calledOff && (phase === "soon" || on || over || unknownHour);
-  // Going home (T42): once the night is under way or just over. Ride apps open with no drop-off.
-  const goingHome = decided && !calledOff && on;
   // "Home safe?" to the crew (T42): once the night has started, not from the saved copy, and only while
   // someone else still in hasn't said they're home.
   const askable = decided && !calledOff && !n.fromCache && !early && (on || phase === "morning");
   const ask = askOffer(card.people, marks.view, now);
   // "I'm home" from this phone, or from another one or the website.
   const homeSaid = hs === "done" || !!marks.view?.me.homeSafeAt;
+  const homeTone = homeSafe?.told || hs !== "done" ? "success" : "plain";
   const homeLine = hs === "done" ? home.doneLine : "Your crew can see it on the night card. Sleep well.";
   useSpoken(home.busy || home.note ? `You're home. ${homeLine}` : null, home.busy || home.note !== null);
+  /** What is so with the home safe check, for the way to it. */
+  const homeDetail = homeSaid && hs !== "done" ? "You're home. Your crew knows." : over && !homeSaid ? "Not said yet that you're home? You can still tell your crew." : hs === "off" ? "Off. We'll ask if you got home, and tell your crew." : hs === "done" ? (homeSafe?.told ? "You're home. Your crew knows." : homeSafeRefusal(card.myId, card.planId) ? "You're home. Your crew wasn't told." : "You're home. Not posted to your crew yet.") : homeSafe?.at ? `On · ${whenText(homeSafe.at, card.planDate, card.tz)}` : "On";
   const play = useHaptics();
   const askCrew = async () => {
     setAskNote(null);
@@ -213,23 +217,21 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   if (marks.view && marks.hereBusy && !hereNow.includes(card.myId)) hereNow.push(card.myId);
 
   const here = hereSaved || marks.hereBusy;
-  /** How the send went. While the night is on it stands under both buttons, so "I'm home safe" stays where it is. */
-  const hereTail = here && !hereSaved
-    ? <View aria-live={liveOnWeb()}><Text variant="caption" color="muted" testID="here-sending">Sending to your crew…</Text></View>
-    : marks.hereError ? <View testID="here-error"><Notice tone="error">{marks.hereError}</Notice></View> : null;
+  /** "We're here" that did not go. Below the ways home while the night is on, so it pushes none of them down. */
+  const hereFailed = !here && marks.hereError ? <View testID="here-error"><Notice tone="error">{marks.hereError}</Notice></View> : null;
   /** "We're here", or that it is said. Both 52 high, so what stands under them stays where it is. `main`: first on the page while the night is on. */
   const hereBlock = (as: "main" | "quiet") => (
-    <>
-      {here ? (
-        <View style={{ gap: 6 }} aria-live={liveOnWeb()}>
-          <View style={as === "main" ? { minHeight: 52, justifyContent: "center" } : null}><Notice tone="success" icon="check-circle">{hereSaved ? "You're here. Your crew can see it." : "You're here."}</Notice></View>
-          {as === "quiet" ? hereTail : null}
-        </View>
-      ) : (as === "main" && !homeSaid) || phase === "soon" || unknownHour ? (
-        <Button full variant={as === "main" && !late ? "primary" : "secondary"} haptic="none" onPress={() => void sayHere()} testID="were-here">{marks.hereError ? "Try again: We're here" : "We're here"}</Button>
-      ) : null}
-      {as === "quiet" && !here ? hereTail : null}
-    </>
+    here ? (
+      <View style={as === "main" ? { minHeight: 52, justifyContent: "center" } : null} aria-live={liveOnWeb()}>
+        <Notice tone="success" icon="check-circle">
+          {hereSaved ? "You're here. Your crew can see it." : (
+            <Text variant="caption" color="inherit" weight={500} style={{ color: c.text, fontSize: 13, lineHeight: 18 }}>{"You're here. "}<Text variant="caption" color="muted" testID="here-sending">Sending to your crew…</Text></Text>
+          )}
+        </Notice>
+      </View>
+    ) : as === "main" || phase === "soon" || unknownHour ? (
+      <Button full variant={as === "main" && !late ? "primary" : "secondary"} haptic="none" onPress={() => void sayHere()} testID="were-here">{marks.hereError ? "Try again: We're here" : "We're here"}</Button>
+    ) : null
   );
   /** "Home safe?" to the crew. It leads once this person is home and somebody else is not. */
   const askBlock = (variant: "primary" | "secondary") => (
@@ -280,25 +282,105 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   const shareText = sharePlanMessage(card, me?.name ?? null);
   const tripText = shareTripMessage(v?.name ?? null, me?.name ?? null);
 
+  /** The venue: the way there, a ride to it, its number. */
+  const tiles = v && !calledOff ? (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
+      <ActionTile icon="navigation-arrow" label="Directions" onPress={() => setSheet("directions")} testID="act-directions" />
+      {closed ? null : <ActionTile icon="car-simple" label="Ride" onPress={() => setSheet("ride")} testID="act-ride" />}
+      {!v.phone && v.whatsapp
+        ? <ActionTile icon="whatsapp-logo" label="WhatsApp" onPress={() => void open(whatsappToUrl(v.whatsapp!, ""), "phone_call")} testID="act-whatsapp" />
+        : <ActionTile icon="device-mobile" label="Call" disabled={!v.phone} onPress={() => v.phone && void open(telUrl(v.phone), "phone_call")} testID="act-call" />}
+      <ActionTile icon="clock" label="Calendar" disabled={!hasTime} onPress={() => void addToCalendar()} testID="act-calendar" />
+    </View>
+  ) : null;
+  const calSaid = calNote ? <View style={{ marginTop: 10 }}><Notice tone="success">{calNote}</Notice></View> : null;
+  // Going home (T42): once the night is under way. Ride apps open with no drop-off.
+  const goingHome = decided && on ? (
+    <>
+      <SectionLabel>Going home</SectionLabel>
+      <View style={{ gap: 8 }} testID="going-home">
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          {rideLinks(v, { home: true }).map((r) => (
+            <Button key={r.key} style={{ flex: 1 }} size="sm" variant="secondary" icon="car-simple" onPress={() => void open(r.url, "ride")} testID={`going-home-ride-${r.key}`}>{r.label}</Button>
+          ))}
+        </View>
+        <Text variant="caption" color="muted">Set where you're going in the ride app: Plansy never asks where you live.</Text>
+        <View style={{ gap: 8, marginTop: 6 }} testID="share-trip">
+          <Text variant="label">Share my trip</Text>
+          <View style={{ padding: 12, borderRadius: 12, backgroundColor: c["surface-2"] }}><Text variant="caption" testID="share-trip-text">{tripText}</Text></View>
+          {contact ? (
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Button style={{ flex: 1 }} size="sm" variant="secondary" icon="whatsapp-logo" onPress={() => void open(whatsappToUrl(contact.phone, tripText), "share")} testID="trip-contact-whatsapp">{`WhatsApp ${contact.name || formatPhone(contact.phone)}`}</Button>
+              <Button style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => void open(smsUrl(contact.phone, tripText), "share")} testID="trip-contact-sms">Text instead</Button>
+            </View>
+          ) : (
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Button style={{ flex: 1 }} size="sm" variant="secondary" icon="whatsapp-logo" onPress={() => void open(whatsappShareUrl(tripText), "share")} testID="trip-whatsapp">Pick a WhatsApp chat</Button>
+              <Button style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => void open(smsUrl(null, tripText), "share")} testID="trip-sms">Send a text</Button>
+            </View>
+          )}
+          <Text variant="caption" color="muted">Plansy doesn't share where you are and tells nobody by itself. For live location, use the ride app's own "share trip" or WhatsApp.</Text>
+        </View>
+      </View>
+    </>
+  ) : null;
+  /** Who is here and home, and the ask. What is sent to the crew takes no press in the second after it appeared or moved. */
+  const crew = onTheNight ? (
+    <>
+      <SectionLabel>On the night</SectionLabel>
+      <Settle ms={TELLS_MS} testID="on-the-night" what={`${above}|${on}|${here}|${hereNow.length}|${marks.view?.homeSafe.length}|${ask.kind}|${askable}`} style={{ gap: 8 }}>
+        {on ? null : hereBlock("quiet")}
+        {on ? null : hereFailed}
+        {hereNow.length ? <Text variant="caption" color="muted" testID="here-list">{`Here now: ${hereNow.map(nameOf).join(", ")}`}</Text> : null}
+        {marks.view && marks.view.homeSafe.length ? <Text variant="caption" color="muted" testID="home-safe-list">{`Home safe: ${marks.view.homeSafe.map((x) => nameOf(x.userId)).join(", ")}`}</Text> : null}
+        {askBlock(on && homeSaid ? "primary" : "secondary")}
+        {marks.error && !marks.view ? (
+          <View style={{ gap: 6 }} testID="marks-error">
+            <Notice tone="warning" icon="wifi-slash">{"Can't check who's here right now."}</Notice>
+            <Button size="sm" variant="secondary" onPress={marks.reload} testID="marks-retry">Try again</Button>
+          </View>
+        ) : null}
+      </Settle>
+    </>
+  ) : null;
+
   return (
     <Screen testID="night">
-      <PlanHeader title={card.title} sub={card.planDate ? dayText(card.planDate) : null} onBack={goBack}
+      <PlanHeader title={card.title} sub={n.fromCache ? copyLine(card.savedAt, now) : card.planDate ? dayText(card.planDate) : null} onBack={goBack}
         right={decided && !calledOff && !past && v ? <Button variant="secondary" size="sm" icon="share-fat" onPress={() => setSheet("share")} label="Share my plan" testID="open-share">Share</Button> : undefined} />
+      {/* While people may be out: the two buttons, then every way to help, then the rest. Nothing that comes late stands above them. */}
       {decided && on ? (
-        <Settle testID="night-now" what={`${phase}|${here}|${homeSaid}|${homeSafe === null}|${home.again}|${askable}|${ask.kind}`} style={{ gap: 8, marginBottom: 14 }}>
-          {hereBlock("main")}
-          {homeSaid ? (
-            <View style={{ gap: 8 }} testID="night-home-done">
-              <Notice tone={homeSafe?.told || hs !== "done" ? "success" : "plain"} icon="check-circle">{`You're home. ${homeLine}`}</Notice>
-              {hs === "done" && home.again ? <Button full variant="secondary" onPress={() => void home.tellAgain()} testID={`night-${home.again}`}>{home.again === "check-again" ? "Check again" : "Try again now"}</Button> : null}
+        <View onLayout={onAbove} style={{ marginBottom: 14 }} testID="night-help">
+          <Settle ms={TELLS_MS} testID="night-now" what={`${here}|${homeSaid}|${homeSafe === null}|${home.again}`} style={{ gap: 8, minHeight: TWO_BUTTONS, marginBottom: 8 }}>
+            {homeSaid ? (
+              // In the room of both buttons.
+              <View style={{ minHeight: TWO_BUTTONS, justifyContent: "center", gap: 8, borderRadius: 16, backgroundColor: c[homeTone === "success" ? "success-soft" : "surface-2"] }} testID="night-home-done">
+                <Notice tone={homeTone} icon="check-circle">{`You're home. ${homeLine}`}</Notice>
+                {hs === "done" && home.again ? <Button full variant="secondary" onPress={() => void home.tellAgain()} testID={`night-${home.again}`}>{home.again === "check-again" ? "Check again" : "Try again now"}</Button> : null}
+              </View>
+            ) : (
+              <>
+                {hereBlock("main")}
+                {homeSafe === null ? <Skeleton height={52} radius={radius.pill} />
+                  : <Button full variant={here || late ? "primary" : "secondary"} loading={home.busy} onPress={() => void home.imHome()} testID="night-im-home">I'm home safe</Button>}
+              </>
+            )}
+          </Settle>
+          <Settle testID="night-ways" what={`${homeSaid}|${closed !== null}|${v === null}`}>
+            <ToHomeSafe planId={card.planId} detail={homeSaid || homeSafe?.on ? homeDetail : undefined} />
+            {tiles}
+            {goingHome}
+          </Settle>
+          {/* What a tap here did stands below the ways home, so it pushes none of them down. */}
+          {calSaid}
+          {hereFailed || (homeSaid && home.note?.tone === "error") ? (
+            <View style={{ gap: 8, marginTop: 14 }}>
+              {hereFailed}
+              {homeSaid && home.note?.tone === "error" ? <View testID="night-home-note"><Notice tone="error">{home.note.text}</Notice></View> : null}
             </View>
-          ) : homeSafe === null ? <Skeleton height={52} radius={radius.pill} />
-            : <Button full variant={here || late ? "primary" : "secondary"} loading={home.busy} onPress={() => void home.imHome()} testID="night-im-home">I'm home safe</Button>}
-          {hereTail}
-          {homeSaid && home.note?.tone === "error" ? <View testID="night-home-note"><Notice tone="error">{home.note.text}</Notice></View> : null}
-          {homeSaid ? askBlock("primary") : null}
-        </Settle>
-      ) : null}
+          ) : null}
+        </View>
+      ) : calledOff ? <View style={{ marginBottom: 14 }}><ToHomeSafe planId={card.planId} detail={homeSaid || homeSafe?.on ? homeDetail : undefined} /></View> : null}
 
       <Appear>
         {!decided ? (
@@ -308,6 +390,8 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
           </View>
         ) : (
           <>
+            {on ? crew : null}
+            <View onLayout={on ? undefined : onAbove}>
             {over && v && me?.state === "in" ? (
               <Card style={{ padding: 16, marginBottom: 14 }}>
                 <View testID="take-prompt" style={{ gap: 10, alignItems: "center" }}>
@@ -369,17 +453,8 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
               </View>
             </Card>
 
-            {v && phase !== "called_off" ? (
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-                <ActionTile icon="navigation-arrow" label="Directions" onPress={() => setSheet("directions")} testID="act-directions" />
-                {closed ? null : <ActionTile icon="car-simple" label="Ride" onPress={() => setSheet("ride")} testID="act-ride" />}
-                {!v.phone && v.whatsapp
-                  ? <ActionTile icon="whatsapp-logo" label="WhatsApp" onPress={() => void open(whatsappToUrl(v.whatsapp!, ""), "phone_call")} testID="act-whatsapp" />
-                  : <ActionTile icon="device-mobile" label="Call" disabled={!v.phone} onPress={() => v.phone && void open(telUrl(v.phone), "phone_call")} testID="act-call" />}
-                <ActionTile icon="clock" label="Calendar" disabled={!hasTime} onPress={() => void addToCalendar()} testID="act-calendar" />
-              </View>
-            ) : null}
-            {calNote ? <View style={{ marginTop: 10 }}><Notice tone="success">{calNote}</Notice></View> : null}
+            {on ? null : tiles}
+            {on ? null : calSaid}
 
             {v && !calledOff ? (
               <>
@@ -387,6 +462,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
                 <Row left={<IconTile icon="map-pin" />} title={v.address ?? "Address not listed yet"} detail={v.address ? null : "Use Directions: the map has the pin."} testID="address" />
                 <Row left={<IconTile icon="car-simple" tone="plain" />} title={v.parking ? `Parking: ${v.parking}` : "Parking: not known yet"}
                   detail={v.parking ? null : v.phone ? "Ask the venue when you call." : v.whatsapp ? "Ask the venue on WhatsApp." : "Ask the venue before you go."} testID="parking" />
+                {v.phone && v.whatsapp ? <Button size="sm" variant="secondary" icon="whatsapp-logo" onPress={() => void open(whatsappToUrl(v.whatsapp!, ""), "phone_call")} testID="act-whatsapp">Message them on WhatsApp</Button> : null}
                 {v.credits.length ? <Text variant="caption" color="muted" style={{ marginTop: 6 }}>{`Place details: ${v.credits.join(", ")}`}</Text> : null}
               </>
             ) : null}
@@ -402,53 +478,8 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
               </View>
             ) : null}
 
-            {onTheNight ? (
-              <>
-                <SectionLabel>On the night</SectionLabel>
-                <View style={{ gap: 8 }} testID="on-the-night">
-                  {on ? null : hereBlock("quiet")}
-                  {hereNow.length ? <Text variant="caption" color="muted" testID="here-list">{`Here now: ${hereNow.map(nameOf).join(", ")}`}</Text> : null}
-                  {marks.view && marks.view.homeSafe.length ? <Text variant="caption" color="muted" testID="home-safe-list">{`Home safe: ${marks.view.homeSafe.map((x) => nameOf(x.userId)).join(", ")}`}</Text> : null}
-                  {on && homeSaid ? null : askBlock("secondary")}
-                  {marks.error && !marks.view ? (
-                    <View style={{ gap: 6 }} testID="marks-error">
-                      <Notice tone="warning" icon="wifi-slash">{"Can't check who's here right now."}</Notice>
-                      <Button size="sm" variant="secondary" onPress={marks.reload} testID="marks-retry">Try again</Button>
-                    </View>
-                  ) : null}
-                </View>
-              </>
-            ) : null}
-
-            {goingHome ? (
-              <>
-                <SectionLabel>Going home</SectionLabel>
-                <View style={{ gap: 8 }} testID="going-home">
-                  <View style={{ flexDirection: "row", gap: 8 }}>
-                    {rideLinks(v, { home: true }).map((r) => (
-                      <Button key={r.key} style={{ flex: 1 }} size="sm" variant="secondary" icon="car-simple" onPress={() => void open(r.url, "ride")} testID={`going-home-ride-${r.key}`}>{r.label}</Button>
-                    ))}
-                  </View>
-                  <Text variant="caption" color="muted">Set where you're going in the ride app: Plansy never asks where you live.</Text>
-                  <View style={{ gap: 8, marginTop: 6 }} testID="share-trip">
-                    <Text variant="label">Share my trip</Text>
-                    <View style={{ padding: 12, borderRadius: 12, backgroundColor: c["surface-2"] }}><Text variant="caption" testID="share-trip-text">{tripText}</Text></View>
-                    {contact ? (
-                      <View style={{ flexDirection: "row", gap: 8 }}>
-                        <Button style={{ flex: 1 }} size="sm" variant="secondary" icon="whatsapp-logo" onPress={() => void open(whatsappToUrl(contact.phone, tripText), "share")} testID="trip-contact-whatsapp">{`WhatsApp ${contact.name || formatPhone(contact.phone)}`}</Button>
-                        <Button style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => void open(smsUrl(contact.phone, tripText), "share")} testID="trip-contact-sms">Text instead</Button>
-                      </View>
-                    ) : (
-                      <View style={{ flexDirection: "row", gap: 8 }}>
-                        <Button style={{ flex: 1 }} size="sm" variant="secondary" icon="whatsapp-logo" onPress={() => void open(whatsappShareUrl(tripText), "share")} testID="trip-whatsapp">Pick a WhatsApp chat</Button>
-                        <Button style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => void open(smsUrl(null, tripText), "share")} testID="trip-sms">Send a text</Button>
-                      </View>
-                    )}
-                    <Text variant="caption" color="muted">Plansy doesn't share where you are and tells nobody by itself. For live location, use the ride app's own "share trip" or WhatsApp.</Text>
-                  </View>
-                </View>
-              </>
-            ) : null}
+            </View>
+            {on ? null : crew}
 
             <SectionLabel>{`${past ? "Who was in" : "Who's coming"} · ${whoLine(card, past)}`}</SectionLabel>
             {card.people.filter((p) => p.state !== "invited").map((p) => (
@@ -467,11 +498,11 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
               </>
             ) : null}
 
-            {calledOff ? null : (
+            {/* While people may be out, the way to Home safe is at the top. */}
+            {calledOff || on ? null : (
               <>
                 <SectionLabel>After</SectionLabel>
-                <Row left={<IconTile icon="moon-stars" />} title="Home safe check"
-                  detail={homeSaid && hs !== "done" ? "You're home. Your crew knows." : over && !homeSaid ? "Not said yet that you're home? You can still tell your crew." : hs === "off" ? "Off. We'll ask if you got home, and tell your crew." : hs === "done" ? (homeSafe?.told ? "You're home. Your crew knows." : homeSafeRefusal(card.myId, card.planId) ? "You're home. Your crew wasn't told." : "You're home. Not posted to your crew yet.") : homeSafe?.at ? `On · ${whenText(homeSafe.at, card.planDate, card.tz)}` : "On"}
+                <Row left={<IconTile icon="moon-stars" />} title="Home safe check" detail={homeDetail}
                   onPress={() => router.push(`/plan/${card.planId}/home-safe` as never)} testID="go-home-safe" right={<Icon name="caret-right" size={18} color={c["text-muted"]} />} />
                 {over ? <Row left={<IconTile icon="users-three" />} title="Square up" detail="Split the bill. Pay the organiser from your own M-Pesa."
                   onPress={() => router.push(`/plan/${card.planId}/square-up` as never)} testID="go-square-up" right={<Icon name="caret-right" size={18} color={c["text-muted"]} />} /> : null}

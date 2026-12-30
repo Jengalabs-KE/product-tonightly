@@ -7,12 +7,13 @@ import { AvatarStack, Card, GradientFill, Icon, IconButton, Illustration, Mark, 
 import { Button } from "../ui/Button";
 import { Pressable, useHaptics } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Linking, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScrollView } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { useApi, useSession } from "@/src/shell/Shell";
+import { Settle } from "@/src/ui";
 import { Appear } from "@/src/ui/motion";
 import { BookingSheetHost, openBookingSheet, type BookingItem } from "../booking";
 import { Reach } from "../booking/Reach";
@@ -26,6 +27,7 @@ import type { Pitch, Place, Result } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { useBooking } from "../data/bookingPort";
 import { currentBooking, planMovedOn } from "../data/booking";
+import { useSavedNight } from "../data/useSavedNight";
 import { useNightStage } from "../data/useNightStage";
 import { isPast, stillOut } from "../../night/logic/stage";
 import { ResultSkeleton } from "../ui/skeletons";
@@ -35,15 +37,18 @@ import { CantMakeIt, NoteLine, PlanFrame, SECTION, nameOf, useBack } from "../ui
 export function PlanResultScreen() {
   const { planId, deciding } = useLocalSearchParams<{ planId: string; deciding?: string }>();
   const q = usePlan(planId);
+  const router = useRouter();
+  const night = useSavedNight(q, planId);
+  const way = (variant: "primary" | "white") => (night ? <Button variant={variant} full onPress={() => router.push(`/plan/${planId}/directions` as never)} testID="open-night">Open the night</Button> : undefined);
   return (
-    <PlanFrame q={q} back={`/plan/${planId}`} title="It's on" testID="plan-result" page={(close) => <ResultLoading onClose={close} />}>
+    <PlanFrame q={q} back={`/plan/${planId}`} title="It's on" testID="plan-result" bottom={way("primary")} page={(close) => <ResultLoading onClose={close} way={way("white")} />}>
       {(d) => <ItsOn q={q} d={d} deciding={deciding === "1"} />}
     </PlanFrame>
   );
 }
 
 /** The page while the plan is read: dark from the first drawing, with the way out where it stays (F20). */
-function ResultLoading({ onClose }: { onClose: () => void }) {
+function ResultLoading({ onClose, way }: { onClose: () => void; /** The way to a night that is on, from what the phone has. */ way?: ReactNode }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={{ flex: 1 }} testID="plan-result">
@@ -52,6 +57,7 @@ function ResultLoading({ onClose }: { onClose: () => void }) {
         <View style={{ flexDirection: "row" }}><IconButton icon="x" label="Close" variant="glass" size={44} onPress={onClose} /></View>
         <ResultSkeleton />
       </View>
+      {way ? <View style={{ position: "absolute", left: 24, right: 24, bottom: insets.bottom + 24 }}>{way}</View> : null}
     </View>
   );
 }
@@ -342,7 +348,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
               {bookingLine ? (
                 <Notice tone={bookingLine.startsWith("You") ? "success" : "dusk"}>{bookingLine}</Notice>
               ) : null}
-              {iOrganise && winner.placeId && !over && plan.status !== "happened" && (!booking || ["withdrawn", "cancelled_by_user"].includes(booking.state)) && plan.status !== "booked" && plan.status !== "booking" ? (
+              {iOrganise && winner.placeId && !over && stage !== "late" && plan.status !== "happened" && (!booking || ["withdrawn", "cancelled_by_user"].includes(booking.state)) && plan.status !== "booked" && plan.status !== "booking" ? (
                 <>
                   {closed ? (
                     // One booked by hand can still be saved, as on the web.
@@ -373,6 +379,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
                   ) : (
                     <>
                       <TillyBubble showName={false}>{words.bookLine(people, winner.target?.name ?? "the venue", place)}</TillyBubble>
+                      {!place.phone && !place.whatsapp ? <Reach place={place} /> : null}
                       <Button variant="glow" full onPress={() => openBooking(true)} testID="book-self">Book it myself</Button>
                     </>
                   )}
@@ -382,7 +389,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
               ) : winner.eventId ? (
                 <Button key="event" variant={on ? "secondary" : "white"} full icon="ticket" onPress={() => router.push(`/event/${winner.eventId}` as never)}>See the event and tickets</Button>
               ) : !iOrganise ? (
-                !closed && placeRead && !over && plan.status !== "happened" ? <Text variant="caption" color="inherit" style={[white, { textAlign: "center" }]} testID="member-booking">{noForm ?? ORGANISER_BOOKS}</Text> : null
+                !closed && placeRead && !over && stage !== "late" && plan.status !== "happened" ? <Text variant="caption" color="inherit" style={[white, { textAlign: "center" }]} testID="member-booking">{noForm ?? ORGANISER_BOOKS}</Text> : null
               ) : null}
             </View>
           ) : null}
@@ -398,7 +405,8 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
           <View style={{ alignSelf: "stretch", flexDirection: "row" }}>
             <IconButton icon="x" label="Close" variant="glass" size={44} onPress={back} />
           </View>
-          {deciding ? <Appear rise={24} style={column} testID="reveal">{page}</Appear> : <View style={column}>{page}</View>}
+          {/* The card grows when the place answers, and what is under it moves: a tap on its way falls on nothing else. */}
+          {deciding ? <Appear rise={24} style={column} testID="reveal">{page}</Appear> : <Settle what={`${placeRead}`} first={false} style={column} testID="result-settle">{page}</Settle>}
         </ScrollView>
       )}
       <BookingSheetHost />

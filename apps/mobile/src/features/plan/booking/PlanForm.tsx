@@ -5,7 +5,7 @@
  */
 import { placeShutNotice, tableSizeOf } from "@tonightly/contracts";
 import { Badge, Card, Chip, ChipRow, Notice, Text, TextField, TillyBubble, formatClock, useTheme } from "@tonightly/ui-native";
-import { Button } from "../ui/Button";
+import { Button, HALF, PAIR } from "../ui/Button";
 import { useState } from "react";
 import { Linking, View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
@@ -111,6 +111,7 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
         <PlanHeader title="Booking" sub={sub} onBack={back} />
         {warning}
         {noNumber || noForm ? <View style={{ marginBottom: 12 }}><Notice tone="plain">{(noNumber ?? noForm)!}</Notice></View> : null}
+        {noNumber && place ? <View style={{ marginBottom: 12 }}><Reach place={place} /></View> : null}
         <SectionLabel>The table you booked</SectionLabel>
         <Text variant="label">Time</Text>
         <View style={{ marginTop: 8 }}>
@@ -139,6 +140,12 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
       <View style={{ flexDirection: "row", gap: 8 }}>
         <Button variant="secondary" style={{ flex: 1 }} loading={busy} onPress={() => void f.own("no")} testID="they-said-no">They said no</Button>
         <Button style={{ flex: 1 }} loading={busy} onPress={() => void f.own("yes")} testID="they-said-yes">They said yes</Button>
+      </View>
+    ) : place?.phone && place.whatsapp ? (
+      // Both ways when we have both. The one the text above is written for is the filled one.
+      <View style={PAIR}>
+        <Button style={HALF} variant={route === "call_self" ? "primary" : "secondary"} icon="device-mobile" disabled={!ready} onPress={() => void f.call()} testID="call-venue">Call them</Button>
+        <Button style={HALF} variant={route === "call_self" ? "secondary" : "whatsapp"} icon="whatsapp-logo" disabled={!ready} onPress={() => void f.openWhatsApp()} testID="message-venue">WhatsApp them</Button>
       </View>
     ) : route === "self_whatsapp" ? (
       <Button full variant="whatsapp" icon="whatsapp-logo" disabled={!ready} onPress={() => void f.openWhatsApp()} testID="message-venue">Message them on WhatsApp</Button>

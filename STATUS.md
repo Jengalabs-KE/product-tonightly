@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: the open web page of a party guest (pxparty2)
+
+Parties stay switched off. The page of a guest and of a host says what is so in every state that the server can give, held by a table of 9,872 states, and the address shows only to those who may see it. Web app only: no server code, no database step. Before parties are switched on, the rows marked so in docs/OPEN-ITEMS.md must be done. See `.handover/pxparty2-fix2.md`.
+
 ## 30 Dec 2026: the small findings of a first visit to the web app (pxwalk2)
 
 The terms open in a new tab, so a typed number stays. The link under an Ask card is easy to tap and covers nothing. "I'm interested" works when the plan answers late, and it is not offered to a web guest. "Get the app" is now "About the app", because there is no app yet. No server code, no database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk2-fix1.md`.

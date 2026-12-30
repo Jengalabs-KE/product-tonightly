@@ -18,6 +18,7 @@
  */
 import { isoReq, type Tx } from "../../lib/db";
 import { bad, notFound } from "../../lib/errors";
+import { stillHere } from "../parties/read";
 import { FINAL_STATES } from "../bookings/self/routes";
 import { enqueue } from "../../worker/queue";
 import { retrying } from "../consents/retry";
@@ -30,12 +31,13 @@ const OVER = ["happened", "cancelled", "expired"];
 
 /**
  * Any account that exists, whether or not its profile is visible to the caller: a person you met in a Plan may
- * keep their profile private and you can still block them. Your own ID in capitals is still you.
+ * keep their profile private and you can still block them. `stillHere`: which accounts exist, by the one rule the
+ * parties use too. Your own ID in capitals is still you.
  */
 async function requireOther(tx: Tx, me: string, asked: string): Promise<string> {
   const id = asked.toLowerCase();
   if (id === me.toLowerCase()) throw bad("You can't block yourself.");
-  const [u] = await tx`select 1 from public.users where id = ${id} and deleted_at is null`;
+  const [u] = await tx`select 1 from public.users u where u.id = ${id} and ${stillHere(tx)}`;
   if (!u) throw notFound("No such person.");
   return id;
 }
@@ -125,7 +127,7 @@ export const blockHandlers: TakeHandlers = {
     const rows = await deps.db.service(user.userId, (tx) => tx<{ id: string; handle: string | null; firstName: string | null; photoPath: string | null; blockedAt: Date }[]>`
       select u.id, u.handle, u.first_name, u.photo_path, b.created_at as blocked_at
         from public.blocks b join public.users u on u.id = b.blocked_id
-       where b.blocker_id = ${user.userId} and u.deleted_at is null
+       where b.blocker_id = ${user.userId} and ${stillHere(tx)}
        order by b.created_at desc, u.id`);
     return { blocked: rows.map((r) => ({ id: r.id, handle: r.handle, firstName: r.firstName, photoPath: r.photoPath, blockedAt: isoReq(r.blockedAt) })) };
   }),

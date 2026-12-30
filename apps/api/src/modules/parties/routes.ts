@@ -14,7 +14,7 @@ import { handler, type Handlers } from "../../lib/http";
 import { countingLinkMisses } from "../../lib/link-misses";
 import { hasLines, joinNotes } from "../../lib/report-note";
 import { dueTimes } from "../takes/shared";
-import { dropOldDecision, letInAndNotToldNo, notifyAll, partyAudience, scheduleReminders } from "./jobs";
+import { dropOldDecision, fewerNotTold, letInAndNotToldNo, notifyAll, partyAudience, scheduleReminders } from "./jobs";
 import {
   approvalNeeded,
   blockedWithHost,
@@ -256,12 +256,13 @@ export const partyHandlers: Handlers = {
                  updated_at = now()
                where plan_id = ${p.id}`;
       if (body.address !== undefined) await tx`select private.seal_party_address(${p.id}::uuid, ${body.address})`;
-      // Fewer plus-ones allowed: answers above the new limit are trimmed (they count toward the limit).
+      // Fewer plus-ones allowed: answers above the new limit are trimmed (they count toward the limit). Somebody told no
+      // hears nothing about the party now: theirs are trimmed, and said, when a host lets them in after all.
       const trimmedIds = new Set<string>();
       if (body.plusOnesAllowed !== undefined && body.plusOnesAllowed < p.plusOnesAllowed) {
         const trimmed = await tx<{ userId: string }[]>`
           update public.party_rsvps set plus_ones = ${body.plusOnesAllowed}, updated_at = now()
-           where plan_id = ${p.id} and plus_ones > ${body.plusOnesAllowed} returning user_id`;
+           where plan_id = ${p.id} and plus_ones > ${body.plusOnesAllowed} and not declined returning user_id`;
         for (const t of trimmed) trimmedIds.add(t.userId);
       }
       // Approval switched off: everyone waiting is let in, oldest first, while the guest limit allows.
@@ -391,14 +392,18 @@ export const partyHandlers: Handlers = {
       const wasLetIn = r.accepted;
       if (body.accept) {
         if (r.answer === "cant") throw new ApiError(409, "conflict", "They can't come any more, so there is nobody to let in.");
+        // Fewer plus-ones may be allowed than when they answered.
+        const plusOnes = Math.min(r.plusOnes, p.plusOnesAllowed);
         if (r.answer === "going" && p.maxGuests !== null) {
           const left = p.maxGuests - (await goingExcept(tx, p.id, r.userId));
-          if (1 + r.plusOnes > left)
-            throw new ApiError(409, "plan_full", left > 0 ? `${onlyLeft(left)}, and they need ${1 + r.plusOnes}.` : "The party is full.");
+          if (1 + plusOnes > left)
+            throw new ApiError(409, "plan_full", left > 0 ? `${onlyLeft(left)}, and they need ${1 + plusOnes}.` : "The party is full.");
         }
-        await tx`update public.party_rsvps set accepted = true, declined = false, updated_at = now() where plan_id = ${p.id} and user_id = ${r.userId}`;
+        await tx`update public.party_rsvps set accepted = true, declined = false, plus_ones = ${plusOnes}, updated_at = now() where plan_id = ${p.id} and user_id = ${r.userId}`;
         await dropOldDecision(tx, p.id, r.userId);
         await notifyAll(tx, [r.userId], "party_accepted", { planId: p.id });
+        if (plusOnes < r.plusOnes || (r.declined && (await fewerNotTold(tx, p.id, r.userId))))
+          await notifyAll(tx, [r.userId], "party_updated", { planId: p.id, what: ["plus_ones"] });
       } else {
         await tx`update public.party_rsvps set accepted = false, declined = true, updated_at = now() where plan_id = ${p.id} and user_id = ${r.userId}`;
         await dropOldDecision(tx, p.id, r.userId);

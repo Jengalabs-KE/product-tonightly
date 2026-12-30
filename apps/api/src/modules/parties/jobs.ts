@@ -99,14 +99,34 @@ export async function lockAnsweredParties(tx: Tx, userId: string): Promise<void>
 }
 
 /**
- * What happened at their parties since `since` and was held because the account waited to be deleted (a no, fewer
- * plus-ones, a call-off) goes out after all, as if made now. The sender drops what no longer holds.
+ * What happened at their parties and was held because the account waited to be deleted, or was paused by staff (a no,
+ * fewer plus-ones, a call-off), goes out after all, as if made now. The sender drops what no longer holds. `since`: only
+ * what was held from then on, whenever the host did it; a minute earlier counts too, as the sender has its own clock.
+ * When the party has ended, only a no or a call-off still goes: the rest would call them to a party that is over.
  */
-export async function sendHeldPartyNews(tx: Tx, userId: string, since: Date): Promise<void> {
-  await tx`update public.notifications
+export async function sendHeldPartyNews(tx: Tx, userId: string, since: Date | null = null): Promise<void> {
+  // The sender decides for one person at a time behind this lock: news it is holding this very second is held by now,
+  // or it waits here and then sees the account as it is.
+  await tx`select pg_advisory_xact_lock(hashtextextended(${`notify:${userId}`}, 0))`;
+  await tx`update public.notifications n
               set state = 'queued', suppression_reason = null, last_error = null, deliver_after = null, created_at = now(), updated_at = now()
-            where user_id = ${userId} and state = 'suppressed' and suppression_reason = 'account_inactive' and created_at >= ${since}
-              and type in ('party_accepted', 'party_declined', 'party_updated', 'party_message', 'party_cancelled')`;
+            where n.user_id = ${userId} and n.state = 'suppressed' and n.suppression_reason = 'account_inactive'
+              and (${since}::timestamptz is null or n.updated_at >= ${since}::timestamptz - interval '1 minute')
+              and (n.type in ('party_declined', 'party_cancelled')
+                or (n.type in ('party_accepted', 'party_updated', 'party_message')
+                    and exists (select 1 from public.plans p where p.id::text = n.payload ->> 'planId' and upper(p.proposed_window) > now())))`;
+}
+
+/**
+ * Was this guest never told that they can bring fewer? That notice is dropped when it comes up after a no. Only the
+ * newest one counts: said, or still on its way, is enough.
+ */
+export async function fewerNotTold(tx: Tx, planId: string, userId: string): Promise<boolean> {
+  const [n] = await tx<{ dropped: boolean }[]>`
+    select state = 'suppressed' and suppression_reason = 'stale' and channel is null as dropped from public.notifications
+     where user_id = ${userId} and type = 'party_updated' and payload ->> 'planId' = ${planId} and payload -> 'what' ? 'plus_ones'
+     order by created_at desc, id desc limit 1`;
+  return n?.dropped === true;
 }
 
 export const partyJobHandlers: Record<string, JobHandler> = {

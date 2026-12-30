@@ -23,6 +23,21 @@ describe("pxsearch1 ranking.search", () => {
     expect(between("rows as materialized (", "final as (")).not.toMatch(/\n\s+where /);
   });
 
+  it("gives every cut an end to its order, so the rows kept are the same each time", () => {
+    const fit = between("fit as (", "rows as materialized (");
+    const orders = fit.match(/order by [\s\S]*?\blimit\b/g) ?? [];
+    expect(orders).toHaveLength(4);
+    for (const o of orders) expect(o).toMatch(/o\.place_id\s+limit$/);
+    expect(fit).toMatch(/order by o\.by_words desc, o\.location operator\(extensions\.<->\) c\.origin, o\.place_id/);
+  });
+
+  it("takes an event's travel limit before the 60 closest in meaning are counted", () => {
+    const events = code.slice(code.indexOf("from ranking.event_docs d"));
+    const rows = events.slice(0, events.indexOf("final as ("));
+    expect(rows).toContain("max_travel is null");
+    expect(events.slice(events.indexOf("final as ("))).not.toContain("max_travel");
+  });
+
   it("carries the event window (ps25), the going-out rule (ps13), the 18+ line (pxanyage) and the rights", () => {
     expect(body.split("(d.starts_at >= ev_from or (ev_explicit and coalesce(d.ends_at, d.starts_at) >= ev_from))").length - 1).toBe(5);
     expect(body).toContain("then cardinality(cats) = 0 or p.category = any (cats) else everyday end");

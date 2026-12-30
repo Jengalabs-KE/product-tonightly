@@ -7,8 +7,9 @@
 --
 -- Now every filter is applied first, in one place (the `ok` step), and each cut comes after it (`fit`):
 --   * browsing: the nearest 5,000 that fit (2,000 when nothing is asked for);
---   * words: the 1,000 best by text rank that fit, and the nearest 1,000 of a category the words lean to;
+--   * words: the 1,000 best by text rank that fit (equal ranks: the nearest), and the nearest 1,000 of a category the words lean to;
 --   * meaning: the 60 closest in meaning that fit (before, 60 were taken and then filtered).
+-- Rows that are equal for a cut go by their ID, so the same rows are kept each time.
 -- The first two keep more rows than a list can be read to (550), so a cut list says that there is more.
 -- "Close in meaning" has no end of its own: 60 is how many we add, not how many there are.
 -- The answer has the same shape; scores and their weights are as they were.
@@ -194,21 +195,24 @@ begin
       union
       -- Browsing: the nearest 5,000, or 2,000 when nothing is asked for.
       (select o.place_id from ok o where browse
-        order by o.location operator(extensions.<->) c.origin limit case when has_filters then 5000 else 2000 end)
+        order by o.location operator(extensions.<->) c.origin, o.place_id
+        limit case when has_filters then 5000 else 2000 end)
       union
       -- Word matches: the 1,000 best by text rank. A rank of 0.12 is enough on its own to be shown
       -- (0.45 of it is over the 0.05 below); with fewer than 1,000 of those, no match is cut.
       (select o.place_id from ok o where o.by_words is not null
-        order by o.by_words desc
+        -- Equal ranks: the nearest first, then by ID.
+        order by o.by_words desc, o.location operator(extensions.<->) c.origin, o.place_id
         limit case when (select count(*) from ok o2 where o2.by_words >= 0.12) >= 1000 then 1000 end)
       union
       -- The nearest 1,000 of a category the words lean to (that alone gives 0.10, so they are shown).
-      (select o.place_id from ok o where o.leans order by o.location operator(extensions.<->) c.origin limit 1000)
+      (select o.place_id from ok o where o.leans
+        order by o.location operator(extensions.<->) c.origin, o.place_id limit 1000)
       union
       -- Meaning: the 60 closest of the places that fit.
       (select o.place_id from ok o join ranking.place_docs d on d.place_id = o.place_id
         where use_vec and d.embedding is not null
-        order by d.embedding operator(extensions.<=>) qv limit 60)
+        order by d.embedding operator(extensions.<=>) qv, o.place_id limit 60)
     ),
     rows as materialized (
       select row(d.place_id, d.city_id, d.area_id, d.category, d.subcategory, d.location, d.name_norm, d.features, d.feat_sv, d.tag_slugs, d.tag_strength, d.diet_yes, d.diet_no, d.allergen_safe, d.allergen_unsafe, d.week_open, d.specials, d.own_rating, d.take_count, d.quality, d.source_label, d.is_bulk)::ranking.pdoc as d,
@@ -314,7 +318,7 @@ begin
              end as rel,
              ranking.taste_of(d.feat_sv, c) as taste,
              cand.named,
-             case when use_vec then row_number() over (order by d.embedding operator(extensions.<=>) qv) end as by_meaning
+             case when use_vec then row_number() over (order by d.embedding operator(extensions.<=>) qv, d.event_id) end as by_meaning
       from (select x.event_id, bool_or(x.named) as named from cand x group by x.event_id) cand join ranking.event_docs d on d.event_id = cand.event_id
       join public.events e on e.id = d.event_id
       left join public.places vp on vp.id = e.place_id
@@ -332,6 +336,9 @@ begin
         and (cardinality(area_ids) = 0 or d.area_id = any (area_ids))
         and (radius_m is null or (d.location is not null and ranking.within(d.location, c.origin, radius_m)))
         and (max_price is null or coalesce(e.price_from_minor, 0) <= max_price)
+        -- The travel limit too stands before the 60 closest are counted. No point: kept.
+        and (max_travel is null or d.location is null
+             or ranking.travel_min((extensions.st_distance(d.location, c.origin) / 1000), c) <= max_travel)
         and (open_at is null or (e.starts_at <= open_at + make_interval(mins => open_for) and coalesce(e.ends_at, e.starts_at + interval '3 hours') >= open_at))
     ),
     final as (
@@ -350,7 +357,6 @@ begin
       from rows r
       where (r.named or r.by_meaning <= 60)
         and (browse or r.rel >= 0.05)
-        and (max_travel is null or r.km is null or ranking.travel_min(r.km, c) <= max_travel)
     )
     select 'event'::text, (x.e).id, x.total, x.rel,
            jsonb_strip_nulls(jsonb_build_object('relevance', round(x.rel::numeric, 3), 'taste', round(x.taste::numeric, 3))),

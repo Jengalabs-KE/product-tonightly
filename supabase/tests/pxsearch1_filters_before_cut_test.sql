@@ -124,7 +124,42 @@ select set_eq($$select id from ranking.search(null, jsonb_build_object('city', '
                    'q_embedding', pg_temp.vec(1, 0)::jsonb, 'filters', '{"categories": ["nightlife"]}'::jsonb))$$,
   'select id from shows where i > 70', 'events by meaning and a category: every match');
 
--- 7. Rights and owner as before, on the new body ---------------------------------------------------------------
+-- 7. Equal word matches: the nearest are kept, then the lowest IDs, the same each time (round 1, minor 1) ----
+-- All 5,200 "near" match "lantern" equally well by text rank; the 1,000 nearest of them are kept, then scored.
+create or replace function pg_temp.walk(q text) returns table (n int, id uuid) language sql as $$
+  select (o + s.ordinality)::int, s.id from generate_series(0, 500, 50) o,
+         lateral ranking.search(null, jsonb_build_object('city', 'pxs-town', 'kinds', '["place"]'::jsonb, 'limit', 50, 'offset', o, 'q', q))
+         with ordinality s(kind, id, score, relevance, parts, flags, display, ordinality) $$;
+select is((select count(*)::int from pg_temp.walk('lantern') w where w.id in (
+             select t.id from town t, public.cities c where c.slug = 'pxs-town' and t.grp = 'near'
+              order by t.spot operator(extensions.<->) c.centre, t.id limit 1000)), 550, 'equal word matches: every row is one of the nearest 1,000');
+-- 1,500 places that differ in nothing but their ID, all on one spot. They are written in no order.
+insert into public.tags (slug, label, tag_group, status) values ('pxs-twin', 'Twinword', 'vibe', 'shared');
+create temp table twin as select gen_random_uuid() as id from generate_series(1, 1500);
+insert into public.places (id, name, category, location, city_id, listing_status, status, source_ids, first_seen)
+select t.id, 'Test Same', 'food', c.centre, c.id, 'live', 'open', '{}', now() - interval '100 days' from twin t, public.cities c where c.slug = 'pxs-town';
+insert into public.place_tags (place_id, tag_id, origin, count) select t.id, g.id, 'venue', 1 from twin t join public.tags g on g.slug = 'pxs-twin';
+select ranking.refresh_dirty(100000);
+create temp table first_way as select * from pg_temp.walk('lantern');
+set local enable_hashagg = off; set local enable_hashjoin = off; set local enable_bitmapscan = off;
+select results_eq($$select id from pg_temp.walk('lantern') order by n$$, 'select id from first_way order by n', 'the same list when the database runs the search another way');
+reset enable_hashagg; reset enable_bitmapscan; reset enable_hashjoin;
+set local enable_sort = off;  -- so that they do not come in the order of their IDs by chance
+select results_eq($$select id from pg_temp.walk('twinword') order by n$$, 'select id from twin order by id limit 550', 'equal in everything: the lowest IDs are kept');
+reset enable_sort;
+
+-- 8. Events by meaning: the travel limit first, then the 60 closest (round 1, minor 2) --------------------------
+-- The 70 closest in meaning are 40 km away; the 3 others are at the centre, or have no point (kept, as before).
+update ranking.event_docs d set location = case when s.i <= 70 then extensions.st_setsrid(extensions.st_makepoint(35.3, 0.86), 4326)::extensions.geography
+                                                when s.i <= 72 then extensions.st_setsrid(extensions.st_makepoint(35.3, 0.5), 4326)::extensions.geography end
+  from shows s where s.id = d.event_id;
+select set_eq($$select id from ranking.search(null, jsonb_build_object('city', 'pxs-town', 'kinds', '["event"]'::jsonb, 'limit', 50, 'q', 'qwxzv',
+                   'q_embedding', pg_temp.vec(1, 0)::jsonb, 'filters', '{"max_travel_min": 30}'::jsonb))$$,
+  'select id from shows where i > 70', 'events by meaning and a travel limit: every match');
+select is((select count(*)::int from ranking.search(null, '{"city": "pxs-town", "kinds": ["event"], "limit": 50, "q": "show", "filters": {"max_travel_min": 30}}')), 3,
+  'events by words and a travel limit: as before');
+
+-- 9. Rights and owner as before, on the new body ---------------------------------------------------------------
 select ok((select count(*) over () = 1 and p.prosrc like '%ok as materialized%' and p.proowner = 'postgres'::regrole and p.prosecdef and p.provolatile = 's' and p.proconfig @> array['search_path=""']
                   and has_function_privilege('service_role', p.oid, 'EXECUTE')
                   and not has_function_privilege('anon', p.oid, 'EXECUTE') and not has_function_privilege('authenticated', p.oid, 'EXECUTE')

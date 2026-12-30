@@ -7,11 +7,11 @@
 import { THING_KINDS, type ActivityCard, type ResponseOf } from "@tonightly/contracts";
 import { Button, Chip, ChipRow, SegmentedControl, Sheet, Text, TextField, Toggle } from "@tonightly/ui-native";
 import { useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useAnalytics, useSaidUnder18 } from "@/src/shell/Shell";
-import { List, ListRowSkeleton, MOTION, Pressable, Surface, space } from "@/src/ui";
+import { IconButton, List, ListRowSkeleton, MOTION, Pressable, Surface, space } from "@/src/ui";
 import { fadeTo } from "@/src/ui/motion";
 import { AreaMap, pinsFor, type Pin } from "../explore/components/AreaMap";
 import { ItemRow } from "../explore/components/ItemCard";
@@ -38,7 +38,11 @@ type Page = { items: HubItem[]; things?: ActivityCard[]; hasMore: boolean; under
 const STALE_OPACITY = 0.5;
 const NO_PAGES: Page[] = [];
 const rowKey = (i: HubItem) => i.key;
+/** A result row brings its own side gap; the page already has one, so it is taken back and every edge lines up. */
+const EDGE = { marginHorizontal: -space.gutter };
 const hasResults = (p: Page | undefined) => !!p && (p.items.length > 0 || !!p.things?.length);
+/** Words with no letter or number in them (an emoji, "!!!") cannot match a name or a description. */
+const wordless = (q: string) => !!q && !/[\p{L}\p{N}]/u.test(q);
 
 /** The real route through the shell's contracts client. */
 function useSearchLoader(): SearchLoader {
@@ -86,6 +90,8 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
 
   const blank = isBlank(state);
   const young = useSaidUnder18();
+  // With nothing else picked, such words have no answer: the route would read them as no words and list anything.
+  const nothingToAsk = wordless(state.q) && isBlank({ ...state, q: "" });
   const key = blank ? null : `${keyOf(state, where)}${young ? ":u18" : ""}`;
   const toPage = useCallback((r: SearchResponse): Page => {
     const at = now?.() ?? new Date();
@@ -96,6 +102,7 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
   }, [now]);
   const doing = thingsOnly(state);
   const first = useAsync<Page>(key, async () => {
+    if (nothingToAsk) return { items: [], things: [], hasMore: false, understood: null };
     const q = toThingsQuery(state, where);
     const read = async () => (q && loadThings ? (await loadThings(q)).activities : []);
     if (doing) return { items: [], things: await read(), hasMore: false, understood: null };
@@ -146,6 +153,7 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
   };
 
   const router = useRouter();
+  const back = () => (router.canGoBack() ? router.back() : router.replace("/explore" as never));
   const analytics = useOptionalAnalytics();
   const open = (item: HubItem, i: number) => {
     if (onOpen) onOpen(item, i);
@@ -157,13 +165,14 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
     openRef.current = open;
   });
   const row = useCallback((it: HubItem, i: number) => (
-    <Animated.View style={dimmed}><ItemRow item={it} onPress={() => openRef.current(it, i)} testID={`result-${it.id}`} /></Animated.View>
+    <Animated.View style={[EDGE, dimmed]}><ItemRow item={it} onPress={() => openRef.current(it, i)} testID={`result-${it.id}`} /></Animated.View>
   ), [dimmed]);
 
   const things = pages[0]?.things ?? [];
   const openThing = (id: string) => (onOpenThing ? onOpenThing(id) : router.push(`/thing/${id}` as never));
   // Words no place or event matched are said, whether or not a thing to do did (as on the web).
-  const wordsNotMatched = !!pages[0]?.wordsNotMatched;
+  // The route drops wordless words without saying so, so the page says it for itself.
+  const wordsNotMatched = !!pages[0]?.wordsNotMatched || wordless(state.q);
   // Words that only things to do matched: they come first, above the stand-in places and events.
   const thingsFirst = wordsNotMatched && things.length > 0;
 
@@ -177,9 +186,13 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
 
   const header = (
     <View style={{ gap: 12, paddingBottom: listed && items.length ? 10 : 0 }}>
-      <Text variant="title-1" heading>Search</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space[2] }}>
+        <IconButton icon="caret-left" label="Back" onPress={back} />
+        <Text variant="title-1" heading>Search</Text>
+      </View>
       <TextField label="Search places, events and things to do" hideLabel icon="magnifying-glass" value={typed} onChangeText={setTyped}
-        placeholder="Rooftop in Westlands, live music tonight..." maxLength={120} testID="search-input" />
+        placeholder="Rooftop in Westlands, live music tonight..." maxLength={120} testID="search-input"
+        trailing={typed ? <IconButton icon="x" label="Clear search" onPress={() => { setTyped(""); set({ q: "" }); }} /> : undefined} />
 
       {doing ? (
         <ChipRow label="Kinds of things to do">
@@ -272,6 +285,16 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
   );
 }
 
+/** A group of choices under its own title, so two groups that both start with "Any" can be told apart. */
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={{ gap: space[2] }}>
+      <Text variant="caption" color="muted" weight={700}>{title}</Text>
+      <ChipRow label={title}>{children}</ChipRow>
+    </View>
+  );
+}
+
 /** Things to do in the results, each opening its own screen. They have no pins on the map. */
 function Things({ things, onOpen }: { things: ActivityCard[]; onOpen: (id: string) => void }) {
   return (
@@ -320,11 +343,11 @@ export function ResultsMap({ items, onOpen }: { items: HubItem[]; onOpen: (item:
         <AreaMap pins={pins} selected={selected} onSelect={(p) => setSelected(p.item.key)} width={Math.min(width - 32, 600)} height={320} />
       </View>
       {pins.map((p) => <View key={p.item.key} testID={`pin-${p.item.id}`} />)}
-      {chosen ? <ItemRow item={chosen} onPress={() => onOpen(chosen, items.indexOf(chosen))} testID={`selected-${chosen.id}`} /> : null}
+      {chosen ? <View style={EDGE}><ItemRow item={chosen} onPress={() => onOpen(chosen, items.indexOf(chosen))} testID={`selected-${chosen.id}`} /></View> : null}
       {[...offMap, ...others].length ? (
         <View testID="off-map" style={{ gap: 8 }}>
           <Text variant="caption" color="muted">Not on the map (no exact spot yet)</Text>
-          {[...offMap, ...others].map((it) => <ItemRow key={it.key} item={it} onPress={() => onOpen(it, items.indexOf(it))} testID={`offmap-${it.id}`} />)}
+          {[...offMap, ...others].map((it) => <View key={it.key} style={EDGE}><ItemRow item={it} onPress={() => onOpen(it, items.indexOf(it))} testID={`offmap-${it.id}`} /></View>)}
         </View>
       ) : null}
     </View>
@@ -350,19 +373,19 @@ export function FiltersSheet({ value, onClose, onApply }: { value: SearchState; 
             <Toggle label="Free" checked={d.free} onChange={(v) => set({ free: v })} />
             <Toggle label="Good with kids" checked={d.kids} onChange={(v) => set({ kids: v })} />
             <Toggle label="Can be booked or has tickets" checked={d.bookable} onChange={(v) => set({ bookable: v })} />
-            <ChipRow label="The most a head">
+            <Group title="The most a head">
               <Chip selected={!d.maxHead} onPress={() => set({ maxHead: 0 })}>Any</Chip>
               {HEAD_PRICES.map((p) => <Chip key={p} selected={d.maxHead === p} onPress={() => set({ maxHead: p })}>{`KSh ${p.toLocaleString("en-US")}`}</Chip>)}
-            </ChipRow>
-            <ChipRow label="How many are going">
+            </Group>
+            <Group title="How many are going">
               <Chip selected={!d.group} onPress={() => set({ group: 0 })}>Any</Chip>
               {GROUP_SIZES.map((n) => <Chip key={n} selected={d.group === n} onPress={() => set({ group: n })}>{String(n)}</Chip>)}
-            </ChipRow>
-            <ChipRow label="Indoor or outdoor">
+            </Group>
+            <Group title="Indoor or outdoor">
               <Chip selected={!d.setting} onPress={() => set({ setting: null })}>Either</Chip>
               <Chip selected={d.setting === "indoor"} onPress={() => set({ setting: "indoor" })}>Indoor</Chip>
               <Chip selected={d.setting === "outdoor"} onPress={() => set({ setting: "outdoor" })}>Outdoor</Chip>
-            </ChipRow>
+            </Group>
             <TextField label="The youngest person going" keyboardType="number-pad" maxLength={2} testID="youngest-input"
               value={d.age === null ? "" : String(d.age)} onChangeText={(t) => { const n = t.replace(/\D/g, ""); set({ age: n ? Number(n) : null }); }} />
           </>
@@ -370,14 +393,14 @@ export function FiltersSheet({ value, onClose, onApply }: { value: SearchState; 
           <>
             <Toggle label="Open now" checked={d.openNow} onChange={(v) => set({ openNow: v })} />
             <Toggle label={words.searchBookable} checked={d.bookable} onChange={(v) => set({ bookable: v })} />
-            <ChipRow label="Price up to">
+            <Group title="Price up to">
               <Chip selected={!d.maxPriceBand} onPress={() => set({ maxPriceBand: 0 })}>Any</Chip>
               {PRICE_BANDS.map((p) => <Chip key={p.band} selected={d.maxPriceBand === p.band} onPress={() => set({ maxPriceBand: p.band })}>{p.label}</Chip>)}
-            </ChipRow>
-            <ChipRow label="Plansy rating">
+            </Group>
+            <Group title="Plansy rating">
               <Chip selected={!d.minRating} onPress={() => set({ minRating: 0 })}>Any</Chip>
               {RATINGS.map((r) => <Chip key={r.min} selected={d.minRating === r.min} onPress={() => set({ minRating: r.min })}>{r.label}</Chip>)}
-            </ChipRow>
+            </Group>
           </>
         )}
         <View style={{ flexDirection: "row", gap: 8 }}>

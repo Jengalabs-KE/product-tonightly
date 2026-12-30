@@ -61,7 +61,21 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | walk, web plans | `.review/pwalk3-r1.md` | 21 minor findings. | minor |
 | walk, web guest | `.review/pwalk5-r1.md` | 16 minor findings. | minor |
 | walk, phone sign-up | `.review/pwalk8-r1.md` | 10 minor findings. | minor |
-| walk, phone discovery | `.review/pwalk9-r1.md` | 29 minor findings. | minor |
+| walk, phone discovery, m1 (`.review/pwalk9-r1.md`) | apps/mobile/src/shell/TabsLayout.tsx | Tapping the tab that is already open does not take the page back to the top. Left: the tab bar is in the shell. | minor |
+| walk, phone discovery, m2 (`.review/pwalk9-r1.md`) | apps/mobile/src/features/activity/index.tsx | Activity can show the same error twice. Left: not that piece's folder. | minor |
+| walk, phone discovery, m7 (`.review/pwalk9-r1.md`) | packages/ui-native/src/components/Field.tsx | In the browser build the search box shows a second dark outline. Left: the field is in the shared kit. The card edges are mended. | minor |
+| walk, phone discovery, m8 (`.review/pwalk9-r1.md`) | packages/contracts/src/shareLink.ts | A site's own address, with no post after it, is still accepted by the website and the server. Left: shared rule. The phone now refuses it. | minor |
+| walk, phone discovery, m12 (`.review/pwalk9-r1.md`) | apps/mobile/src/features/plus/index.tsx | Signed out, the plan page asks for sign-in and has no button for it. Left: not that piece's folder. | minor |
+| walk, phone discovery, m13 (`.review/pwalk9-r1.md`) | packages/contracts/src/tiers.ts, apps/mobile/src/features/plus/index.tsx | Plus writes "KES" where other pages write "KSh", nothing says who Group is for, and the table has one "Example" tag for all prices. Left: shared contracts and Plus; the Group line needs the owner's words. | minor |
+| walk, phone discovery, m19 (`.review/pwalk9-r1.md`) | apps/mobile/src/features/ask/components/TurnView.tsx | When live web search is off, a line can still say none are left today. Left: the ask box was not to be changed. | minor |
+| walk, phone discovery, m20 (`.review/pwalk9-r1.md`) | apps/mobile/src/features/ask/model/liveTilly.ts | In the browser build an ask does not get an answer. The likely cause, by reading only, is the way the request function is called. Left: the ask box was not to be changed. | minor |
+| walk, phone discovery, m21 (`.review/pwalk9-r1.md`) | apps/mobile/src/features/ask/components/OptionCard.tsx | A pick can say "Verified" with no old-hours warning where search gives one. Left: the ask box was not to be changed. | minor |
+| walk, phone discovery, m23 (`.review/pwalk9-r1.md`) | apps/mobile/src/features/event/EventScreen.tsx, apps/mobile/src/features/thing/ThingScreen.tsx | An event or thing page that is not listed any more offers only Back. The place page is mended. Left: not that piece's files. | minor |
+| walk, phone discovery, m24 (`.review/pwalk9-r1.md`) | apps/mobile/src/features/event/EventScreen.tsx, apps/mobile/src/features/thing/ThingScreen.tsx | A broken event or thing address shows the server's words. The place page is mended. Left: not that piece's files. | minor |
+| walk, phone discovery, m25 (`.review/pwalk9-r1.md`) | apps/mobile/src/features/plan/booking/Sheet.tsx | Booking can offer times outside a place's opening hours, and closed days, with no warning. Left: bookings were not to be changed. | minor |
+| walk, phone discovery, m27 (`.review/pwalk9-r1.md`) | apps/mobile/src/features/event/EventScreen.tsx | A postponed event shows the old date as if it stands, with tickets on. Left: event pages were not to be changed. | minor |
+| walk, phone discovery, m28 (`.review/pwalk9-r1.md`) | apps/mobile/src/features/event/EventScreen.tsx | A moved event does not say whether the date shown is the old or the new one. Left: event pages were not to be changed. | minor |
+| walk, phone discovery, m29 (`.review/pwalk9-r1.md`) | apps/mobile/src/features/thing/ThingScreen.tsx | A thing to do that was never checked says nothing about it; search says "Not checked yet". Left: not that piece's folder. | minor |
 | walk, phone planning | `.review/pwalk10-r1.md` | 24 minor findings. | minor |
 | walk, phone night | `.review/pwalk11-r1.md` | 7 minor findings. | minor |
 | walk, staff console | `.review/pwalk15-r1.md` | 36 minor findings. | minor |

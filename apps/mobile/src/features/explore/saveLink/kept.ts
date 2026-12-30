@@ -11,12 +11,12 @@ const KEEP_MS = 30 * 60_000;
 export interface KeptLink {
   pasted: string;
   term: string;
-  pick: Pick<FoundPlace, "id" | "name" | "category" | "subcategory"> | null;
+  pick: (Pick<FoundPlace, "id" | "name" | "category" | "subcategory"> & { areaId?: FoundPlace["areaId"] }) | null;
 }
 
 /** A failed write never blocks sign-in. */
 export async function keepLink(kv: Kv, { pasted, term, pick }: KeptLink, now = Date.now()): Promise<void> {
-  const place = pick ? { id: pick.id, name: pick.name, category: pick.category, subcategory: pick.subcategory } : null;
+  const place = pick ? { id: pick.id, name: pick.name, category: pick.category, subcategory: pick.subcategory, areaId: pick.areaId } : null;
   await kv.set(SAVE_LINK_KEY, JSON.stringify({ pasted, term, pick: place, at: now })).catch(() => undefined);
 }
 

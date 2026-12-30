@@ -44,7 +44,7 @@ describe("signing in from Save from a link", () => {
     searchParams.url = LINK;
     searchParams.text = "Made Up Garden";
     const first = render(h.wrap(<SaveLinkScreen />));
-    fireEvent.click(await screen.findByRole("radio", { name: "Made Up Garden" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Made Up Garden, Restaurant" }));
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/sign-in"));
     first.unmount();
@@ -58,7 +58,7 @@ describe("signing in from Save from a link", () => {
     for (const k of Object.keys(searchParams)) delete searchParams[k];
     render(h.wrap(<SaveLinkScreen />));
     await waitFor(() => expect((screen.getByTestId("save-link-field") as HTMLInputElement).value).toContain(LINK));
-    expect((await screen.findByRole("radio", { name: "Made Up Garden" })).getAttribute("aria-checked")).toBe("true");
+    expect((await screen.findByRole("radio", { name: "Made Up Garden, Restaurant" })).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByRole("button", { name: "Save to Want to go" }).getAttribute("aria-disabled")).not.toBe("true");
     // Used once: nothing is left waiting.
     await waitFor(async () => expect(await h.kv.get("plansy.savelink")).toBeNull());

@@ -105,8 +105,18 @@ next(booking, event, now, config = PLAN03_RULES) -> { outcome, booking, actions,
   answer round.
 - **Words that no reader sees are never passed over.** The cleaner takes some lines out. If such a line may ask us to stop
   (`mayAskToStop`, a wide list), it counts as a stop. Any other line taken out, or a reply too long to show, stays unread,
-  unless the reader finds a stop in the rest. So does a wish for a message and no call. With no reading host allowed, or over
-  the daily cap, the words stay unread too: nothing goes, and the desk is asked.
+  unless the reader finds a stop in the rest. With no reading host allowed, or over the daily cap, the words stay unread
+  too: nothing goes, and the desk is asked.
+- **A line about sending a message is shown to the reader (pxagent3-fix4).** The cleaner of web pages takes it out; for a
+  venue it is an everyday phrase, and the reader can only name one of nine answers. If the line is on the closed list of
+  everyday ways to say it (`EVERYDAY_SEND`), the reader's answer counts. If not, only a stop counts, and all else stays unread.
+- **An answer of the reader that cannot be used is no reading (pxagent3-fix4).** The reply stays unread and is tried again.
+  A stop counts however broken the rest is. An unused field that is empty is no fault.
+- **Unread for a reader, or for a person (pxagent3-fix4).** When no reader can ever see all of the words, the reply is left
+  to the desk (`forDesk`; in the database no answer and a confidence of 0). It still counts as unread for every group, and no
+  reader is asked again.
+- **The screen says that the venue wrote (pxagent3-fix4).** `bookingStatus(b, { wrote })`: while words of the venue wait, it
+  never says that we wait for an answer, and at the hard stop it says that the venue wrote back.
 - **A stop that was read is never written over (pxagent3-fix3).** Two jobs may read one reply and differ. The stop stands,
   whichever came first, and the booking obeys it (`keepReading` in the API).
 - **Drafts do not block.** `checkOnePerPlan` skips a `draft` (nothing is at a venue).

@@ -4,9 +4,9 @@
 
 Search applies every filter first and cuts the list only after that. In made-up cities of 6,000 and 20,000 places every list shows all matches, or says that there are more. One database step: `20261224090700`. On the phone a long list without words can still get stuck; that was so before, and it is mended in its own small piece (pxsearch2), which must be in before any site is filled with real places and before the next phone build. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxsearch1-fix1.md`.
 
-## 30 Dec 2026: a venue's stop is never read as something else and never lost (pxagent3)
+## 30 Dec 2026: a venue's stop is never lost, and a plain yes is a yes (pxagent3)
 
-The fixed rules read a venue's reply only when it is one plain answer with nothing beside it. All else goes to the reader, or waits for the desk. A stop that was read is never written over by a second reading. The booking switch is off and was not touched; only made-up venues were used. No database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxagent3-fix3.md`.
+A stop in a venue's reply counts, or the reply stays unread and nothing goes, also when the reader's answer cannot be used. A yes that asks for a message, or says that no call is taken, is understood as a yes. While a reply is unread the booking screen says that our team is checking it. The booking switch is off and was not touched; only made-up venues were used. No database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxagent3-fix4.md`.
 
 ## 30 Dec 2026: the small findings of the phone sign-up (pxwalk8)
 

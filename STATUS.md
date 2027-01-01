@@ -1,5 +1,9 @@
 # Status
 
+## 1 Jan 2027: the phone's lists say truly where they end (pxsearch2, second fix)
+
+In Search, Explore and both tabs of Takes, a later page is added only as the next one under its own list, and a failure is said only there. The server now says whether things to do were cut, so the "+" is right on the phone and the website. Search says when things to do didn't load. No database step. On its branch, not yet on main. See `.handover/pxsearch2-fix2.md`.
+
 ## 30 Dec 2026: phone tests that no longer fail by chance (pxsteady1)
 
 Tests of the phone app only. Where a test waited up to a second for a page to draw, it now waits for the thing itself: asked, answered, drawn. With every turn 100 ms late 9 of these tests were red before and none is now; where the app itself is late they are as strict as before. No app code, no setting, no saved picture and no new package. See `.handover/pxsteady1-fix2.md` and `.review/pxsteady1-r3.md`.

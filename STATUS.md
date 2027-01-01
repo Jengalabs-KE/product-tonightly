@@ -3,6 +3,9 @@
 ## 30 Dec 2026: Ask on the web, sign-in on both, and the phone's first visit (pxU5)
 
 Ask on the web says each fact once, has one main button, starts with four questions to try and offers a way on when nothing came. Sign-in has one main thing to do on each page, and an error stands under its field. The phone's first visit has the brand's letter and nothing on it moves as it loads. "Follow back" waits until the app knows whom you follow. Ages, consent words and the order of the steps are as they were; the two answers about food needs on the web are now equal, as the rule says. No server code, no database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxU5.md`.
+
+First repair after its check (pxU5-fix1, 2 Jan 2027): an Ask card puts our check date only beside the source that was checked. A new sign-in code that does not come is said under the field. See `.handover/pxU5-fix1.md`.
+
 ## Bookings keep no name of an account that is deleted (pxL2)
 
 When an account is deleted, its name and notes go from bookings too; an approval that is still open keeps what was approved until it is used or has run out. The privacy words say the same. Database step 20261224091000. Three rows for bookings made before the step stand in docs/OPEN-ITEMS.md. See `.handover/pxL2-fix4.md` and `.review/pxL2-r5.md`.

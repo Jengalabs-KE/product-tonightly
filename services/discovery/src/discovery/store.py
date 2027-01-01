@@ -164,7 +164,7 @@ class Store:
     def host_blocks(self, now: datetime) -> dict[str, datetime]:
         """Hosts still resting after a pushback (fetch.py): never asked again before `until`."""
         return {r[0]: _dt(r[1]) for r in self.db.execute(
-            "select host, until from discovery_host_blocks where until > ?", (_iso(now),)).fetchall()}
+            "select host, until from discovery_host_blocks where until > ? and host not like 'page:%'", (_iso(now),)).fetchall()}
 
     def block_host(self, host: str, reason: str, until: datetime) -> None:
         self.db.execute(
@@ -172,6 +172,72 @@ class Store:
                on conflict (host) do update set until = excluded.until, reason = excluded.reason,
                  updated_at = excluded.updated_at""",
             (host, _iso(until), reason[:200], _iso(datetime.now(timezone.utc)), _iso(datetime.now(timezone.utc))))
+        self._commit()
+
+    def host_rest(self, host: str) -> datetime | None:
+        """Until when this host rests after a pushback (None: it does not). Asked right before each request."""
+        row = self.db.execute("select until from discovery_host_blocks where host = ? and until > ?",
+                              (host, _iso(datetime.now(timezone.utc)))).fetchone()
+        return _dt(row[0]) if row else None
+
+    def join(self, fetcher, clock=None) -> None:
+        """What every reader of outside pages shares: the hourly limit, the resting hosts (read and written) and
+        the opt-outs. A dry run joins too: it asks the same sites, and its marks are not findings."""
+        fetcher.reads = self.page_reads(clock)
+        fetcher.cooldowns.update(self.host_blocks(datetime.now(timezone.utc)))
+        fetcher.rest_of = self.host_rest
+        fetcher.on_block = self.block_host
+        fetcher.fresh_optouts = self.load_optouts_into
+        self.load_optouts_into(fetcher.optout)
+
+    def kept_link_check(self, item_id: str, url: str) -> bool | None:
+        """What the link check last said about this item's link (its score part is 1, 0 or, not looked, 0.5)."""
+        row = self.get(item_id)
+        if row is None:
+            return None
+        payload, parts = (json.loads(row[k]) if isinstance(row[k], str) else (row[k] or {}) for k in ("payload", "score_parts"))
+        if url not in (payload.get("ticket_url"), payload.get("website")):
+            return None
+        return {1.0: True, 0.0: False}.get(parts.get("link_check"))
+
+    # ------------------------------------------------------------ the hourly page limit (page_reads.py)
+
+    def page_reads(self, clock=None):
+        """The one limit on page reads, shared by every process on this database. Marks that ran out go first."""
+        from .page_reads import PageReads
+
+        reads = PageReads(self, clock)
+        self.db.execute("delete from discovery_host_blocks where host like 'page:%' and until <= ?", (_iso(reads.clock()),))
+        self._commit()
+        return reads
+
+    def claim_page(self, key: str, now: datetime, until: datetime, reason: str,
+                   path: str | None = None) -> tuple[datetime, str] | None:
+        """Take the page for one read, in one statement: of two workers that ask at once, one gets it. None: it is
+        ours. Otherwise (until when it is taken, why). Saved at once, so the next worker sees it.
+        `path`: the second mark, for pasted links (page_reads.path_key). Its row is held from the start, so a pasted
+        link that is claimed in the same moment waits for this one."""
+        if path is not None:
+            self.db.execute(
+                """insert into discovery_host_blocks (host, until, reason, created_at, updated_at) values (?, ?, ?, ?, ?)
+                   on conflict (host) do update set updated_at = excluded.updated_at""",
+                (path, _iso(now), reason, _iso(now), _iso(now)))
+        got = self.db.execute(
+            """insert into discovery_host_blocks (host, until, reason, created_at, updated_at) values (?, ?, ?, ?, ?)
+               on conflict (host) do update set until = excluded.until, reason = excluded.reason,
+                 updated_at = excluded.updated_at where discovery_host_blocks.until <= ?
+               returning host""", (key, _iso(until), reason, _iso(now), _iso(now), _iso(now))).fetchall()
+        if got and path is not None:
+            self.db.execute("update discovery_host_blocks set until = ?, reason = ? where host = ?", (_iso(until), reason, path))
+        held = None if got else self.db.execute(
+            "select until, reason from discovery_host_blocks where host = ?", (key,)).fetchone()
+        self._commit()
+        if got:
+            return None
+        return (_dt(held[0]), held[1]) if held else (until, reason)
+
+    def note_page(self, key: str, reason: str) -> None:
+        self.db.execute("update discovery_host_blocks set reason = ? where host = ?", (reason, key))
         self._commit()
 
     def _commit(self) -> None:
@@ -801,6 +867,13 @@ class Store:
         return n
 
     def load_optouts_into(self, optout: OptOutList) -> None:
+        """Every opt-out in the database: ours (discovery_optouts) and, on the real database, the staff's
+        (source_optouts, B21)."""
+        if self.db.is_pg:
+            kinds = {"domain": "domains", "url": "urls", "venue": "venues", "handle": "handles"}
+            for r in self.db.execute("select pattern, scope from source_optouts").fetchall():
+                if r["scope"] in kinds:
+                    optout.add(kinds[r["scope"]], r["pattern"])
         for r in self.db.execute("select kind, value from discovery_optouts").fetchall():
             optout.add(r["kind"], r["value"])
 
@@ -813,6 +886,11 @@ class Store:
             (_iso(now),),
         ).fetchall()
         return [item_from_json(json.loads(r["payload"])) for r in rows]
+
+    def last_looks(self) -> dict[str, datetime]:
+        """When a re-check last got an answer about each item, whatever the page said. Not the date of the facts."""
+        rows = self.db.execute("select id, checked_at from discovery_items where checked_at is not null").fetchall()
+        return {r[0]: _dt(r[1]) for r in rows}
 
     def live_items(self) -> list[dict[str, Any]]:
         return [dict(r) for r in self.db.execute("select * from discovery_items where visibility='live'").fetchall()]

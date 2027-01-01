@@ -1,5 +1,9 @@
 # Status
 
+## Venue pages are read by the program, and the date beside an event is true (pxread1)
+
+The nightly job can read a venue's own page for events; no source job is switched on. "Last checked" beside an event is the time when the facts shown there were read: a correction by staff does not make it newer, and the program's own short text follows the facts. Two database steps (20261224090800 and 20261224090900): they go to a server in the same update as 20261224091000. What stays open stands in docs/OPEN-ITEMS.md. See `.handover/pxread1-fix6.md` and `.review/pxread1-r7.md`.
+
 ## A person's last word about Tilly holds (pxL1)
 
 A yes or a no about Tilly holds on every open tab and after a reload, also when the browser could not keep it or the line was gone. A no that was not saved is sent again. Order of release: the API before the website. What stays open stands in docs/OPEN-ITEMS.md. See `.handover/pxL1-fix5.md` and `.review/pxL1-r6.md`.

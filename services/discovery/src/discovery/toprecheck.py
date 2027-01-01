@@ -5,6 +5,7 @@ whatever their own re-check date says. Each check goes through the change checks
 request with the ETag and Last-Modified we kept, then a hash of the page's main text): an unchanged
 page is logged "unchanged" and read no further. Only a changed page is looked at for closure words,
 and a place that looks closed goes to a person; a venue is never closed automatically.
+The place's facts get a new date only when the page is still the page they were read from.
 
 Views come from the warehouse mart (`mart_place_momentum.views`, summed over the last weeks). The
 discovery role reads only the three columns it needs (services/discovery/sql/002). The job never sees
@@ -19,11 +20,11 @@ from typing import Iterable
 
 from .budget import BudgetSpent
 from .clearance import NotCleared
-from .fetch import FetchError, SourceBlocked
-from .freshness import RecheckResult, detect_place_status, next_check_at, recheck_url
+from .fetch import FetchError, ReadRecently, SourceBlocked
+from .freshness import RecheckResult, date_of_facts, detect_place_status, next_check_at, recheck_url
 from .models import Decision, Place
 from .optout import OptOutList
-from .pages import PageStates
+from .pages import PageStates, read_time
 from .scoring import Verdict
 
 TOP_LIMIT = 300  # the job never re-checks more than this many places in one go
@@ -115,26 +116,32 @@ def run_top_recheck(store, fetcher, pages: PageStates, optout: OptOutList, now: 
             rep.add(RecheckResult(item.id, item.display_name, url, None, before, before, f"skipped: not cleared ({e.why})"))
             store.update_item(item, now, next_check_at=now + timedelta(days=7))
             continue
+        except ReadRecently as e:
+            rep.add(RecheckResult(item.id, item.display_name, url, None, before, before,
+                                  f"not looked up again: read {e.last.minutes} min ago"))
+            store.update_item(item, now, next_check_at=e.last.again_at)
+            continue
         except (SourceBlocked, FetchError) as e:
             rep.add(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
             continue
-        item.last_checked = now
+        seen_at = read_time(resp, now)
+        item.last_checked = date_of_facts(store, pages, item, url, resp, seen_at)
         if state != "changed":
             # The change check stopped here: nothing a person would see is different.
             rep.add(RecheckResult(item.id, item.display_name, url, 304 if state == "not_modified" else 200,
                                   before, before, "unchanged"))
-            store.update_item(item, now, next_check_at=next_check_at(item, now), stale=False)
-            store.record_recheck(item.id, now, url, 304 if state == "not_modified" else 200, before, False)
+            store.update_item(item, now, next_check_at=next_check_at(item, now), stale=False, checked_at=seen_at)
+            store.record_recheck(item.id, seen_at, url, 304 if state == "not_modified" else 200, before, False)
             continue
         detected = detect_place_status(resp.status, resp.text or "")
         action, after = "checked", before
-        cols: dict = {"next_check_at": next_check_at(item, now), "stale": False}
+        cols: dict = {"next_check_at": next_check_at(item, now), "stale": False, "checked_at": seen_at}
         if detected and detected != item.status:
             action, after = "queued", f"{before} (reported {detected})"  # a person decides; never auto-closed
             cols.update(visibility="pending", decision="queue", human_resolved=False)
         rep.add(RecheckResult(item.id, item.display_name, url, resp.status, before, after, action))
         store.update_item(item, now, **cols)
-        store.record_recheck(item.id, now, url, resp.status, after, action == "queued")
+        store.record_recheck(item.id, seen_at, url, resp.status, after, action == "queued")
         store.history(item.id, now, "top_recheck", {"url": url, "http_status": resp.status, "after": after,
                                                     "action": action})
         if action == "queued":

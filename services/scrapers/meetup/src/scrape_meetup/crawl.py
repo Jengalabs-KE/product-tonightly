@@ -26,7 +26,7 @@ from crawlee.crawlers import BasicCrawler, BasicCrawlingContext
 from crawlee.http_clients import HttpClient
 from crawlee.storage_clients import MemoryStorageClient
 from crawlee.storages import RequestQueue
-from discovery.fetch import Blocked, FetchError, Response, SourceBlocked
+from discovery.fetch import Blocked, FetchError, ReadRecently, Response, SourceBlocked
 
 from .config import JobConfig, is_meetup
 
@@ -150,6 +150,9 @@ async def _crawl(cfg: JobConfig, getter: Getter, start: list[str], on_event_page
             # On the loop's own thread, on purpose: one request at a time, and the fetcher's pushback record
             # (store.block_host) writes to a SQLite connection that belongs to this thread.
             resp = getter.get(url)
+        except ReadRecently as e:
+            outcome.errors.append(str(e))  # another job read it within the hour: this page is left out, nobody said no
+            return
         except (SourceBlocked, Blocked) as e:
             # A pushback (401, 403, 429, bot check, login redirect) or a page robots.txt bars: stop everything.
             outcome.stopped = f"stopped, not retried: {e}"

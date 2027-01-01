@@ -48,6 +48,7 @@ from discovery.fetch import PoliteFetcher, Response
 from discovery.models import ItemKind
 from discovery.monitor import Notifier
 from discovery.optout import OptOutList
+from discovery.page_reads import PageReads
 from discovery.pages import main_text
 from discovery.pipeline import run
 from discovery.schedule import Scheduler
@@ -1060,13 +1061,15 @@ def test_items_read_by_the_local_model_go_to_a_person(city):
         return Response(url=u, status=200, text=index[u][0], content_type=index[u][1], final_url=u)
 
     store = Store()
-    fetcher = PoliteFetcher(transport=transport, min_interval=0, sleep=lambda s: None, cache=False)
+    at = [NOW]  # the fetcher's clock: the page may be read again an hour later
+    fetcher = PoliteFetcher(transport=transport, min_interval=0, sleep=lambda s: None, cache=False,
+                            reads=PageReads(clock=lambda: at[0]))
     ex = zero_money_extractor(store, reader(endpoint), allowance())
     first = run(city, "web:venues", store=store, fetcher=fetcher, optout=OptOutList(), now=NOW, data_dir=LOCAL,
                 dry_run=False, extractor=ex)
     assert first.rows == [] and ex.counts["web:venues"]["queued"] == 1  # the page waits for the reader
     assert ex.flush(NOW, NAIROBI)["done"] == 1 and len(endpoint.calls) == 1
-    later = NOW + timedelta(minutes=30)
+    later = at[0] = NOW + timedelta(minutes=61)
     ex2 = zero_money_extractor(store, reader(endpoint), allowance(clock=lambda: later))
     second = run(city, "web:venues", store=store, fetcher=fetcher, optout=OptOutList(), now=later, data_dir=LOCAL,
                  dry_run=False, extractor=ex2)

@@ -46,7 +46,10 @@ uv run python -m scrape_meetup run --dry-run                          # live gat
 uv run python -m scrape_meetup run --dry-run --fixtures tests/fixtures # offline, made-up pages, no network
 ```
 
-Options: `--db PATH` (default: discovery's `services/discovery/var/discovery.db`, the store discovery's takedown uses),
+The job shares with every other reader the limit of one read an hour per page, the sites that rest after a refusal, and
+the opt-outs. Once its gate is open, a run without the database does not start, and says why; a dry run too.
+
+Options: `--db PATH` (a file of your own, on a machine without the shared database; the limit then holds for that file only),
 `--database-url` (or `DISCOVERY_DATABASE_URL`: the real database; a paused `scrape:meetup` row in `public.sources` stops the job),
 `--optout PATH`, `--config PATH`, `--now ISO`. Without `--dry-run` the run stores what it finds.
 

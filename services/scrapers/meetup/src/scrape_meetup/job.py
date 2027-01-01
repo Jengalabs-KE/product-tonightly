@@ -114,7 +114,9 @@ def run_job(
     clock: Callable[[], float] | None = None,
     stopped: set[str] | None = None,
     city: CityConfig | None = None,
+    read_clock: Callable[[], datetime] | None = None,
 ) -> JobReport:
+    """`read_clock`: the time for the shared limit of one read an hour per page (default: the wall clock)."""
     register()
     if fixtures is not None:
         return _run_fixtures(cfg, Path(fixtures), store=store, optout=optout, now=now, dry_run=dry_run,
@@ -129,7 +131,8 @@ def run_job(
     if clock is not None:
         extra["clock"] = clock
     fetcher = PoliteFetcher(transport=transport, optout=optout, job=cfg.source_id, min_interval=cfg.gap_seconds,
-                            cooldowns=store.host_blocks(now), on_block=store.block_host, **extra)
+                            cooldowns=store.host_blocks(now), **extra)
+    store.join(fetcher, read_clock)  # the hourly limit, the resting hosts and the opt-outs of every other reader
     robots_gate(cfg, fetcher, gate)
     if not gate.open:
         return report

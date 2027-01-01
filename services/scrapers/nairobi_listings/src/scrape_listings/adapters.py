@@ -92,9 +92,9 @@ class FactsOnlyPages(PageStates):
         self.db, self.write, self.extractor = inner.db, inner.write, None
         self.counts = inner.counts  # the run report reads these from discovery's own object
 
-    def save(self, st: PageState, now, changed: bool) -> None:
+    def save(self, st: PageState, now, changed: bool, asked: bool = True) -> None:
         st.body = None
-        super().save(st, now, changed)
+        super().save(st, now, changed, asked)
 
 
 class _ListingMixin:

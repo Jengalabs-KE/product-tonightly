@@ -2,8 +2,10 @@
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { Button, Chip, ChipRow, Sheet, Switch, Text, space } from "@/src/ui";
+import { VIBE_TAGS } from "@tonightly/contracts";
 import type { Filters } from "../hub/feeds";
 import { AREA_CHOICES } from "../hub/location";
+import { NEAR_KM, isOn, toggleQuick } from "./QuickChips";
 
 export const CATEGORIES: Array<{ key: string; label: string }> = [
   { key: "food", label: "Food" },
@@ -50,12 +52,14 @@ export function filterCount(f: Filters): number {
 
 const toggle = (list: string[] | undefined, key: string) => (list?.includes(key) ? list.filter((x) => x !== key) : [...(list ?? []), key]);
 
-export function FiltersSheet({ open, value, onClose, onApply }: { open: boolean; value: Filters; onClose: () => void; onApply: (f: Filters) => void }) {
+type SheetProps = { value: Filters; onClose: () => void; onApply: (f: Filters) => void; /** Opens the full search. Left out: no such row. */ onFullSearch?: () => void };
+
+export function FiltersSheet({ open, ...rest }: SheetProps & { open: boolean }) {
   // Mounted only while open, so each opening starts from the filters in use.
-  return open ? <FiltersBody value={value} onClose={onClose} onApply={onApply} /> : null;
+  return open ? <FiltersBody {...rest} /> : null;
 }
 
-function FiltersBody({ value, onClose, onApply }: { value: Filters; onClose: () => void; onApply: (f: Filters) => void }) {
+function FiltersBody({ value, onClose, onApply, onFullSearch }: SheetProps) {
   const [f, setF] = useState<Filters>(value);
   const kind = f.kinds?.length === 1 ? f.kinds[0] : "all";
   return (
@@ -83,6 +87,16 @@ function FiltersBody({ value, onClose, onApply }: { value: Filters; onClose: () 
             {AREA_CHOICES.map((a) => <Chip key={a.name} selected={!!f.areas?.includes(a.name)} onPress={() => setF({ ...f, areas: toggle(f.areas, a.name) })}>{a.name}</Chip>)}
           </ChipRow>
         </Group>
+        <Group title="How far">
+          <ChipRow label="How far">
+            <Chip selected={isOn(f, "near")} onPress={() => setF(toggleQuick(f, "near"))}>{`Within ${NEAR_KM} km`}</Chip>
+          </ChipRow>
+        </Group>
+        <Group title="Feel">
+          <ChipRow label="Feel">
+            {VIBE_TAGS.map((v) => <Chip key={v.slug} selected={isOn(f, { vibe: v.slug })} onPress={() => setF(toggleQuick(f, { vibe: v.slug }))}>{v.label}</Chip>)}
+          </ChipRow>
+        </Group>
         <Group title="Price a head">
           <ChipRow label="Price a head">
             {PRICES.map((p) => <Chip key={p.max} selected={f.maxPriceMinor === p.max} onPress={() => setF({ ...f, maxPriceMinor: f.maxPriceMinor === p.max ? undefined : p.max })}>{p.label}</Chip>)}
@@ -99,6 +113,7 @@ function FiltersBody({ value, onClose, onApply }: { value: Filters; onClose: () 
           <Switch checked={!!f.bookable} onChange={(v) => setF({ ...f, bookable: v || undefined })} label="Takes bookings" />
           <Switch checked={f.minRating === 4} onChange={(v) => setF({ ...f, minRating: v ? 4 : undefined })} label="Rated 4 or more on Plansy" />
         </View>
+        {onFullSearch ? <Button kind="plain" size="sm" icon="magnifying-glass" onPress={onFullSearch} testID="open-search">Search things to do, tags and group size</Button> : null}
       </View>
     </Sheet>
   );

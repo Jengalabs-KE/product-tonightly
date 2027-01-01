@@ -13,6 +13,7 @@ import { Composer } from "../../takes/Composer";
 import { ConsentsPage } from "../ConsentsPage";
 import { NotificationsPage } from "../Notifications";
 import { PermissionsPage } from "../Privacy";
+import { hookedUp } from "@/src/shell/__tests__/listening";
 
 // The shared mock runs a focus effect once; this one can also "show the screen again".
 const focus = vi.hoisted(() => ({ fns: new Set<() => void>() }));
@@ -213,6 +214,7 @@ describe("C: no question for contacts or voice notes while they do not exist", (
     render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
     await screen.findByText("How was Saffron Yard?");
     await waitFor(() => expect(tid("voice").getAttribute("aria-disabled")).not.toBe("true"));
+    await hookedUp();
     press(tid("voice"));
     expect(await screen.findByText(/Voice notes open soon/)).toBeTruthy();
     expect(screen.queryByTestId("ask-microphone")).toBeNull();

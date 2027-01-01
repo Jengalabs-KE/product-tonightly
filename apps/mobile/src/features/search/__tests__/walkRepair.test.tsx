@@ -14,7 +14,6 @@ vi.mock("expo-router", async () => {
 });
 
 const { SearchView } = await import("../SearchScreen");
-const { SearchEntry } = await import("../SearchEntry");
 const { fakeLoader, fakeThings } = await import("./fakeSearch");
 
 const wrap = (ui: ReactNode) => <ThemeProvider theme="light" fonts="system">{ui}</ThemeProvider>;
@@ -74,18 +73,5 @@ describe("words of another alphabet (n1)", () => {
     type(`Mama ${ARABIC}`);
     await settle();
     expect(screen.queryByTestId("words-not-matched")).toBeNull();
-  });
-});
-
-describe("the search button sits at the right (n2)", () => {
-  it("is in a box of its own, which the row puts at the right", () => {
-    render(wrap(<SearchEntry />));
-    const row = screen.getByTestId("search-entry");
-    const box = row.firstElementChild as HTMLElement;
-    expect(getComputedStyle(row).alignItems).toBe("flex-end");
-    // The kit's button sets itself to the start: that must not be the box the row lines up.
-    expect(box).not.toBe(screen.getByTestId("open-search"));
-    expect(getComputedStyle(box).alignSelf).not.toBe("flex-start");
-    expect(box.contains(screen.getByTestId("open-search"))).toBe(true);
   });
 });

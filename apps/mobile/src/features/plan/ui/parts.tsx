@@ -1,4 +1,4 @@
-import { Avatar, EMPTY_COPY, Icon, IconButton, Notice, Sheet, Text, useTheme, type IconName } from "@tonightly/ui-native";
+import { Avatar, EMPTY_COPY, ErrorState, Icon, IconButton, Notice, Sheet, Text, useTheme, type IconName } from "@tonightly/ui-native";
 import { Button } from "./Button";
 import { VOTE_TOTALS_NOTE, voteTotalsVisible } from "@tonightly/contracts";
 import { EmptyState as KitEmpty, Pressable } from "@tonightly/ui-native/v2";
@@ -8,18 +8,23 @@ import { useWindowDimensions, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { keepReturn } from "@/src/shell/arrival";
 import { Screen } from "@/src/shell/Screen";
-import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
+import { useAnalytics, useApi, useSafeLine, useSession, useShell } from "@/src/shell/Shell";
 import { isDecided, memberLine, tallyText, type Step } from "../logic/rules";
 import type { Availability, PitchTotals, Plan, PlanMember, PlanStatus } from "../logic/types";
 import type { UsePlan, PlanBundle } from "../data/usePlan";
 import { Settle } from "@/src/ui";
-import { LoadFailed } from "./LoadFailed";
 import { SharedTitle } from "./sharedTitle";
 import { PlanSkeleton } from "./skeletons";
 
 export function useBack(fallback: string) {
   const router = useRouter();
   return () => (router.canGoBack() ? router.back() : router.replace(fallback as never));
+}
+
+/** A page that did not load, with what is safe for this person (F19). Offline it says only that. `title`: what did not load. */
+export function PageError({ title, offline = false, onRetry }: { title?: string; offline?: boolean; onRetry: () => void }) {
+  const safe = useSafeLine();
+  return <ErrorState kind={offline ? "network" : "broke"} title={offline ? undefined : title} safe={offline ? undefined : safe} onAction={onRetry} />;
 }
 
 /** Back, title with a small line under it, and one thing on the right (prototype `hdr`). */
@@ -245,7 +250,7 @@ export function PlanFrame({ q, back, children, title, testID, skeleton, page, bo
     return (
       <Screen testID={testID} bottom={bottom}>
         <PlanHeader title={title} onBack={goBack} />
-        <LoadFailed title="We couldn't load this plan" offline={q.offline} onRetry={() => void q.refresh()} />
+        <View testID="load-failed"><PageError title="We couldn't load this plan" offline={q.offline} onRetry={() => void q.refresh()} /></View>
       </Screen>
     );
   }

@@ -4,19 +4,21 @@
  */
 import { Chip, ChipRow, List, TAP, space, type ListProps } from "@/src/ui";
 import { useRouter } from "expo-router";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { useHubLocation } from "../../explore/hub/location";
 import { useRefresh } from "../../explore/hub/refresh";
 import { useAsync, useHubSource, useWho } from "../../explore/hub/useHub";
-import { expectedRows, loadToday, type TodayCard, type TodayChipKey } from "./model";
+import { loadToday, type TodayCard, type TodayChipKey } from "./model";
 import { todayBlocks, type TodayBlock } from "./TodayRowsView";
 
-type PageProps = Pick<ListProps<TodayBlock>, "refreshControl" | "onScroll" | "scrollEventThrottle" | "contentContainerStyle"> & { above?: ReactNode; below?: ReactNode };
+type PageProps = Pick<ListProps<TodayBlock>, "refreshControl" | "onScroll" | "scrollEventThrottle" | "contentContainerStyle"> & { above?: ReactNode; below?: ReactNode;
+  /** Told when nothing of Today loaded: that is the page's one error, and what is under it adds no second one (F19). */
+  onFailed?: (failed: boolean) => void };
 const blockKey = (b: TodayBlock) => b.key;
 const draw = (b: TodayBlock) => b.node;
 
-export function TodayRows({ above, below, ...page }: PageProps = {}) {
+export function TodayRows({ above, below, onFailed, ...page }: PageProps = {}) {
   const src = useHubSource();
   const loc = useHubLocation();
   const router = useRouter();
@@ -31,8 +33,10 @@ export function TodayRows({ above, below, ...page }: PageProps = {}) {
   // keeps them. `reload` drops what is held first.
   const retry = data.data && pull ? pull.refresh : data.reload;
   const state = data.data ? "ready" : data.status === "error" ? "error" : "loading";
-  const blocks = todayBlocks({ state, data: data.data, onOpen: open, onRetry: retry, rows: expectedRows(chip, new Date()),
-    areaName: loc.state.kind === "area" ? loc.state.name : null, refreshFailed: data.refreshError !== undefined, onExplore: () => router.push("/explore") });
+  const blocks = todayBlocks({ state, data: data.data, onOpen: open, onRetry: retry, error: data.status === "error" ? data.error : undefined,
+    areaName: loc.state.kind === "area" ? loc.state.name : null, refreshFailed: data.refreshError !== undefined, onExplore: () => router.push("/explore"), onAsk: () => router.push("/ask") });
+  const failed = state === "error" || (!!data.data?.rows.length && data.data.rows.every((r) => r.failed));
+  useEffect(() => onFailed?.(failed), [failed, onFailed]);
   return (
     <List data={blocks} keyOf={blockKey} renderItem={draw}
       // One kind per row: a row's sideways place must never be handed to another row.

@@ -6,6 +6,7 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { hookedUp } from "@/src/shell/__tests__/listening";
 import { describePage, words } from "../../me/__tests__/describePage";
 import { useOnboarding } from "../Onboarding";
 import { NoAccountMe } from "../NoAccountMe";
@@ -57,7 +58,13 @@ const SCREENS: Array<{ name: string; signedIn?: boolean; newAccount?: boolean; e
   { name: "Three quick taps", element: () => <NeedsScreen />, ready: () => screen.findByText("Halal") },
   { name: "Health facts consent", element: () => <FoodConsentScreen />, ready: () => screen.findByTestId("consent-tick") },
   { name: "Moved", element: () => <MovedScreen />, ready: () => screen.findByText(/Saves and plans now go with you/) },
-  { name: "Me without an account", signedIn: false, element: () => <NoAccountMe />, ready: () => screen.findByTestId("me-phone-saves") },
+  { name: "Me without an account", signedIn: false, element: () => <NoAccountMe />,
+    // The row is there one turn before the phone has counted its saves.
+    ready: async () => {
+      await screen.findByTestId("me-phone-saves");
+      await hookedUp();
+      expect(screen.getByTestId("me-phone-saves").getAttribute("aria-label")).not.toContain("…");
+    } },
 ];
 
 describe("each onboarding screen renders in light and dark", () => {

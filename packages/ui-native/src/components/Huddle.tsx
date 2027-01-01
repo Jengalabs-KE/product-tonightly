@@ -21,13 +21,13 @@ import { Text } from "./Text";
 export type Vote = "in" | "maybe" | "pass";
 
 const OPTIONS: Array<{ v: Vote; label: string; icon: IconName }> = [
-  { v: "in", label: "In", icon: "check" },
+  { v: "in", label: "In", icon: "heart" },
   { v: "maybe", label: "Maybe", icon: "hand-palm" },
   { v: "pass", label: "Pass", icon: "x" },
 ];
 
-/** The brand's vote colours: In green, Maybe Jacaranda, Pass neutral grey. White on it is 5.2 to 1, in light and dark. */
-const IN_GREEN = tokens.color.status.success;
+/** In is green in light and dark alike, as on the guest page: white on it reads 5.2:1. */
+const IN_GREEN = tokens.color.vote.in;
 
 function VoteOption({ o, on, onPress }: { o: (typeof OPTIONS)[number]; on: boolean; onPress: () => void }) {
   const theme = useTheme();
@@ -44,19 +44,19 @@ function VoteOption({ o, on, onPress }: { o: (typeof OPTIONS)[number]; on: boole
     ? { bg: c["surface-2"], fg: c.text }
     : o.v === "in" ? { bg: IN_GREEN, fg: "#FFFFFF" }
     : o.v === "maybe" ? { bg: c["accent-soft"], fg: c["accent-text"] }
-    : { bg: c["text-muted"], fg: c.bg };
+    : { bg: c["text-2"], fg: c.surface };
   return (
     <Animated.View style={[{ flex: 1 }, grow]}>
       <Pressable role="radio" aria-checked={on} aria-label={o.label} onPress={onPress} haptic="selection" reduceMotion={theme.reduceMotion || undefined}
         style={{ minHeight: 44, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: look.bg }}>
-        <Icon name={o.icon} size={18} weight={on && o.v === "in" ? "bold" : "regular"} color={look.fg} />
+        <Icon name={on && o.v === "in" ? "check" : o.icon} size={18} weight={on ? "bold" : "regular"} color={look.fg} />
         <Text variant="label" color="inherit" style={[fontFor(theme, "body", 700), { color: look.fg }]}>{o.label}</Text>
       </Pressable>
     </Animated.View>
   );
 }
 
-/** In (green, a tick), Maybe (light purple), Pass (grey), as a radio group. The chosen one bounces to 1.03. */
+/** In (green, a tick), Maybe (light purple, palm), Pass (neutral grey), as a radio group (F25). The chosen one bounces to 1.03. */
 export function HuddleVote({ value, onChange, placeName }: { value: Vote | null; onChange?: (v: Vote) => void; placeName: string }) {
   return (
     <View role="radiogroup" aria-label={`Your vote for ${placeName}`} style={{ flexDirection: "row", gap: 8 }}>
@@ -244,8 +244,8 @@ export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons,
         <Card style={[{ flex: 1 }, shadow(theme, "lg")]}>
           <Illustration kind={art} variant={artVariant} style={{ height: "60%" }} topLeft={badge} />
           {shown ? (
-            <View aria-hidden style={{ position: "absolute", top: 52, [shown === "in" ? "left" : "right"]: 18, transform: [{ rotate: shown === "in" ? "-12deg" : "12deg" }], borderWidth: 3, borderColor: shown === "in" ? tokens.color.status["success-300"] : "#FFFFFF", borderRadius: 12, paddingVertical: 4, paddingHorizontal: 12, backgroundColor: "#1C1A2166" }}>
-              <Text variant="title-2" color="inherit" heading={false} style={[fontFor(theme, "display", 800), { color: shown === "in" ? tokens.color.status["success-300"] : "#FFFFFF", fontSize: 24, lineHeight: 26 }]}>{shown === "in" ? "IN" : "PASS"}</Text>
+            <View aria-hidden style={{ position: "absolute", top: 52, [shown === "in" ? "left" : "right"]: 18, transform: [{ rotate: shown === "in" ? "-12deg" : "12deg" }], borderWidth: 3, borderColor: shown === "in" ? tokens.color.brand["flare-300"] : "#FFFFFF", borderRadius: 12, paddingVertical: 4, paddingHorizontal: 12, backgroundColor: "#1C1A2166" }}>
+              <Text variant="title-2" color="inherit" heading={false} style={[fontFor(theme, "display", 800), { color: shown === "in" ? tokens.color.brand["flare-300"] : "#FFFFFF", fontSize: 24, lineHeight: 26 }]}>{shown === "in" ? "IN" : "PASS"}</Text>
             </View>
           ) : null}
           <View style={{ paddingHorizontal: 18, paddingVertical: 16 }}>

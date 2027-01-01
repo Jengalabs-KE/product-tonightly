@@ -82,20 +82,22 @@ export function useTheme(): Theme {
   return useContext(Ctx) ?? makeTheme("light");
 }
 
-/** A token text style as a React Native style. UI styles leave fontFamily unset (system font). */
+/** A token text style as a React Native style. No letter spacing and no all-capitals anywhere (F21). UI styles leave fontFamily unset (system font). */
 export function typeStyle(theme: Theme, style: TypeStyle): TextStyle {
   if (style in kitV3.typography) {
     // Kit v3 styles use the phone's own font (no fontFamily), as the prototype's -apple-system stack does.
     const k = kitV3.typography[style as keyof typeof kitV3.typography];
-    return { fontSize: k.fontSize, lineHeight: k.lineHeight, fontWeight: String(k.fontWeight) as TextStyle["fontWeight"], letterSpacing: k.letterSpacing };
+    return { fontSize: k.fontSize, lineHeight: k.lineHeight, fontWeight: String(k.fontWeight) as TextStyle["fontWeight"], letterSpacing: 0 };
   }
   const t = tokens.typography[style as keyof typeof tokens.typography];
   return {
     fontSize: t.fontSize,
     lineHeight: t.lineHeight,
     fontWeight: String(t.fontWeight) as TextStyle["fontWeight"],
-    letterSpacing: t.letterSpacing,
-    ...(t.fontFamily ? { fontFamily: theme.displayFont } : null),
+    letterSpacing: 0,
+    // A loaded file such as "Figtree_800ExtraBold" holds one weight: asked for a weight on top, Android falls back to
+    // its own letter and the web draws it twice as thick.
+    ...(t.fontFamily ? { fontFamily: theme.displayFont, ...(/_\d{3}/.test(theme.displayFont) ? { fontWeight: "normal" as const } : null) } : null),
   };
 }
 

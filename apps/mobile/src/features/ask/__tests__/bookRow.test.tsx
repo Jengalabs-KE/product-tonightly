@@ -97,17 +97,19 @@ describe("a live find in the friends' test, its link taken out (pt4)", () => {
     const onOpenIn = vi.fn();
     await draw([live("")], { theme: "light", chat, h: handlers({ onOpenIn }) });
     expect(screen.getByText("The link is hidden in this test.")).toBeTruthy();
-    expect(screen.queryByText("Source")).toBeNull();
+    expect(screen.queryByTestId("option-source")).toBeNull();
     fireEvent.click(screen.getByTestId("option-live:x"));
     expect(onOpenIn).not.toHaveBeenCalled();
   });
 
   it("with its link, it opens as before", async () => {
     const onOpenIn = vi.fn();
-    await draw([live("https://find.example/x")], { theme: "light", h: handlers({ onOpenIn }) });
+    const onLink = vi.fn();
+    await draw([live("https://find.example/x")], { theme: "light", h: handlers({ onOpenIn, onLink }) });
     expect(screen.queryByText("The link is hidden in this test.")).toBeNull();
-    fireEvent.click(screen.getByText("Source"));
+    fireEvent.click(screen.getByTestId("option-source"));
+    expect(onLink).toHaveBeenCalledWith("https://find.example/x");
     fireEvent.click(screen.getByTestId("option-live:x"));
-    expect(onOpenIn).toHaveBeenCalledTimes(2);
+    expect(onOpenIn).toHaveBeenCalledTimes(1);
   });
 });

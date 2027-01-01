@@ -1,5 +1,4 @@
 /** A thing to do on the phone: found on Explore, opened, and planned. All data is made up. */
-import { wired } from "@/src/shell/__tests__/wired";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
@@ -9,6 +8,7 @@ import { EVENT, PLACES, THING } from "../../plan/__tests__/fakePlanApi";
 import { planHarness } from "../../plan/__tests__/harness";
 import { ThingScreen } from "../ThingScreen";
 import { listedLine, thingPrice } from "../words";
+import { hookedUp } from "@/src/shell/__tests__/listening";
 
 const env = vi.hoisted(() => ({ params: {} as Record<string, string>, net: { isConnected: true, isInternetReachable: true } }));
 vi.mock("expo-router", async () => {
@@ -112,7 +112,7 @@ describe("a thing to do", () => {
     env.params = { crewId: "pick", activityId: THING.id };
     render(h.wrap(<NewPlanScreen now={new Date("2027-02-05T03:00:00Z")} />));
     await screen.findByText(/Starting with Test Forest Walk/);
-    wired();
+    await hookedUp();
     fireEvent.click(screen.getByTestId("occasion-brunch"));
     fireEvent.click(screen.getByTestId("new-plan-next"));
     await waitFor(() => expect(router.replace).toHaveBeenCalled());
@@ -145,6 +145,7 @@ describe("a thing to do", () => {
     render(h.wrap(<NewPlanScreen now={new Date("2027-02-05T03:00:00Z")} />));
     await screen.findByText(/Starting with Test Jazz Night/);
     expect(screen.getByTestId("event-time").textContent).toContain("Fri 19 Feb");
+    await hookedUp();
     fireEvent.click(screen.getByTestId("new-plan-next"));
     await waitFor(() => expect(router.replace).toHaveBeenCalled());
     const body = h.api.writes("/plans")[0]!.body as Record<string, unknown>;

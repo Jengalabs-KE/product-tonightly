@@ -72,7 +72,8 @@ function Tab({ tab: t, on, dot, mePhoto, onPress }: { tab: TabItem; on: boolean;
           <Icon name={t.icon} size={25} color={col} fill={on} />
         )}
         {dot ? <View aria-hidden style={{ position: "absolute", top: 0, left: "58%", width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary, borderWidth: 2, borderColor: c.surface }} /> : null}
-        <Text variant="caption" color="inherit" style={{ color: col, fontSize: 10, lineHeight: 12, fontWeight: "600" }}>{t.label}</Text>
+        {/* Five names share the width: past 1.2 times they would run into each other. */}
+        <Text variant="caption" color="inherit" maxScale={1.2} style={{ color: col, fontSize: 12, lineHeight: 14, fontWeight: "600" }}>{t.label}</Text>
       </View>
     </Pressable>
   );
@@ -153,7 +154,7 @@ export function SearchField({ placeholder = "Ask Plansy", onPress, onMic }: { pl
     <View style={{ height: 44, borderRadius: tokens.radius.pill, backgroundColor: c.fill, flexDirection: "row", alignItems: "center", paddingLeft: 12, paddingRight: onMic ? 0 : 12 }}>
       <Pressable role="button" aria-label={placeholder} onPress={onPress} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 }}>
         <Icon name="magnifying-glass" size={18} color={c["text-muted"]} />
-        <Text variant="body-lg" color="text-muted" lines={1} style={{ flexShrink: 1 }}>{placeholder}</Text>
+        <Text variant="body-lg" color="text-2" lines={1} style={{ flexShrink: 1 }}>{placeholder}</Text>
       </Pressable>
       {onMic ? (
         <Pressable role="button" aria-label="Ask by voice" onPress={onMic} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>

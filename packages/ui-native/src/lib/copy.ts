@@ -12,7 +12,7 @@ export const ERROR_COPY = {
   network: { title: "You're offline", body: "We can't reach the internet. Check your connection and try again.", actions: ["Try again"] },
   "booking-failed": { title: "No table yet", body: "The venue didn't confirm the table. You haven't been charged. Try another time or let Tilly find a new spot.", actions: ["Try 8:45pm", "Find another"] },
   "payment-declined": { title: "Card declined", body: "Your card was declined, so nothing was booked. Check the card or use M-Pesa.", actions: ["Use M-Pesa"] },
-  broke: { title: "Something went wrong", body: "That didn't work on our side. Try again in a moment.", actions: ["Try again"] },
+  broke: { title: "We couldn't load this", body: "Try again in a moment.", actions: ["Try again"] },
 } as const;
 
 export type EmptyKind = keyof typeof EMPTY_COPY;

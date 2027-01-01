@@ -7,13 +7,13 @@ import { Screen } from "@/src/shell/Screen";
 import { useSession, useShell } from "@/src/shell/Shell";
 import { Pressable, Skeleton } from "@/src/ui";
 import { Button } from "../../plan/ui/Button";
-import { LoadFailed, SAFE } from "../../plan/ui/LoadFailed";
-import { IconTile, PlanEmpty, PlanHeader, useBack } from "../../plan/ui/parts";
+import { SAFE } from "../../plan/ui/LoadFailed";
+import { IconTile, PageError, PlanEmpty, PlanHeader, useBack } from "../../plan/ui/parts";
 import type { UseNight } from "../data/useNight";
 import type { NightCard } from "../logic/card";
 import { NightCardSkeleton } from "./skeletons";
 
-export { PlanHeader, SectionLabel, Row, IconTile, useBack } from "../../plan/ui/parts";
+export { PageError, PlanHeader, SectionLabel, Row, IconTile, useBack } from "../../plan/ui/parts";
 
 /** "Saved 2 hours ago" for an offline copy. */
 export function savedAgo(savedAt: number, now: number): string {
@@ -76,7 +76,7 @@ export function NoCard({ n, skeleton }: { n: UseNight; skeleton?: ReactNode }) {
   if (!n.loading && n.q.error)
     return n.q.offline
       ? <Notice tone="warning" icon="wifi-slash">{OFFLINE}</Notice>
-      : <LoadFailed title="We couldn't load this plan" offline={false} onRetry={() => void n.q.refresh()} />;
+      : <View testID="load-failed"><PageError title="We couldn't load this plan" onRetry={() => void n.q.refresh()} /></View>;
   return <>{skeleton ?? <NightCardSkeleton />}</>;
 }
 

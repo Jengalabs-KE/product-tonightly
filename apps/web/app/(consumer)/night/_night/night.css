@@ -76,7 +76,7 @@
 .nt-copy > svg { flex: none; }
 /* steady.ts: it has just come to stand where another button was, and takes no press for a moment */
 .nt-steady { display: contents; }
-.nt-page .tn-btn[data-hold] { opacity: 0.45; cursor: progress; box-shadow: inset 0 0 0 2px var(--text-muted); }
+[data-hold] { opacity: 0.45; cursor: progress; box-shadow: inset 0 0 0 2px var(--text-muted); }
 .nt-room { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .nt-room > * { grid-area: 1 / 1; }
 /* a long name of a plan leaves "I'm home safe" its place in a phone's first view */

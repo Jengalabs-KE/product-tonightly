@@ -313,3 +313,6 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | pxU1-fix3, 30 Dec 2026, #1 | night page at 1440 | Safety. The owner has the detail. | minor |
 | pxU1-fix3, 30 Dec 2026, #2 (main too) | night page | Safety. The owner has the detail. | minor |
 | pxU1-fix3, 30 Dec 2026, #3 | apps/mobile, night page (pxU2) | What the phone app has to copy is listed in `.handover/pxU1-fix3.md`. | follow-up |
+| pxU1 check 4, minor 2 (main too) | night page, first opening in a browser | Safety. The owner has the detail. | minor |
+| pxU1-fix4, 1 Jan 2027, #1 | apps/mobile, night page (pxU2) | What the phone app has to copy is listed in `.handover/pxU1-fix4.md`. | follow-up |
+| pxU1-fix4, 1 Jan 2027, #2 (main too) | apps/web/app/(consumer)/night/_night/NightPage.tsx (`copyTooOld`) | A saved copy of a plan that had no time yet can't tell whether the night is on, so it is shown as before, marked as a copy. | low |

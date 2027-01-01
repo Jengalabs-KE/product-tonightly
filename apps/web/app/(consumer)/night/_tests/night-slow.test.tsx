@@ -242,9 +242,13 @@ describe("a failure on the server's side", () => {
 
 describe("the message to the venue", () => {
   const talk = () => decodeURIComponent(find("Message the venue")!.getAttribute("href")!.split("text=")[1]!);
-  it.each([["two days before", START - 48 * HOUR], ["on the day", START - 5 * HOUR], ["started", START + HOUR], ["1am", END + 3 * HOUR]])("%s: names the day", async (_n, at) => {
+  it.each([["two days before", START - 48 * HOUR], ["on the day", START - 5 * HOUR], ["started", START + HOUR], ["a minute before the planned end", END - 60_000]])("%s: names the day, and asks to confirm", async (_n, at) => {
     await visit(at);
     expect(talk()).toBe("Hi Saffron Yard, we have a plan with you on Sat 5 Dec. Could you confirm?");
+  });
+  it.each([["the planned end", END], ["1am", END + 3 * HOUR], ["5:59", END + 8 * HOUR - 60_000]])("%s: names the day, and asks nothing: there is nothing left to confirm", async (_n, at) => {
+    await visit(at);
+    expect(talk()).toBe("Hi Saffron Yard, we have a plan with you on Sat 5 Dec.");
   });
 });
 

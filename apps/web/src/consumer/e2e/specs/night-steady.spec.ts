@@ -1,9 +1,10 @@
 // The night page while it changes by itself, in a real browser: the line comes back, a slow answer comes, the night
 // starts, a tap fails. In every frame: a button that tells the crew something stands where no other one stood in the
-// last second, or takes no press. Every answer is made up (made-up-api.ts).
+// last second, or takes no press. Then a real mouse, for every button and link: in the second after each change it
+// presses every place where one stood, over and over. Every answer is made up (made-up-api.ts).
 import { expect, test, type Page } from "@playwright/test";
 import { ApiCallError, type Client } from "@tonightly/contracts";
-import { ME, PLAN, START, WANJIRU, makeWorld } from "../../../../app/(consumer)/night/_tests/world";
+import { END, ME, PLAN, START, WANJIRU, makeWorld } from "../../../../app/(consumer)/night/_tests/world";
 import { madeUpApi } from "../made-up-api";
 import { API } from "../support";
 
@@ -158,5 +159,80 @@ for (const size of SIZES) {
       await page.waitForTimeout(1200);
       expect((await seen(page)).faults).toEqual([]);
     });
+  });
+}
+
+/** The page's own minute, when the test says so; and what a press would do is written down in its place. */
+const ready = (page: Page) => page.addInitScript(() => {
+  const w = window as unknown as { minute: Array<() => void>; got: string[] };
+  w.minute = []; w.got = [];
+  const real = window.setInterval.bind(window);
+  window.setInterval = ((f: () => void, ms?: number, ...a: unknown[]) => { if (ms === 60_000) w.minute.push(f); return real(f, ms, ...a); }) as typeof window.setInterval;
+  // First of all a press is seen here; whoever holds it back stops it before it is at the button.
+  for (const kind of ["click", "auxclick"]) window.addEventListener(kind, (e) => {
+    if (!(window as unknown as { pressing?: boolean }).pressing) return;
+    const el = e.target as HTMLElement;
+    el.addEventListener(kind, (x) => {
+      x.preventDefault(); x.stopImmediatePropagation();
+      const b = el.closest<HTMLElement>("a, button, summary, label, input");
+      if (b) w.got.push(b.textContent!.trim());
+    }, { once: true, capture: true });
+  }, true);
+});
+/** In view: each button and link, those of the foot of the page too, in the middle of it and near its two edges. */
+const inView = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("main a, main button, main summary, footer a, footer button")]
+  .filter((b) => b.checkVisibility({ visibilityProperty: true }))
+  .flatMap((b) => { const r = b.getBoundingClientRect(); return [0.15, 0.5, 0.85].map((p) => ({ name: b.textContent!.trim(), x: r.x + r.width / 2, y: r.y + r.height * p })); })
+  .filter((p) => p.y > 0 && p.y < innerHeight && document.elementFromPoint(p.x, p.y)?.closest("a, button, summary")?.textContent!.trim() === p.name));
+const SAME: Record<string, string> = { "Leave now: directions (opens in a new tab)": "Directions (opens in a new tab)", "Google Maps (opens in a new tab)": "Directions (opens in a new tab)" };
+const one = (name: string) => SAME[name] ?? name;
+
+type Made = { at: number; hook?: Hook; change: (page: Page, n: Awaited<ReturnType<typeof night>>) => Promise<unknown> };
+const clock = (to: number) => async (page: Page) => { await page.clock.setFixedTime(to); await page.evaluate(() => (window as unknown as { minute: Array<() => void> }).minute.forEach((f) => f())); };
+const fails = (what: string): Hook => (name) => { if (name === what) no(); };
+const clicks = (name: string) => (page: Page) => page.getByRole("button", { name }).evaluate((b: HTMLElement) => b.click());
+const MORNING = Date.parse("2026-12-06T06:00:00+03:00");
+const MADE: Record<string, Made> = {
+  "\"I'm home safe\" does not go": { at: START + HOUR, hook: fails("nightHomeSafe"), change: clicks("I'm home safe") },
+  "\"We're here\" does not go": { at: START + HOUR, hook: fails("nightHere"), change: clicks("We're here") },
+  "\"We're here\" does not go, before the start": { at: START - HOUR / 2, hook: fails("nightHere"), change: clicks("We're here") },
+  "\"Ask the crew\" does not go": { at: END + HOUR, hook: fails("nightAskHomeSafe"), change: clicks("Ask the crew") },
+  "the night starts by the clock": { at: START - 30_000, change: clock(START + 1000) },
+  "two hours before the start": { at: START - 2 * HOUR - 30_000, change: clock(START - 2 * HOUR + 1000) },
+  "the planned end": { at: END - 30_000, change: clock(END + 1000) },
+  "6am": { at: MORNING - 30_000, change: clock(MORNING + 1000) },
+  "a friend arrives early": { at: START - HOUR / 2, change: async (page, n) => { await n.world.api(WANJIRU).call("nightHere", { params: { planId: PLAN } }); await look(page); } },
+};
+// At the top of the page, moved down by most of a screen, and at its end, where the foot of the page is too.
+for (const size of SIZES) for (const [name, made] of Object.entries(MADE)) for (const down of [0, 0.9, 9]) {
+  test(`${size[0]} wide, ${down > 1 ? "at the end" : down ? "moved down" : "at the top"}, ${name}: no press in the second after it does something else than was seen`, async ({ page }) => {
+    const n = await night(page, size, made.at, made.hook);
+    await ready(page); // after the page's clock, which puts its own timers in
+    await page.goto(`/night/${PLAN}`);
+    await expect(page.getByTestId("night-card")).toBeVisible();
+    await page.waitForTimeout(1200);
+    await page.evaluate((by) => scrollTo(0, innerHeight * by), down);
+    await page.waitForTimeout(150);
+    const spots = await inView(page);
+    expect(spots.length).toBeGreaterThan(0);
+    await page.evaluate(() => {
+      const w = window as unknown as { pressing: boolean; first: number };
+      w.first = 0;
+      new MutationObserver((_m, o) => { w.first = performance.now(); w.pressing = true; o.disconnect(); }).observe(document.querySelector("main")!, { childList: true, subtree: true });
+    });
+    await made.change(page, n);
+    await page.waitForFunction(() => (window as unknown as { first: number }).first > 0, undefined, { timeout: 5_000 });
+    const wrong = new Set<string>();
+    let presses = 0;
+    for (let on = true; on;) for (const s of spots) {
+      // Less than the second: the press itself takes a moment.
+      if (!(on = await page.evaluate(() => performance.now() - (window as unknown as { first: number }).first < 950))) break;
+      await page.mouse.click(s.x, s.y);
+      presses++;
+      for (const got of await page.evaluate(() => (window as unknown as { got: string[] }).got.splice(0))) if (one(got) !== one(s.name)) wrong.add(`${s.name} -> ${got}`);
+    }
+    test.info().annotations.push({ type: "presses", description: String(presses) });
+    expect([...wrong]).toEqual([]);
+    expect(presses).toBeGreaterThan(20);
   });
 }

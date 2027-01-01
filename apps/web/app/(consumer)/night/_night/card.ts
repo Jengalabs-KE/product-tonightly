@@ -291,6 +291,12 @@ export const hasEnded = (phase: NightPhase) => phase === "after" || isPastPhase(
 /** People may still be out or on their way home: from the start until 6am, for every plan. */
 export const isOut = (phase: NightPhase) => phase === "on" || phase === "after" || phase === "ended";
 
+/**
+ * A copy kept before the crew chose, while the night is on: it knows no place, and what it says ("still deciding") is
+ * most likely not so any more.
+ */
+export const copyTooOld = (card: NightCard, now: number): boolean => phaseOf(card, now) === "not_decided" && isOut(phaseOf({ ...card, status: "locked" }, now));
+
 /** An event that is off: telling someone to leave for it would send them out for nothing. */
 export const eventIsOff = (status: string | null | undefined) => status === "cancelled" || status === "postponed";
 

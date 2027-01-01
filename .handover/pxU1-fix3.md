@@ -103,7 +103,7 @@ Types exit 0, lint exit 0. Cost map (`services/agents`, both files):
   20 failed
 ```
 
-30 of the 38 are new, 8 are the older ones named below. All 20 new browser tests are red there. New cases that are green there too: "I decide" and the plan page before the start, and the plan page after the planned end (they guard what was right), "not to a place that is shut", and the bare rule of the second.
+Corrected on 1 Jan 2027: check 4 (`.review/pxU1-r4.md`) ran it three times and counts 39 red, 10 of them older tests that changed. The line above is one run as it was pasted then. All 20 new browser tests are red there. New cases that are green there too: "I decide" and the plan page before the start, and the plan page after the planned end (they guard what was right), "not to a place that is shut", and the bare rule of the second.
 
 **Older tests that changed,** all in `night-buttons.test.tsx`, none weaker: the row of the numbers now holds "Directions" as well (asked for in each place), the words with no connection now hold the whole sentence about the copy, and after a fault on our side the mark of the copy is asked for word for word.
 

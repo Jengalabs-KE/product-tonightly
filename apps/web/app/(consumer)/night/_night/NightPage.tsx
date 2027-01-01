@@ -4,10 +4,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { NightView as Marks } from "@tonightly/contracts";
 import { useSession } from "@/src/consumer/session/SessionProvider";
-import { hasEnded, keepVenue, phaseOf, withPlace, type NightCard } from "./card";
+import { copyTooOld, hasEnded, keepVenue, phaseOf, withPlace, type NightCard } from "./card";
 import { askCrewHomeSafe, dropCard, loadMarks, loadNight, loadPlace, loadTravel, readSavedCard, saveCard, saveTravel, savedAgo, sendHere, sendHomeSafe, type AskResult, type MarkResult, type NightLoad, type PlaceAnswer } from "./load";
 import { EmptyBlock, LoadingState, NoAccess, ProblemBlock } from "./parts";
-import { NightView, type SaidKey } from "./NightView";
+import { GoingHome, NightView, type SaidKey } from "./NightView";
 import { MemberAlbum } from "./Album";
 import { useSteady } from "./steady";
 import { createTapGuard, type TapKey } from "./tapGuard";
@@ -193,6 +193,12 @@ export function NightPage({ planId }: { planId: string }) {
   if (state.status === "loading") return page(<LoadingState label="Opening your night…" />);
   if (state.status === "no_access") return page(<NoAccess />);
   if (state.status === "error") return page(<ProblemBlock title={state.slow ? "Still opening your night" : undefined} offline={state.offline} message={state.message} onRetry={() => { setState({ status: "loading" }); void load(); }} />);
+  if (card && !live && copyTooOld(card, now)) return page(
+    <>
+      <ProblemBlock title="Still opening your night" offline={!!state.offline} message={state.offline ? "We can't reach Plansy right now. We keep trying." : "Your connection may be weak. We keep trying."} onRetry={() => void load()} />
+      <div className="c-wrap c-narrow nt-page"><GoingHome venue={null} from={card.people.find((x) => x.me)?.name ?? null} /></div>
+    </>,
+  );
   if (!card || phase === null) return page(<EmptyBlock title="Nothing here yet" body="This plan has no night to show." />);
 
   /** The words stay until the next answer, so that nothing moves while it is sent again. */

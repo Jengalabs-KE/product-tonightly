@@ -56,11 +56,11 @@ const SAFE = "Your votes and plans are safe.";
 const GENERAL = "That didn't work on our side. Try again in a moment.";
 
 /** The call failed: what happened, and what is safe. `offline` means no connection. One button tries again. */
-export function ProblemBlock({ offline, message, onRetry, title = "We couldn't load this plan" }: { offline: boolean; message: string; onRetry: () => void; title?: string }) {
+export function ProblemBlock({ offline, message, onRetry, title }: { offline: boolean; message: string; onRetry: () => void; title?: string }) {
   return (
     <section className="c-wrap c-narrow nt-state" role="alert" data-state={offline ? "offline" : "error"}>
       <span className="tn-state-icon tn-state-icon-error" aria-hidden><Icon name={offline ? "wifi-slash" : "warning-circle"} size={28} weight="fill" /></span>
-      <Text variant="title-2" as="h2">{offline ? "You're offline" : title}</Text>
+      <Text variant="title-2" as="h2">{title ?? (offline ? "You're offline" : "We couldn't load this plan")}</Text>
       <Text variant="body" color="text-2" as="p">{offline ? message : message === GENERAL ? SAFE : `${message} ${SAFE}`}</Text>
       <Button size="sm" onClick={onRetry}>Try again</Button>
     </section>

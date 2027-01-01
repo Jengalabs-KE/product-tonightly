@@ -20,7 +20,7 @@ import Link from "next/link";
 import { Button, Chip, ChipRow, Icon, Notice, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { clock, dayLabel } from "@/src/consumer/lib/format";
-import { DEFAULT_TRAVEL_MIN, TRAVEL_CHOICES, hasEnded, isOff, isOut, isOver, isPastPhase, phaseLine, whoLine, type NightCard, type NightPhase } from "./card";
+import { DEFAULT_TRAVEL_MIN, TRAVEL_CHOICES, hasEnded, isOff, isOut, isOver, isPastPhase, phaseLine, whoLine, type CardVenue, type NightCard, type NightPhase } from "./card";
 import { directionsUrl, googleCalendarUrl, rideLinks, sharePlanMessage, shareTripMessage, smsUrl, telUrl, whatsappShareUrl, whatsappToUrl } from "./links";
 import { askOffer } from "./load";
 import { Section } from "./parts";
@@ -86,6 +86,32 @@ function Fold({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** The ways home, and the words for somebody you trust. They need nothing from the plan: without it `venue` is null. */
+export function GoingHome({ venue, from }: { venue: CardVenue | null; from: string | null }) {
+  const tripText = shareTripMessage(venue?.name ?? null, from);
+  return (
+    <Section id="goinghome" title="Going home" note="Pick a ride. Set where you're going in the app: Plansy never asks where you live.">
+      <div className="nt-actions" data-testid="going-home">
+        {rideLinks(venue, { home: true }).map((r) => (
+          <ButtonLink key={r.key} href={r.url} external variant="secondary" size="sm" icon="car-simple">{`Open ${r.label}`}</ButtonLink>
+        ))}
+      </div>
+      <div className="c-stack nt-tight" style={{ marginTop: "1rem" }} data-testid="share-trip">
+        <Text variant="label" as="h3">Share my trip</Text>
+        <Text variant="caption" color="muted" as="p">Tell someone you trust you&apos;re on your way home. It goes from your own WhatsApp or texts.</Text>
+        <div data-testid="share-trip-text"><Text variant="caption" as="p">{tripText}</Text></div>
+        <div className="nt-actions">
+          <ButtonLink href={whatsappShareUrl(tripText)} external variant="secondary" size="sm" icon="whatsapp-logo">Send on WhatsApp</ButtonLink>
+          <ButtonLink href={smsUrl(null, tripText)} variant="secondary" size="sm" icon="device-mobile">Send a text</ButtonLink>
+        </div>
+      </div>
+      <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem" }}>
+        Plansy doesn&apos;t share where you are and tells nobody by itself. For live location, use the ride app&apos;s own &quot;share trip&quot; or WhatsApp.
+      </Text>
+    </Section>
+  );
+}
+
 export function NightView(p: NightViewProps) {
   const { card, phase } = p;
   const v = card.venue;
@@ -104,7 +130,6 @@ export function NightView(p: NightViewProps) {
   const nameOf = (id: string) => (id === card.myId ? "You" : card.people.find((x) => x.id === id)?.name ?? "A friend");
   const me = card.people.find((x) => x.me);
   const shareText = sharePlanMessage(card, me?.name ?? null, over);
-  const tripText = shareTripMessage(v?.name ?? null, me?.name ?? null);
   const cal = googleCalendarUrl(card);
   const live = p.savedNote === null;
   const canSend = p.canSend ?? live;
@@ -162,8 +187,8 @@ export function NightView(p: NightViewProps) {
   );
   const failed = (at: NightViewProps["tapErrorAt"]) => (p.tapError && p.tapErrorAt === at ? <Notice key={p.tapErrors} tone="error">{p.tapError}</Notice> : null);
   // The venue's own numbers. Until 6am they are right under "I'm home safe", also with no connection.
-  // Always with the day: this can be sent days before, or after.
-  const talk = `we ${over ? "had" : "have"} a plan with you${card.startMs !== null ? ` on ${dayLabel(card.startMs, card.tz)}` : ""}.${over ? "" : " Could you confirm?"}`;
+  // Always with the day: this can be sent days before, or after. From the planned end there is nothing left to confirm.
+  const talk = `we ${over ? "had" : "have"} a plan with you${card.startMs !== null ? ` on ${dayLabel(card.startMs, card.tz)}` : ""}.${ended ? "" : " Could you confirm?"}`;
   // Not read yet, and none kept: the room is there, with why, so that nothing moves when they come.
   const numbersLate = !!v && !calledOff && !!card.placeLate && !v.phone && !v.whatsapp;
   const venueNumbers = numbersLate ? (
@@ -171,7 +196,7 @@ export function NightView(p: NightViewProps) {
   ) : v && !calledOff && (v.phone || v.whatsapp) ? (
     <>
       {v.phone ? <ButtonLink href={telUrl(v.phone)} variant="secondary" size="sm" icon="device-mobile">Call the venue</ButtonLink> : null}
-      {v.whatsapp ? <ButtonLink href={whatsappToUrl(v.whatsapp, `Hi ${v.name}, ${talk}`)} external variant="secondary" size="sm" icon="whatsapp-logo">Message the venue</ButtonLink> : null}
+      {v.whatsapp ? <ButtonLink data-same="message-venue" href={whatsappToUrl(v.whatsapp, `Hi ${v.name}, ${talk}`)} external variant="secondary" size="sm" icon="whatsapp-logo">Message the venue</ButtonLink> : null}
     </>
   ) : null;
   const lost = !!p.marksError && live;
@@ -287,27 +312,7 @@ export function NightView(p: NightViewProps) {
     </Section>
   );
 
-  const home = safetyFirst ? (
-    <Section key="goinghome" id="goinghome" title="Going home" note="Pick a ride. Set where you're going in the app: Plansy never asks where you live.">
-      <div className="nt-actions" data-testid="going-home">
-        {rideLinks(v, { home: true }).map((r) => (
-          <ButtonLink key={r.key} href={r.url} external variant="secondary" size="sm" icon="car-simple">{`Open ${r.label}`}</ButtonLink>
-        ))}
-      </div>
-      <div className="c-stack nt-tight" style={{ marginTop: "1rem" }} data-testid="share-trip">
-        <Text variant="label" as="h3">Share my trip</Text>
-        <Text variant="caption" color="muted" as="p">Tell someone you trust you&apos;re on your way home. It goes from your own WhatsApp or texts.</Text>
-        <div data-testid="share-trip-text"><Text variant="caption" as="p">{tripText}</Text></div>
-        <div className="nt-actions">
-          <ButtonLink href={whatsappShareUrl(tripText)} external variant="secondary" size="sm" icon="whatsapp-logo">Send on WhatsApp</ButtonLink>
-          <ButtonLink href={smsUrl(null, tripText)} variant="secondary" size="sm" icon="device-mobile">Send a text</ButtonLink>
-        </div>
-      </div>
-      <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem" }}>
-        Plansy doesn&apos;t share where you are and tells nobody by itself. For live location, use the ride app&apos;s own &quot;share trip&quot; or WhatsApp.
-      </Text>
-    </Section>
-  ) : null;
+  const home = safetyFirst ? <GoingHome key="goinghome" venue={v} from={me?.name ?? null} /> : null;
 
   const travel = card.startMs !== null && !ended && (phase !== "on" || onTheWay) && !calledOff && !isOff(card) ? (
     <Section key="travel" id="travel" title="How long to get there?" note={`We use it for "leave now". Until you say, we use ${DEFAULT_TRAVEL_MIN} minutes.`}>

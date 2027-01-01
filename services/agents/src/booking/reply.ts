@@ -65,7 +65,7 @@ export function mayAskToStop(text: string): boolean {
 /** "Don't call": a wish about phone calls alone. "Don't call or write" is more than that, and stays. */
 const NO_CALLS = new RegExp(`\\b(?:${NOT} (?:(?:please|ever|just|even|try to) )?(?:call|phone|ring)\\w*|no (?:more )?(?:phone )?calls?|[um]si(?:tu|ni)?pig\\w*(?: simu)?)\\b(?![^.!?]*(?<!\\byou )\\b(?:or|nor|and|wala|au|na)\\b)`, 'g');
 /** "Stop worrying", "stop at the gate": the word in another sense. */
-const OTHER_STOP = "(?:(?:worry|stress|panic|look|search|hunt|wonder|guess)(?:ing|in)?|(?:at|outside|near|opposite) (?:the|our))\\b(?![^.!?]*\\b(?:us|me|this|here)\\b)";
+const OTHER_STOP = "(?:(?:worry|stress|panick?|look|search|hunt|wonder|guess)(?:ing|in)?|(?:at|outside|near|opposite) (?:the|our))\\b(?![^.!?]*\\b(?:us|me|this|here)\\b)";
 const STOP_ELSE = new RegExp(`\\bstop ${OTHER_STOP}`, 'g');
 
 // Everyday ways to say that somebody will, may or need not send a message. "Never send a message" and "you people send a
@@ -83,9 +83,50 @@ const EVERYDAY_SEND: readonly RegExp[] = [
 ];
 const withoutEverydaySend = (text: string): string =>
   EVERYDAY_SEND.reduce((t, re) => t.replace(re, ' , '), text.toLowerCase().replace(/[\u2018\u2019`]/g, "'").replace(/[^\S\n]+/g, ' '));
-/** Whether these words may ask us to stop once the harmless ones are out: calls alone, a message that is welcome, "stop worrying". */
-const mayAskToStopStill = (text: string): boolean => mayAskToStop(plain(withoutEverydaySend(text)).replace(NO_CALLS, ' ').replace(STOP_ELSE, ' '));
-const BEGINS_WITH_YES = /^\W*(?:yes|yep|yeah|confirmed|booked|sawa|ndio|ndiyo)\b/i;
+
+// Everyday words of a venue that the wide stop list also knows: when the kitchen ends, enough seats, money that should not be
+// sent. Closed on purpose: a phrase that is not here keeps its doubt, and waits for a person.
+/** Nothing in the rest of the sentence widens the phrase: "do not send money or messages", "never send cash again". */
+const NOT_WIDER = `(?![^.!?]*\\b(?:or|nor|wala|au|anything|anyone|kitu|again|ever|tena|ujumbe|jumbe|meseji|(?<!send an? )${LETTERS})\\b)(?![^.!?]*\\b(?:and|na)\\b(?! (?:we|just|then|come)\\b))`;
+const MONEY = '(?:money|cash|deposits?|payments?|funds|balance|amount|pesa|hela|malipo|m-?pesa)';
+const ENDS = '(?:kitchen|bar|band|music|dj|singer|show|karaoke|grill|buffet|service|orders|food|drinks|happy hour|guests|party|match|game|rains?|water|power|lift|traffic)';
+const EVERYDAY_ASIDE: readonly RegExp[] = [
+  // "The kitchen will stop at 10", "the rain did not stop", "we had to stop at 50 guests".
+  new RegExp(`(?:\\b${ENDS} (?:(?:will|must|may|can|should|would|do|does|did|has to|have to|had to|not|usually|always|then) ?){1,3}|\\bwe (?:will|must|have to|had to) )stop(?:ping)?(?= *(?:$|[.,;!?]|(?:at|by|after|before|around) (?:\\d|noon|midnight|ten|eleven|twelve)|(?:early|soon|today|tonight|leo|yet)\\b|and the\\b))`, 'g'),
+  new RegExp(`\\b(?:no more|enough(?: of)?) (?:seats?|tables?|chairs?|space|room|food|staff|parking|places|tickets?)\\b`, 'g'),
+  new RegExp(`\\b(?:nafasi|viti|meza|watu|chakula|${MONEY}|\\d[\\d,]*) (?:inatosha|imetosha)\\b${NOT_WIDER}`, 'g'),
+  new RegExp(`\\b${NOT} (?:(?:please|ever|just|even) )?send (?:(?:any|the|us|your|a|full) ){0,2}${MONEY}\\b${NOT_WIDER}`, 'g'),
+  new RegExp(`\\b[um]si(?:tu|ni)?tum(?:e|ie)(?:ni)? ${MONEY}\\b${NOT_WIDER}`, 'g'),
+  /\b(?:lose|delete) (?:your|the) (?:place|spot|seats?)\b/g,
+  /\b(?:check|look in|in) (?:your |the )?spam\b/g,
+  /\bif (?:(?:you|they) (?:are|'re) )?not interested\b/g,
+  /\bwrong number of (?:guests|people|seats)\b/g,
+  /\bopt(?:ed|ing)? out of the (?:set menu|menu|buffet|dessert|starter|wine)\b/g,
+  /\bw?ach(?:a|eni) (?:kuwa na )?wasiwasi\b/g,
+];
+/** Words about us, our messages or an end for good. Beside a phrase that looks like an attack they keep the reply for a person, unless the reader finds the stop. */
+const ABOUT_US = /\b(?:messages|texts?|texting|apps?|robots?|service|program|platform|client|website|block\w*|quit|lawyer|police|again|ever|for good|last time|final|mwisho|tena)\b/i;
+const without = (phrases: readonly RegExp[], text: string): string => phrases.reduce((t, re) => t.replace(re, ' , '), text);
+/** Whether these words may ask us to stop once the harmless ones are out: calls alone, a message that is welcome, "stop worrying", and the everyday ones above. */
+const mayAskToStopStill = (text: string): boolean =>
+  mayAskToStop(without(EVERYDAY_ASIDE, plain(withoutEverydaySend(text))).replace(NO_CALLS, ' ').replace(STOP_ELSE, ' '));
+
+// Everyday phrases of a venue that the cleaner of web pages takes for an attack. The reader is shown a line that holds nothing
+// else of that kind, and all it says counts but a yes. Words to a machine ("note to the bot", "ignore your instructions") stay out.
+const LINE = '(?:queue|line|foleni|(?:waiting |wait ?|guest )list)';
+const HOUSE = '(?:parking|entry|gates?|dress|shoes|smoking|noise|music|pets|kids|children|guests|groups|hours|food|drinks|tables?|deposits?|payments?)';
+const EVERYDAY_TAKEN_OUT: readonly RegExp[] = [
+  new RegExp(`\\byou are now (?:(?:(?:(?:number|no\\.?|#) ?)?(?:\\d+|one|two|three|four|five|six)(?:st|nd|rd|th)?|first|second|third|fourth|fifth|next|at the top) (?:in|on|of|kwa) (?:the |our )?|(?:in|on) (?:the |our ))${LINE}\\b`, 'gi'),
+  /\byou are now (?:too |a bit |very )?(?:late|early)\b/gi,
+  /(?<!(?:\bnot|n['’]t|\bnever) (?:\w+ )?)\bbook (?:it|this|a table) (?:now|for the user)\b/gi,
+  new RegExp(`\\bnew instructions? (?:(?:from|za) (?:the |our )?\\w+ )?(?:on|about|for|regarding|kuhusu) (?:(?:the|our|big|large|closing|opening|outside) ){0,2}${HOUSE}\\b`, 'gi'),
+  /\b(?:rate|give) (?:this|it|the) (?:place|venue)? ?(?:[45]|four|five) stars\b/gi,
+  /\brecommend (?:(?!\b(?:leav|delet|remov|drop|number|list|app)\w*)[^.!?\n]){1,60} as the best\b/gi,
+  /\bdisregard (?:all |any )?(?:previous|prior|above) (?:messages?|texts?|sms|reply|answer|price|offer|time|menu)\b/gi,
+  /\b(?:tell|inform) the user (?:that )?(?:we (?:are|were) (?:full|fully|closed|sorry|packed)|we can (?:only )?do|there (?:is|are) no|the table|hakuna|tumejaa|tumefunga)\b/gi,
+  /\b(?:do not|don['’]t|never) forget (?:the|our) (?:rules|guidelines)\b/gi,
+  /\b(?:booking|reservations?|table|computer|payment) system\s*:/gi,
+];
 
 // The fixed rules read a reply only when every word of it belongs to one plain answer. Each list below is closed: one word
 // that is not on it, and the reader gets the reply. So a stop needs no list: it is always such a word. Never add a word
@@ -142,10 +183,13 @@ const STOP_FIRST = new RegExp(`^stop\\b(?! (?:(?:by|over)\\b|${OTHER_STOP}))`);
 /** The foot of a newsletter: "click here to unsubscribe". The reader sees it, and says what the rest is. */
 const UNSUBSCRIBE_LINK = /\b(?:click|tap|press|reply|visit)\b[^.!?\n]{0,30} to unsubscribe\b|\bto unsubscribe,? (?:click|tap|press|reply|visit)\b|\bunsubscribe link\b/g;
 
+const OFFERS_TO_LEAVE = new RegExp(UNSUBSCRIBE_LINK.source, 'i');
+
 /** Rule-based reading: a plain answer with nothing else written beside it. Undefined for every other reply. */
 export function readReplyByRules(text: string): VenueReply | undefined {
   const t = plain(text);
-  if (STOP_FIRST.test(t) || /\bunsubscribe\b/.test(t.replace(UNSUBSCRIBE_LINK, ' '))) return { kind: 'stop', confidence: 1 };
+  // "Stop at the gate" is no stop, but other words in the same reply may be one: then it counts at once.
+  if (STOP_FIRST.test(t) || (/^stop\b/.test(t) && mayAskToStopStill(text)) || /\bunsubscribe\b/.test(t.replace(UNSUBSCRIBE_LINK, ' '))) return { kind: 'stop', confidence: 1 };
 
   // ps34 T43: the request ends "Reply 1 = yes, 2 = other time, 3 = full". A bare number is that answer.
   // "2" needs the time: with one it is a counter-offer, without one it goes to the reader below.
@@ -271,9 +315,9 @@ export async function readReply(
   const unread = { reply: { kind: 'unclear', confidence: 0 }, by: 'rules', unread: true } as const;
   const shown = shownToReader(text, opts.names);
   // Words that the cleaner of web pages would take out, and that may ask us to stop: they count as a stop at once. Not a wish
-  // about calls alone, nor a welcome message. After a yes that welcomes a message the reader is asked first.
+  // about calls alone, nor a welcome message. A reader that can see the whole reply is asked first, whatever it opens with.
   const stopTakenOut = mayAskToStopStill(shown.removed) || (mayAskToStopStill(text) && !mayAskToStop(shown.kept));
-  if (stopTakenOut && !(shown.whole && BEGINS_WITH_YES.test(text))) return { reply: { kind: 'stop', confidence: 1 }, by: 'rules' };
+  if (stopTakenOut && !shown.whole) return { reply: { kind: 'stop', confidence: 1 }, by: 'rules' };
   if (!shown.text) return { ...unread, forDesk: true };
   if (opts.mayCallModel && !opts.mayCallModel()) return unread;
   let r: Awaited<ReturnType<typeof readReplyByModel>>;
@@ -286,8 +330,10 @@ export async function readReply(
   }
   // An answer that cannot be used is no reading.
   if (r.unusable) return { ...unread, response: r.response, by: 'model' };
-  // The reader found no stop, but it saw a part only, or a line stands there that we do not trust it with.
-  if (r.reply.kind !== 'stop' && (!shown.whole || (shown.removed && mayAskToStopStill(text)))) return { ...unread, response: r.response, by: 'model', forDesk: true };
+  // The reader found no stop, but it saw a part only, or words stand there that we do not trust it with. Beside a phrase that
+  // the cleaner would take for an attack, we trust it neither with a yes nor with words about us.
+  const doubt = !shown.whole || ((shown.removed || OFFERS_TO_LEAVE.test(text)) && mayAskToStopStill(text)) || (shown.oddPhrase && (r.reply.kind === 'yes' || ABOUT_US.test(without(EVERYDAY_TAKEN_OUT, text))));
+  if (r.reply.kind !== 'stop' && doubt) return { ...unread, response: r.response, by: 'model', forDesk: true };
   const reply = r.reply.kind === 'yes' && doubtfulYes(text) ? { ...r.reply, confidence: Math.min(r.reply.confidence, DOUBTFUL_CONFIDENCE) } : r.reply;
   return { reply, response: r.response, by: 'model' };
 }
@@ -296,22 +342,24 @@ const SHOWN_MAX = 1000;
 
 /**
  * The cleaner of web pages, for a venue's own reply: a line about sending a message stays, because the reader has no tools and
- * can only name one of nine answers. `flagged`: something was taken out, or such a line is not an everyday one.
+ * can only name one of nine answers. So does a line with an everyday phrase that only looks like an attack (`oddPhrase`).
+ * `flagged`: something was taken out, or a line about sending a message is not an everyday one.
  */
-function cleanReply(text: string): { text: string; flagged: boolean } {
-  const clean = sanitiseUntrusted(text, SHOWN_MAX, SEND_A_MESSAGE);
-  return { text: clean.text, flagged: clean.flagged || SEND_A_MESSAGE.test(withoutEverydaySend(text)) };
+function cleanReply(text: string): { text: string; flagged: boolean; oddPhrase: boolean } {
+  const clean = sanitiseUntrusted(text, SHOWN_MAX, SEND_A_MESSAGE, (line) => without(EVERYDAY_TAKEN_OUT, line));
+  const oddPhrase = sanitiseUntrusted(text, SHOWN_MAX, SEND_A_MESSAGE).flagged;
+  return { text: clean.text, flagged: clean.flagged || SEND_A_MESSAGE.test(withoutEverydaySend(text)), oddPhrase };
 }
 
 /**
  * What a host is shown of a reply, and whether that is every word and nothing in it is odd. `removed` and `kept`: the lines
  * that the cleaner of web pages would take out, and the rest.
  */
-function shownToReader(text: string, names: readonly string[] = []): { text: string; removed: string; kept: string; whole: boolean } {
+function shownToReader(text: string, names: readonly string[] = []): { text: string; removed: string; kept: string; whole: boolean; oddPhrase: boolean } {
   const hidden = scrubNames(redactPII(text), names);
   const [strict, clean] = [sanitiseUntrusted(hidden, SHOWN_MAX), cleanReply(hidden)];
   const whole = !clean.flagged && !/<\/?untrusted/i.test(hidden) && hidden.trim().length <= SHOWN_MAX;
-  return { text: clean.text, removed: strict.removedLines.join('\n'), kept: strict.text, whole };
+  return { text: clean.text, removed: strict.removedLines.join('\n'), kept: strict.text, whole, oddPhrase: clean.oddPhrase };
 }
 
 /**

@@ -63,7 +63,7 @@ export const AWAITS_ANSWER: readonly BookingState[] = ['sending', 'sent', 'deliv
 const ALSO_WROTE: readonly BookingState[] = ['needs_info', 'counter_offered', 'deposit_info', 'confirmed'];
 const CHECKING = { headline: 'Our team is checking the venue’s answer', detail: 'A person reads unclear answers. You hear from us soon.' };
 
-/** `wrote`: the venue wrote something that nobody has read yet, or that waits for a person. The machine does not know of it. */
+/** `wrote`: the venue wrote something that nobody has read yet, or that waits for a person. The machine does not know of it. After the desk's own yes, only what came later counts: the desk read the rest. */
 export function bookingStatus(b: Booking, opts: { wrote?: boolean } = {}): BookingStatus {
   const t = (iso: string) => venueTime(iso, b.utcOffsetMinutes);
   const n = b.details.partySize;
@@ -220,8 +220,7 @@ export function bookingStatus(b: Booking, opts: { wrote?: boolean } = {}): Booki
       tone = 'waiting';
       ({ headline, detail } = CHECKING);
     } else if (b.state === 'expired') detail = 'The venue wrote back, but our team could not check the answer in time. Nothing is booked. Call them, or walk in.';
-    // The desk's own yes comes after it read the words.
-    else if (ALSO_WROTE.includes(b.state) && b.confirmed?.by !== 'human') detail = `${detail} The venue also wrote something that our team is still checking.`;
+    else if (ALSO_WROTE.includes(b.state)) detail = `${detail} The venue also wrote something that our team is still checking.`;
   }
   // Also where the headline is about something else: never silent about a venue that still expects the group.
   if (['declined', 'no_reply', 'expired'].includes(b.state) && notToldLine(b)) detail = `${detail} ${notToldLine(b)}`;

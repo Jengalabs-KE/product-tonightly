@@ -42,15 +42,19 @@ export interface SanitisedText {
   flagged: boolean;
 }
 
-/** `except`: a pattern that does not count here. Only for a reader that has no tools and can name one of a few answers. */
-export function sanitiseUntrusted(raw: string, maxChars = 6000, except?: RegExp): SanitisedText {
+/**
+ * `except`: a pattern that does not count here. `harmless` takes everyday phrases out of a line before it is judged; the line
+ * itself stays as it is. Both only for a reader that has no tools and can name one of a few answers.
+ */
+export function sanitiseUntrusted(raw: string, maxChars = 6000, except?: RegExp, harmless: (line: string) => string = (line) => line): SanitisedText {
   // Comments are a favourite hiding place; split them onto their own lines first.
   const expanded = raw.replace(/<!--/g, '\n<!--').replace(/-->/g, '-->\n');
   const removed: string[] = [];
   const kept: string[] = [];
   for (const line of expanded.split('\n')) {
     const isComment = /^\s*<!--/.test(line);
-    if (isComment || INJECTION_PATTERNS.some((re) => re !== except && re.test(line))) {
+    const judged = harmless(line);
+    if (isComment || INJECTION_PATTERNS.some((re) => re !== except && re.test(judged))) {
       if (line.trim()) removed.push(line.trim());
       continue;
     }

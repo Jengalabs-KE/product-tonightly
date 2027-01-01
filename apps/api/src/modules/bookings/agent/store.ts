@@ -408,7 +408,18 @@ async function heldByPause(tx: Tx, row: AgentRow): Promise<string | null> {
 
 /** The booking as one person sees it, with any hand-off (desk or new organiser). */
 export async function presentBooking(tx: Tx, row: AgentRow, isOrganiser: boolean) {
-  return bookingOut(row, isOrganiser, await handoffView(tx, row, isOrganiser), await movedLine(tx, row, isOrganiser), await heldByPause(tx, row), await venueWrote(tx, row.id));
+  return bookingOut(row, isOrganiser, await handoffView(tx, row, isOrganiser), await movedLine(tx, row, isOrganiser), await heldByPause(tx, row), await wroteForScreen(tx, row));
+}
+
+/** The same, for the screen. A venue that wrote and was not read before the end still wrote, also when its words are read later. After the desk's own yes only later words count. */
+async function wroteForScreen(tx: Tx, row: AgentRow): Promise<boolean> {
+  const { confirmed, venueAnswered } = row.agentMemory;
+  const ended = row.state === "expired" && !venueAnswered;
+  const deskYes = row.state === "confirmed" && confirmed?.by === "human" ? confirmed.at : null;
+  if (!ended && !deskYes) return venueWrote(tx, row.id);
+  const [w] = await tx`select 1 from public.booking_messages where booking_id = ${row.id} and direction = 'inbound'
+                          and (${ended} or (parsed_answer is null and created_at > ${deskYes ?? new Date().toISOString()}::timestamptz)) limit 1`;
+  return Boolean(w);
 }
 
 /** Whether the venue wrote something in this request that nobody has read, or that waits to be acted on. The desk was asked. */

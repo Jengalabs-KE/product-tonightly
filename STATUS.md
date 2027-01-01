@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: Today on the website after midnight (pxu3-fix2)
+
+Between midnight and 5am, "Tomorrow" on the website now starts at 5am of the coming day, so that day's events in "Our picks" are under a button. When the chosen day leaves events out, one line names them and links to the week's events. No server code, no database step, no new package. See `.handover/pxu3-fix2-r1.md`.
+
 ## 30 Dec 2026: phone tests that no longer fail by chance (pxsteady1)
 
 Tests of the phone app only. Where a test waited up to a second for a page to draw, it now waits for the thing itself: asked, answered, drawn. With every turn 100 ms late 9 of these tests were red before and none is now; where the app itself is late they are as strict as before. No app code, no setting, no saved picture and no new package. See `.handover/pxsteady1-fix2.md` and `.review/pxsteady1-r3.md`.

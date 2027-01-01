@@ -1,4 +1,4 @@
-// pf22: "Report a problem", "Claim this page" and "Get tickets" on the place and event pages, against
+// pf22: "Report a problem", "Claim it" and "Get tickets" on the place and event pages, against
 // the real API on the made-up Nairobi. Runs light on the desktop and dark on the low-end phone.
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync, statSync } from "node:fs";
@@ -56,7 +56,7 @@ test.describe("report, claim and tickets", () => {
     await expect(report.getByRole("button", { name: "Send report" })).toHaveCount(0);
     await report.getByRole("button", { name: "Not now" }).click();
 
-    await page.getByRole("button", { name: /Claim this page/ }).click();
+    await page.getByRole("button", { name: /Claim it/ }).click();
     const claim = page.getByRole("dialog", { name: /^Claim / });
     await expect(claim.getByText("Sign in with your own phone number")).toBeVisible();
     await expect(claim.getByRole("button", { name: "Send request" })).toHaveCount(0);
@@ -83,7 +83,7 @@ test.describe("report, claim and tickets", () => {
     const id = places()[info.project.name === "desktop" ? 4 : 5]!.id as string;
     await signInAsMember(page, `/places/${id}`);
     await openPlace(page, id);
-    await page.getByRole("button", { name: /Claim this page/ }).click();
+    await page.getByRole("button", { name: /Claim it/ }).click();
     const sheet = page.getByRole("dialog", { name: /^Claim / });
     const send = sheet.getByRole("button", { name: "Send request" });
     await sheet.getByLabel("Website or social page of the place").fill("localhost");
@@ -95,7 +95,7 @@ test.describe("report, claim and tickets", () => {
     await expect(sheet.getByText("Request received. A person checks it before anything changes.")).toBeVisible();
     // Still not claimed: the page offers it as before.
     await page.reload();
-    await expect(page.getByRole("button", { name: /Claim this page/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Claim it/ })).toBeVisible();
   });
 
   test("an event with a real ticket link opens the organiser's page; the report sheet knows it is an event", async ({ page, request }) => {

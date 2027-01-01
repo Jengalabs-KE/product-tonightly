@@ -2,7 +2,8 @@
 // The saved markup under __snapshots__ was written from that page as it stood on main (761daea1), before the
 // setting check went in, with this same faked API. The saved markup was rewritten for two changes made on
 // purpose: the added "Everyday" chip, and the quick chip row (open now, distance, price, rating, vibes)
-// under the search box. So a pass here means a visitor sees no other change. Chip tests: chips.test.tsx.
+// under the search box; and for the repair of the page after the design review (two rows of controls, twelve cards at
+// a time, no empty blocks). So a pass here means a visitor sees no other change. Chip tests: chips.test.tsx.
 import { ApiCallError } from "@tonightly/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { prerender } from "react-dom/static";
@@ -193,9 +194,9 @@ describe("/explore, the unfiltered list, shows Trending now", () => {
     expect(api.calls.find((c) => c.name === "getTrending")?.query).toMatchObject({ kind: "place" });
   });
 
-  it("a cold start is an honest empty state; an API without the route shows nothing", async () => {
+  it("a cold start and an API without the route show nothing", async () => {
     api.trending = "empty";
-    expect(await resolved({})).toContain("No events are trending yet.");
+    expect(await resolved({})).not.toContain("Trending now");
     api.trending = "off";
     expect(await resolved({})).not.toContain("Trending now");
   });

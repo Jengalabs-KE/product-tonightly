@@ -64,7 +64,7 @@ describe("words the search cannot read (m1)", () => {
 
 describe("a very long word (m2)", () => {
   it("may break anywhere in the heading", () => {
-    expect(draw(s({ q: "x".repeat(120) }), ready())).toMatch(/<h1 style="overflow-wrap:anywhere"/);
+    expect(draw(s({ q: "x".repeat(120) }), ready())).toMatch(/<h1 [^>]*style="overflow-wrap:anywhere"/);
   });
 });
 

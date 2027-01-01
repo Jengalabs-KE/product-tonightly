@@ -114,7 +114,7 @@ describe("/explore with chips", () => {
     const html = await page({ open: "1", vibe: "chill", area: "Westlands" });
     expect(searchCall()?.query).toMatchObject({ openNow: "true", vibes: "chill", radiusKm: 3, kinds: "place" });
     expect(api.calls.map((c) => c.name)).not.toContain("searchPlaces");
-    expect(html).toMatch(/data-selected="true" href="[^"]*">Open now</);
+    expect(html).toMatch(/data-selected="true" href="[^"]*">(?:<span class="tn-icon.*?<\/span>)?Open now</);
     expect(html).toMatch(/data-selected="true" href="[^"]*">Chill</);
     expect(html).not.toMatch(/data-selected="true" href="[^"]*">Rated 4\+</);
     expect(html).toContain("1 place matches, best first");
@@ -144,7 +144,7 @@ describe("/explore with chips", () => {
 
   it("says so when the listings are down", async () => {
     api.down = true;
-    expect(await page({ open: "1" })).toContain("We can&#x27;t reach our listings right now.");
+    expect(await page({ open: "1" })).toContain("We couldn&#x27;t load the places");
   });
 
   it("a page with chips is not indexed", () => {

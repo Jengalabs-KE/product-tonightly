@@ -1,6 +1,6 @@
 # Review pxyear1, round 1 of 1: tests that depend on the calendar year
 
-Reviewed commit: b7451a8be (`origin/claude/year-boundary-clock-fixes-f32kzi`) against 5b926ee8f (`origin/oracle/pxL2-land`)
+Reviewed commit: b7451a8be (the pxyear1 branch) against 5b926ee8f (the pxL2 landing branch)
 Blockers: 0
 Majors: 0
 Minors: 2 (both were there before this change; neither is in the reviewed lines)

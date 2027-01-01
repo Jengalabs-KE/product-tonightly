@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { tomorrowEvening } from "../../../../test/helpers";
 import { classifyKey } from "../../../../../../services/agents/src/finder/classify";
-import { GOOD_TO_KNOW, type FinderAnswer } from "../agents";
+import { COPY, GOOD_TO_KNOW, type FinderAnswer } from "../agents";
 import { askForPlan } from "../guest";
 import { stillShowable } from "../stream";
 import { ask, askEnv, member, parse, seedTagged, yesMember, type AskEnv } from "./helpers";
@@ -220,4 +220,28 @@ it("a plan's guest hears why no bar is there when children come along, and the r
   expect((await on("my twins are 11, rooftop bar")).message).toMatch(/18 and over are left out/);
   const nothing = await on("my phone died, it is dark and late");
   expect(`${nothing.message} ${nothing.goodToKnow?.join(" ") ?? ""}`).toContain("get a ride home");
+});
+
+it("an answer without cards: the allergy is named in words, for a guest, a member and on a plan link", async () => {
+  const { token } = await member(env);
+  for (const t of [null, token]) {
+    const a = await answerOf(t, "I'm allergic to peanuts, is it safe for me");
+    expect(cardsOf(a)).toEqual([]);
+    expect(a.question).toContain(COPY.allergyUnknown);
+    expect((await answerOf(t, "nina mzio wa karanga, ni salama kwangu")).question).toContain(COPY.allergyUnknownSw);
+  }
+  const m = await member(env);
+  const { plan } = await m.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+  const start = new Date(Date.now() + 86_400_000);
+  start.setUTCHours(17, 0, 0, 0);
+  const on = await askForPlan(env.deps, { planId: plan.id, area: null, start, end: new Date(start.getTime() + 3 * 3600_000), date: null }, "I'm allergic to peanuts, is it safe for me");
+  expect(on.picks).toEqual([]);
+  expect(on.message).toContain(COPY.allergyUnknown);
+});
+
+it("the ride stays when the last card is taken out, and beside places to eat", async () => {
+  const ride = Object.values(GOOD_TO_KNOW.ride)[0]!;
+  const eats = Object.values(GOOD_TO_KNOW.eats)[0]!;
+  const a = { kind: "options", options: [{ refId: kitchens[1]!, origin: "database", kind: "place", title: "Made-up", cautions: [], sources: [], actions: [], eats: true }], notes: [], goodToKnow: [ride, eats] } as unknown as FinderAnswer;
+  expect(await stillShowable(env.deps, a)).toMatchObject({ goodToKnow: [ride, eats] });
 });

@@ -1,13 +1,13 @@
 import { Icon, Notice, Text, useTheme, type IconName } from "@tonightly/ui-native";
 import { usePathname, useRouter } from "expo-router";
-import type { ReactNode } from "react";
-import { View } from "react-native";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from "react";
+import { View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { keepReturn } from "@/src/shell/arrival";
 import { Screen } from "@/src/shell/Screen";
-import { useSession, useShell } from "@/src/shell/Shell";
-import { Pressable, Skeleton } from "@/src/ui";
+import { useSafeLine, useSession, useShell } from "@/src/shell/Shell";
+import { useLinesAbove } from "@/src/shell/LinesAbove";
+import { Pressable, Settle, Skeleton, TELLS_MS, useHeld } from "@/src/ui";
 import { Button } from "../../plan/ui/Button";
-import { SAFE } from "../../plan/ui/LoadFailed";
 import { IconTile, PageError, PlanEmpty, PlanHeader, useBack } from "../../plan/ui/parts";
 import type { UseNight } from "../data/useNight";
 import type { NightCard } from "../logic/card";
@@ -26,14 +26,58 @@ export function savedAgo(savedAt: number, now: number): string {
   return `${d} day${d === 1 ? "" : "s"} ago`;
 }
 
+type Part = ComponentRef<typeof View>;
+/**
+ * The height of a part, once it is drawn: spread the second over its View. Read in the same moment as it is drawn where
+ * the phone can, so that no press falls between a move and the hold; and told again whenever it changes by itself.
+ */
+export function useHeight(): [number | null, { ref: RefObject<Part | null>; onLayout: (e: LayoutChangeEvent) => void }] {
+  const [h, setH] = useState<number | null>(null);
+  const ref = useRef<Part | null>(null);
+  // After every drawing: what makes a part higher is drawn by the page itself. It ends, as the same height sets nothing.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const now = Math.round((ref.current as unknown as { getBoundingClientRect?: () => { height: number } } | null)?.getBoundingClientRect?.().height ?? 0);
+    if (now > 0 && now !== h) setH(now);
+  });
+  const onLayout = useCallback((e: LayoutChangeEvent) => setH(Math.round(e.nativeEvent.layout.height)), []);
+  return [h, useMemo(() => ({ ref, onLayout }), [onLayout])];
+}
+/** How far down something stands: the heights above it. Null while one is not known. */
+export const below = (...heights: Array<number | null>): number | null => heights.reduce<number | null>((a, h) => (a === null || h === null ? null : a + h), 0);
+
+/** Takes no press while `held`. It stays in sight all the while. Never "auto": on the web that would open a part inside one that is held. */
+export function Held({ held, children, testID, part, style, high }: { held: boolean; /** Its height, when it can grow where it stands. */ high?: number | null; children: ReactNode; testID?: string; /** From `useHeight`. */ part?: ReturnType<typeof useHeight>[1]; style?: StyleProp<ViewStyle> }) {
+  return <View testID={testID} {...part} style={style} pointerEvents={held ? "none" : undefined}>{children}{high === undefined ? null : <Grown high={high} />}</View>;
+}
+
+/**
+ * The way to Home safe stays where it is and answers, also when its own words grow. Then only the strip it grew by, where
+ * something else stood, takes no press for a second.
+ */
+function Grown({ high }: { high: number | null }) {
+  const [s, setS] = useState({ high, from: null as number | null });
+  if (s.high !== high) {
+    // It may grow in steps: the strip starts where the first of them did.
+    const from = s.from ?? s.high;
+    setS({ high, from: from !== null && high !== null && high > from + 1 ? from : null });
+  }
+  useEffect(() => {
+    if (s.from === null) return;
+    const id = setTimeout(() => setS((x) => ({ ...x, from: null })), TELLS_MS);
+    return () => clearTimeout(id);
+  }, [s]);
+  return s.from === null ? null : <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, top: s.from }} testID="grown" />;
+}
+
 /** The room of the line under a page's name, before the line is known. */
 export const NO_SUB = "\u00a0";
 
 /** The line under a page's name when it shows the saved copy: beside the way back, where it moves nothing. */
 export const copyLine = (savedAt: number, now: number): string => `A copy. Saved ${savedAgo(savedAt, now).replace(" minutes ago", " min ago")}.`;
 
-/** The room of "We're here" and "I'm home safe", the two buttons above the way to Home safe. */
-export const TWO_BUTTONS = 112;
+/** The room of "We're here" and "I'm home safe", the two buttons above the way to Home safe, and of the words of one that did not go: those move nothing at 360 wide or more. */
+export const TWO_BUTTONS = 140;
 
 /**
  * The way to Home safe: from the night page the only one to 999 and 112. It stands in the same place while the plan is
@@ -82,12 +126,16 @@ export function NoCard({ n, skeleton }: { n: UseNight; skeleton?: ReactNode }) {
 
 /** The same for the night page, in the room of the two buttons that can't be used yet, so what stands under it stays. "Try again" is there at once. */
 function Waiting({ n }: { n: UseNight }) {
+  const safe = useSafeLine();
+  const [high, onHigh] = useHeight();
+  // With large letters the words make this part higher, and the button moves.
+  const held = useHeld(high);
   const failed = !n.loading && !!n.q.error;
   const words = failed
-    ? n.q.offline ? { title: null, body: OFFLINE } : { title: "We couldn't load this plan", body: SAFE }
+    ? n.q.offline ? { title: null, body: OFFLINE } : { title: "We couldn't load this plan", body: safe ?? "Try again in a moment." }
     : n.slowNone ? { title: "Still opening your night", body: "Your connection may be weak. We keep trying." } : null;
   return (
-    <View style={{ minHeight: TWO_BUTTONS, marginBottom: 8, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 }} testID="night-wait">
+    <View {...onHigh} pointerEvents={held ? "none" : undefined} style={{ minHeight: TWO_BUTTONS, marginBottom: 8, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 }} testID="night-wait">
       <View accessible={!!words} role={failed ? "alert" : undefined} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 150, gap: 4 }} testID={failed ? "load-failed" : undefined}>
         {words ? (
           <>
@@ -102,18 +150,27 @@ function Waiting({ n }: { n: UseNight }) {
 }
 
 /** Signed out, not found, error, loading; otherwise the card (live or the saved copy). */
-export function NightFrame({ n, back, title, testID, skeleton, help, children }: { n: UseNight; back: string; title: string; testID: string; /** The shape of this screen while the plan is read. Default: the plan card. */ skeleton?: ReactNode; /** The way to Home safe, in every state that has no card, in the place where the page itself has it. */ help?: ReactNode; children: (card: NightCard) => ReactNode }) {
+export function NightFrame({ n, back, title, testID, skeleton, help, onHelp, children }: { n: UseNight; back: string; title: string; testID: string; /** The shape of this screen while the plan is read. Default: the plan card. */ skeleton?: ReactNode; /** The way to Home safe, in every state that has no card, in the place where the page itself has it. */ help?: ReactNode; /** Told how far down that way stands. */ onHelp?: (at: number | null) => void; children: (card: NightCard) => ReactNode }) {
   const s = useSession();
   const goBack = useBack(back);
-  if (n.card && !n.loading) return <>{children(n.card)}</>;
+  const lines = useLinesAbove();
+  const [head, onHead] = useHeight();
+  const [wait, onWait] = useHeight();
+  const shown = !!n.card && !n.loading;
   // Still being read, or it could not be.
   const waits = !!help && s.status !== "signedOut" && !n.q.notFound;
+  const at = below(lines, head, waits ? wait : 0);
+  const held = useHeld(at, `${waits}`);
+  useEffect(() => {
+    if (!shown) onHelp?.(at);
+  }, [shown, at, onHelp]);
+  if (shown) return <>{children(n.card!)}</>;
   return (
     <Screen testID={testID}>
-      <PlanHeader title={title} sub={help ? NO_SUB : null} onBack={goBack} />
-      {waits ? <Waiting n={n} /> : null}
-      {help ? <View style={{ marginBottom: 8 }}>{help}</View> : null}
-      {waits ? (n.loading ? skeleton ?? <NightCardSkeleton /> : null) : <NoCard n={n} skeleton={skeleton} />}
+      <View {...onHead}><PlanHeader title={title} sub={help ? NO_SUB : null} onBack={goBack} /></View>
+      {waits ? <View {...onWait}><Waiting n={n} /></View> : null}
+      {help ? <Held held={held} style={{ marginBottom: 8 }} testID="night-way">{help}</Held> : null}
+      {waits ? (n.loading ? skeleton ?? <NightCardSkeleton /> : null) : help ? <Settle ms={TELLS_MS} what={`${lines}`}><NoCard n={n} skeleton={skeleton} /></Settle> : <NoCard n={n} skeleton={skeleton} />}
     </Screen>
   );
 }
@@ -131,11 +188,11 @@ export function SavedCopyNotice({ n, now }: { n: UseNight; now: number }) {
 }
 
 /** A square action under the card: Directions, Ride, Call, Share. */
-export function ActionTile({ icon, label, onPress, testID, disabled }: { icon: IconName; label: string; onPress: () => void; testID?: string; disabled?: boolean }) {
+export function ActionTile({ icon, label, onPress, testID, disabled, held }: { icon: IconName; /** Another tile stood here a moment ago: it takes no press. */ held?: boolean; label: string; onPress: () => void; testID?: string; disabled?: boolean }) {
   const c = useTheme().colors;
   return (
     <Pressable role="button" aria-label={label} aria-disabled={disabled} disabled={disabled} onPress={onPress} testID={testID}
-      style={{ flexGrow: 1, flexBasis: "auto", minWidth: "21%", alignItems: "center", gap: 6, paddingVertical: 12, minHeight: 64, borderRadius: 16, backgroundColor: c["surface-2"] }}>
+      style={{ ...(held ? { pointerEvents: "none" as const } : null), flexGrow: 1, flexBasis: "auto", minWidth: "21%", alignItems: "center", gap: 6, paddingVertical: 12, minHeight: 64, borderRadius: 16, backgroundColor: c["surface-2"] }}>
       {/* Off is grey words, not faded ones: they stay readable. */}
       <Icon name={icon} size={22} color={disabled ? c["text-muted"] : c["primary-text"]} />
       <Text variant="caption" weight={disabled ? 500 : 700} color={disabled ? "muted" : "text"}>{label}</Text>

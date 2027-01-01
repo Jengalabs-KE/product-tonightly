@@ -10,9 +10,10 @@ import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
+import { useLinesAbove } from "@/src/shell/LinesAbove";
 import { useAnalytics, useShell } from "@/src/shell/Shell";
 import { formatPhone, normalisePhone } from "@/src/shell/phone";
-import { Appear, radius, Settle, Skeleton, TELLS_MS } from "@/src/ui";
+import { Appear, radius, Settle, SETTLE_MS, Skeleton, TELLS_MS, useHeld } from "@/src/ui";
 import { NotifyAsk } from "../../plan/ui/NotifyAsk";
 import { whatsappToUrl } from "../../plan/logic/invite";
 import { cardTimes, isOn, isOver, phaseOf, type NightCard } from "../logic/card";
@@ -24,7 +25,7 @@ import { loadContact, saveContact } from "../data/store";
 import { useHomeSafe } from "../data/useHomeSafe";
 import { useNight, type UseNight } from "../data/useNight";
 import { useNightMarks } from "../data/useNightMarks";
-import { copyLine, NO_SUB, NoCard, PlanHeader, SavedCopyNotice, SectionLabel, useBack } from "../ui/parts";
+import { below, copyLine, Held, NO_SUB, NoCard, PlanHeader, SavedCopyNotice, SectionLabel, useBack, useHeight } from "../ui/parts";
 import { CheckSkeleton } from "../ui/skeletons";
 import { liveOnWeb, useSpoken } from "../ui/spoken";
 
@@ -37,14 +38,16 @@ export function HomeSafeScreen() {
 
 /**
  * The emergency numbers, right under the header from the first drawing on, whatever the page is doing and whatever
- * the hour: they never move. They need no plan and nothing from the phone's storage, so they never wait. 52 high, on
+ * the hour: nothing on the page moves them. They need no plan and nothing from the phone's storage, so they never wait. In
+ * the second after a line above every page moved them, a press meant for one of them, or for the contact, opens nothing. 52 high, on
  * the page's own white or dark so the words are 4.5 to 1 or more.
  */
 function Emergency() {
+  const held = useHeld(useLinesAbove());
   const c = useTheme().colors;
   const { device } = useNightPorts();
   return (
-    <View style={{ marginBottom: 2, padding: 14, borderRadius: 14, backgroundColor: c["error-soft"], gap: 8 }} testID="emergency">
+    <View pointerEvents={held ? "none" : undefined} style={{ marginBottom: 2, padding: 14, borderRadius: 14, backgroundColor: c["error-soft"], gap: 8 }} testID="emergency">
       <Text variant="label">In danger? Call for help.</Text>
       <View style={PAIR}>
         {EMERGENCY_NUMBERS.map((num) => (
@@ -133,26 +136,36 @@ function HomeSafe({ planId, card, n }: { planId: string; card: NightCard | null;
 
   // What the phone keeps is read before the check is drawn, so nothing jumps (M9-05).
   const ready = s !== null && contact !== undefined;
-  /** What the contact is sent. Without the plan there is nothing to say yet, so their chat opens empty. */
-  const toContact = done ? homeSafeText(myName) : card ? sharePlanMessage(card, myName) : "";
+  /** The plan can be sent: it is read, and it was not called off. */
+  const plans = card !== null && phase !== "called_off";
+  /** What the contact is sent. Without a plan there is nothing to say, so their chat opens empty. */
+  const toContact = done ? homeSafeText(myName) : plans ? sharePlanMessage(card, myName) : "";
+
+  // The ways to help take no press in the second after they moved, each by where it stands itself. Nothing on this page
+  // moves the numbers; only a line that comes or goes above every page does.
+  const lines = useLinesAbove();
+  const [contactHigh, onContact] = useHeight();
+  const contactHeld = useHeld(lines, `${contact ? contact.phone : contact === undefined ? "?" : ""}|${editing}`, { first: SETTLE_MS });
+  const ridesHeld = useHeld(below(lines, contactHigh), "", { first: SETTLE_MS });
 
   return (
     <Screen testID="home-safe">
       <PlanHeader title="Home safe?" sub={!card ? NO_SUB : n.fromCache ? copyLine(card.savedAt, now) : card.venue?.name ?? card.title} onBack={goBack} />
       <Emergency />
       {myId ? (
-        <Settle testID="home-ways" what={`${done}|${contact === undefined}|${contact ? contact.phone : ""}|${editing}`}>
+        <View testID="home-ways">
+        <Held held={contactHeld} part={onContact} testID="home-contact">
         <SectionLabel first>Trusted contact</SectionLabel>
         {contact && !editing ? (
           <View style={{ gap: 8 }} testID="contact">
             <Text variant="label">{`${contact.name || "Your contact"} · ${formatPhone(contact.phone)}`}</Text>
             <View style={{ flexDirection: "row", gap: 8 }}>
               <Button style={{ flex: 1 }} size="sm" variant="secondary" icon="whatsapp-logo" onPress={() => void device.open(whatsappToUrl(contact.phone, toContact))} testID="contact-whatsapp">
-                {done ? "Tell them I'm home" : card ? "Send my plan" : "WhatsApp"}
+                {done ? "Tell them I'm home" : plans ? "Send my plan" : "WhatsApp"}
               </Button>
               <Button style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => void device.open(smsUrl(contact.phone, toContact))} testID="contact-sms">Text instead</Button>
             </View>
-            <Button size="sm" variant="ghost" style={{ marginTop: -3, marginBottom: -13 }} onPress={() => { setName(contact.name); setPhone(contact.phone); setEditing(true); }} testID="contact-edit">Change</Button>
+            <Held held={ridesHeld} style={{ marginTop: -3, marginBottom: -13 }}><Button size="sm" variant="ghost" onPress={() => { setName(contact.name); setPhone(contact.phone); setEditing(true); }} testID="contact-edit">Change</Button></Held>
           </View>
         ) : contact === undefined ? <Skeleton height={106} radius={radius.md} /> : (
           <View style={{ gap: 10 }} testID="contact-form">
@@ -169,6 +182,8 @@ function HomeSafe({ planId, card, n }: { planId: string; card: NightCard | null;
           </View>
         )}
 
+        </Held>
+        <Held held={ridesHeld} testID="home-rides">
         <SectionLabel>Ride home</SectionLabel>
         <View style={{ flexDirection: "row", gap: 8 }}>
           {rideLinks(card?.venue ?? null, { home: true }).map((r) => (
@@ -176,10 +191,11 @@ function HomeSafe({ planId, card, n }: { planId: string; card: NightCard | null;
           ))}
         </View>
         <Text variant="caption" color="muted" style={{ marginTop: 6 }}>Use the ride app's own "share trip" so someone can follow the ride.</Text>
-        </Settle>
+        </Held>
+        </View>
       ) : null}
-      {!card ? <NoCard n={n} skeleton={<CheckSkeleton />} /> : !ready ? <CheckSkeleton /> : (
-      <Settle ms={TELLS_MS} testID="home-settle" style={{ marginTop: 22 }} what={`${done}|${offer}|${asking}|${s.told}|${again}|${contact ? contact.phone : ""}|${editing}`}>
+      {!card ? <Held held={ridesHeld}><NoCard n={n} skeleton={<CheckSkeleton />} /></Held> : !ready ? <CheckSkeleton /> : (
+      <Settle ms={TELLS_MS} testID="home-settle" style={{ marginTop: 22 }} what={`${lines}|${contactHigh}|${done}|${offer}|${asking}|${s.told}|${again}|${contact ? contact.phone : ""}|${editing}`}>
       <Appear>
         {done ? (
           <Card style={{ padding: 18 }}>

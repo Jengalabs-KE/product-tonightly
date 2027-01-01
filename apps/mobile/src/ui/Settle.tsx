@@ -1,7 +1,7 @@
 /**
  * No tap may fall on a button that was not there when the finger set out. Whenever what is drawn here changes
  * (`what`), or grows or shrinks, it takes no tap for a moment. It stays in sight and can be read all the while.
- * Never put the emergency numbers inside: they do not move, and they always answer.
+ * Never put the emergency numbers inside: they answer from the first drawing on.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { View, type StyleProp, type ViewStyle } from "react-native";
@@ -26,7 +26,7 @@ export function Settle({ what, children, style, testID, first = true, ms = SETTL
     return () => clearTimeout(id);
   }, [n, ms]);
   return (
-    <View testID={testID} style={style} pointerEvents={calm === n ? "auto" : "none"}
+    <View testID={testID} style={style} pointerEvents={calm === n ? undefined : "none"}
       onLayout={(e) => {
         const h = Math.round(e.nativeEvent.layout.height);
         if (first && height.current !== null && Math.abs(height.current - h) > 1) setN((x) => x + 1);

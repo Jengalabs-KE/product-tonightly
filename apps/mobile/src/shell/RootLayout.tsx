@@ -29,6 +29,7 @@ import { holdSplash, splashCanHide, useHideSplash, type ColdOpen } from "./coldO
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useKeptAccountTerms, useNameGate, useTermsGate } from "./Gate";
 import { setupNotificationChannels, useNotificationTaps } from "./notifications";
+import { LinesAbove } from "./LinesAbove";
 import { NotToldBanner, useNotTold } from "./NotToldBanner";
 import { OfflineBanner, useOffline } from "./OfflineBanner";
 import { OnePerson, onePersonPage } from "./onePerson";
@@ -96,6 +97,7 @@ function AppStack() {
   // The strip stays drawn while it closes, and the page keeps its zero top inset until it has gone.
   const strip = useLeaving(offline || null);
   const notTold = useNotTold() !== null;
+  const [linesHigh, setLinesHigh] = useState(0);
   const safe = useSafeAreaInsets();
   // Every page gives way to Android's keyboard here, once. The keyboard covers the bottom safe area, so none is left to keep.
   const keys = useKeyboardRoom();
@@ -115,8 +117,11 @@ function AppStack() {
     <PhoneBottomProvider value={safe.bottom}>
     <View onLayout={keys.onLayout} style={{ flex: 1, backgroundColor: theme.colors.bg, paddingBottom: keys.room }}>
       <StatusBar style={theme.name === "dark" || darkTop ? "light" : "dark"} />
-      <OfflineBanner offline={strip.shown === true} leaving={strip.leaving} onRetry={retry} />
-      <NotToldBanner top={strip.shown ? 0 : insets.top} />
+      <View onLayout={(e) => setLinesHigh(Math.round(e.nativeEvent.layout.height))}>
+        <OfflineBanner offline={strip.shown === true} leaving={strip.leaving} onRetry={retry} />
+        <NotToldBanner top={strip.shown ? 0 : insets.top} />
+      </View>
+      <LinesAbove value={linesHigh + (strip.shown || notTold ? 0 : insets.top)}>
       {/* A banner covers the top safe area, so the screens below it start at zero. */}
       <SafeAreaInsetsContext.Provider value={strip.shown || notTold ? { ...insets, top: 0 } : insets}>
         <Stack screenLayout={onePersonPage} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg }, ...pageMove(reduced) }}>
@@ -142,6 +147,7 @@ function AppStack() {
           </View>
         ) : null}
       </SafeAreaInsetsContext.Provider>
+      </LinesAbove>
     </View>
     </PhoneBottomProvider>
   );

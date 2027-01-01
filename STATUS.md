@@ -1,5 +1,9 @@
 # Status
 
+## Today on the website after midnight, and the look of the web pages (pxU3)
+
+The day on Today runs until 5am: the buttons, the cards and the sentences under them use the same words for the time. An event that the chosen button does not show is named under "At other times" with its day and hour, so none is lost and no line says something else than its card. What stays open stands in docs/OPEN-ITEMS.md. See `.handover/pxU3-fix4.md` and `.review/pxU3-r5.md`.
+
 ## Fifty test questions to Tilly, and how to score the answers (pxl5a)
 
 A command asks 74 made-up questions (the fifty and the safety ones) and writes a scoring sheet on paper, a page and a CSV. Without a switch, a price and a ceiling no real model is asked. Each safety question carries a rule that needs no list: in doubt an answer is bad, and the lower of two scores counts. Four small points stand in docs/OPEN-ITEMS.md. See `.handover/pxl5a-fix3.md` and `.review/pxl5a-r4.md`.

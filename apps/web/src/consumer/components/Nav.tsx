@@ -13,9 +13,9 @@ import { AskForm } from "./AskForm";
 import { ButtonLink } from "./links";
 import { Logo } from "./Logo";
 
-/** Drawn only once the session has loaded and nobody is signed in. */
+/** Drawn only once the session has loaded and nobody is signed in. Tinted: the filled button is the page's own action. */
 function SignInButton() {
-  return <ButtonLink href={`/sign-in?next=${encodeURIComponent(useHere())}`} size="sm">Sign in</ButtonLink>;
+  return <ButtonLink href={`/sign-in?next=${encodeURIComponent(useHere())}`} variant="secondary" size="sm">Sign in</ButtonLink>;
 }
 
 export function TopBar() {

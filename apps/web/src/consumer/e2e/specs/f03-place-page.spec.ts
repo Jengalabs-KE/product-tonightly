@@ -14,9 +14,8 @@ test.describe("F-3 Place page", () => {
     // Kind, area and price in one line under the name ("Nyama choma · Westlands · KSh 1,900 a head").
     const meta = page.getByRole("heading", { level: 1, name }).locator("xpath=following-sibling::p[1]");
     await expect(meta).toHaveText(/^.+ · .+ · (KSh [\d,]+ a head|\$+)(, not checked|, as of [A-Z][a-z]{2} \d{4})?$/);
-    await expect(page.getByText(/^(Verified|Found|Unconfirmed)$/).first()).toBeVisible();
-    await expect(page.getByText(/Checked .+|Not checked yet/).first()).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Ratings by source" })).toBeVisible();
+    // One line about trust, at the end of the overview: what is known, with its date and source.
+    await expect(page.getByTestId("place-trust")).toHaveText(/Checked \d|Not checked yet/);
     await expect(page.getByRole("link", { name: /Directions to / })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Save / })).toBeVisible();
     // Suggest to plan only shows with an open plan: a visitor has none.
@@ -83,8 +82,7 @@ test.describe("F-3 Place page", () => {
     const title = (await card.locator("h3").innerText()).trim();
     await card.locator("h3 a").click();
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    await expect(page.getByText(/^(Verified|Found|Unconfirmed)$/).first()).toBeVisible();
-    await expect(page.getByText(/^(Checked .+|Not checked yet)$/).first()).toBeVisible();
+    await expect(page.getByTestId("event-trust")).toHaveText(/^(Checked|Not checked|Not rechecked)/);
     await expect(page.getByRole("link", { name: /Plan this/ }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: /Get tickets/ })).toHaveAttribute("href", new URL(ticketUrl!).toString());
     const ld = JSON.parse((await page.locator('script[type="application/ld+json"]').first().textContent())!);

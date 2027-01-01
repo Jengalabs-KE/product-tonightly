@@ -13,7 +13,6 @@ vi.mock("expo-router", async () => {
 
 const { router } = await import("@/src/shell/__tests__/setup");
 const { SearchView, FiltersSheet } = await import("../SearchScreen");
-const { SearchEntry } = await import("../SearchEntry");
 const { fakeLoader, fakeThings } = await import("./fakeSearch");
 const { EMPTY } = await import("../model");
 
@@ -111,13 +110,5 @@ describe("result cards and the controls above them (m7)", () => {
       if (m.startsWith("-")) taken.push(m);
     }
     expect(taken).toEqual(["-16px"]);
-  });
-});
-
-describe("the search button on Explore (m15)", () => {
-  it("has a row of its own and does not float over the page", () => {
-    render(wrap(<SearchEntry />));
-    expect(getComputedStyle(screen.getByTestId("search-entry")).position).not.toBe("absolute");
-    expect(screen.getByRole("button", { name: "Search with filters" })).toBeTruthy();
   });
 });

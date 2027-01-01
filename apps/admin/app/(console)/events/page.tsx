@@ -92,6 +92,7 @@ export default async function Events({ searchParams }: { searchParams: Promise<{
           )}
         </tbody>
       </table>
+      {list.length >= 200 ? <p className="small muted">These are the first {list.length}. Type more of the title, or choose a status or listing, to find others.</p> : null}
     </>
   );
 }

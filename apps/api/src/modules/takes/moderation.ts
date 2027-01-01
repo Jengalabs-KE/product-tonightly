@@ -15,6 +15,8 @@ import {
   type ModerationCategory,
   type ModerationTarget,
 } from "../../../../../services/trust/src";
+import { sendHeldPartyNews } from "../parties/jobs";
+import { stillHere } from "../parties/read";
 import { takeHandler, type TakeHandlers } from "./binder";
 import { autoHide, autoHoldsFor, categoryOf, configValue, dueTimes } from "./shared";
 import { refreshTrust } from "./trust-sweep";
@@ -149,6 +151,8 @@ async function putBack(tx: Tx, table: ModerationTarget, id: string, opts: { clea
   }
   if (table === "users") {
     const rows = await tx`update public.users set status = 'active' where id = ${id} and status = 'suspended' returning id`;
+    // What the hosts of their parties did meanwhile was held for them.
+    if (rows.length) await sendHeldPartyNews(tx, id);
     return rows.length > 0;
   }
   return false; // a removed venue reply is deleted; the venue may post a new one
@@ -243,7 +247,7 @@ export const takeModerationHandlers: TakeHandlers = {
       const [v] = await deps.db.asUser(user.userId, (tx) => tx<{ takeId: string }[]>`select take_id from public.venue_replies where id = ${body.targetId}`);
       if (!v) throw notFound("We couldn't find that.");
     } else {
-      const [u] = await deps.db.service(null, (tx) => tx`select 1 from public.users where id = ${body.targetId} and deleted_at is null`);
+      const [u] = await deps.db.service(null, (tx) => tx`select 1 from public.users u where u.id = ${body.targetId} and ${stillHere(tx)}`);
       if (!u) throw notFound("We couldn't find that.");
     }
     const report = await deps.db.service(user.userId, async (tx) => {

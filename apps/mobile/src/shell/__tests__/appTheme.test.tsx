@@ -6,7 +6,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { useTheme as useThemeV1 } from "@tonightly/ui-native";
 import { useReducedMotion, useTheme as useThemeV2 } from "@tonightly/ui-native/v2";
 import { afterEach, describe, expect, it } from "vitest";
-import { AppTheme } from "../AppTheme";
+import { Text } from "react-native";
+import { AppTheme, BRAND_FONT } from "../AppTheme";
 
 afterEach(() => cleanup());
 
@@ -40,5 +41,11 @@ describe("AppTheme", () => {
     expect(out.reduced).toBe(false);
     expect(out.v1.reduceMotion).toBe(false);
     expect(out.v2.name).toBe("light");
+  });
+
+  it("writes in the phone's own letters, with the brand letter for the display styles alone (F21)", () => {
+    const Letters = () => <Text>{JSON.stringify({ v1: useThemeV1().fonts, v2: useThemeV2().displayFont })}</Text>;
+    render(<AppTheme><Letters /></AppTheme>);
+    expect(JSON.parse(document.body.textContent!)).toEqual({ v1: "system", v2: BRAND_FONT });
   });
 });

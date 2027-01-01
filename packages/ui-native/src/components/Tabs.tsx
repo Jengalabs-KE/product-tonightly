@@ -35,7 +35,7 @@ export function TabBar({ items = MAIN_TABS, active, onChange, bottomInset = 0, l
             style={{ alignItems: "center", gap: 3, minWidth: 64, minHeight: 44 }}>
             <Icon name={t.icon} weight={on ? "fill" : "regular"} size={26} color={col} />
             {t.dot && !on ? <View aria-hidden style={{ position: "absolute", top: -2, left: 40, width: 8, height: 8, borderRadius: 4, backgroundColor: c.accent, borderWidth: 2, borderColor: c.surface }} /> : null}
-            <Text variant="caption" color="inherit" style={[fontFor(theme, "body", 600), { color: col, fontSize: 11, lineHeight: 14 }]}>{t.label}</Text>
+            <Text variant="caption" color="inherit" style={[fontFor(theme, "body", 600), { color: col, fontSize: 12, lineHeight: 16 }]}>{t.label}</Text>
           </Pressable>
         );
       })}

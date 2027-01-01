@@ -5,7 +5,8 @@ import { eventDetail, staffNames } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, money, show } from "@/src/lib/format.ts";
 import { brandWords } from "@/src/lib/brandWords.ts";
-import { EVENT_STATUS, LISTING_STATUS, inWords } from "@/src/lib/words.ts";
+import { CATEGORY, EVENT_STATUS, FIELD_NAME, LISTING_STATUS, inWords } from "@/src/lib/words.ts";
+import { changeWords, changesOf } from "@/src/lib/history.ts";
 
 export const metadata = { title: "Event" };
 
@@ -17,6 +18,16 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
   if (!d) notFound();
   const e = d.event;
   const who = (uid: unknown) => (typeof uid === "string" ? (names[uid] ?? `staff ${uid.slice(0, 8)}`) : "system");
+  const series = d.series.find((s) => s.id === e.series_id);
+  const changes = changesOf(d.history, e);
+  const fact = (k: string): React.ReactNode => {
+    const v = e[k];
+    if (k.endsWith("_at") || k === "last_checked") return formatTime(v as string | null);
+    if (k === "category") return inWords(CATEGORY, v);
+    if (k === "series_id") return series ? <Link href="/events/series">{String(series.title)}</Link> : v ? "in a series" : "—";
+    if (k === "performers" && Array.isArray(v)) return v.length ? v.join(", ") : "—";
+    return show(v);
+  };
   return (
     <>
       <div className="spread">
@@ -34,9 +45,14 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         </p>
       ) : null}
       <p className="muted small">
-        {formatTime(e.starts_at as string)} · {d.place ? <Link href={`/places/${String(d.place.id)}`}>{String(d.place.name)}</Link> : String(e.venue_text ?? "no venue")} · from{" "}
-        {money(e.price_from_minor as number, String(e.currency ?? "KES"))} · ID <code>{String(e.id)}</code>
+        {formatTime(e.starts_at as string)} · {d.place ? <Link href={`/places/${String(d.place.id)}`}>{String(d.place.name)}</Link> : String(e.venue_text ?? "no venue")} ·{" "}
+        {e.price_from_minor === 0 || e.price_from_minor === "0" ? "Free" : `from ${money(e.price_from_minor as number, String(e.currency ?? "KES"))}`} · ID <code>{String(e.id)}</code>
       </p>
+      {series ? (
+        <p className="small" data-testid="in-series">
+          Part of the series <Link href="/events/series">{String(series.title)}</Link>. Changes on this page are for this date only.
+        </p>
+      ) : null}
       <div className="grid2">
         <section>
           <h2>Seen on</h2>
@@ -80,8 +96,8 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
             <tbody>
               {["category", "starts_at", "ends_at", "venue_text", "organiser_name", "ticket_url", "age_limit", "dress_code", "performers", "description", "series_id", "last_checked"].map((k) => (
                 <tr key={k}>
-                  <td className="muted">{k}</td>
-                  <td>{k.endsWith("_at") || k === "last_checked" ? formatTime(e[k] as string | null) : show(e[k])}</td>
+                  <td className="muted">{inWords(FIELD_NAME, k)}</td>
+                  <td>{fact(k)}</td>
                 </tr>
               ))}
             </tbody>
@@ -89,18 +105,16 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
           <h2>History</h2>
           <table className="small">
             <tbody>
-              {d.history.length === 0 ? (
+              {changes.length === 0 ? (
                 <tr>
                   <td className="muted">No changes yet.</td>
                 </tr>
               ) : (
-                d.history.map((h) => (
-                  <tr key={String(h.history_id)}>
-                    <td>{formatTime(h.valid_to as string)}</td>
-                    <td>
-                      {String(h.op)} · status was {inWords(EVENT_STATUS, (h.row_data as Record<string, unknown>)?.status)}
-                    </td>
-                    <td>{who(h.changed_by)}</td>
+                changes.map((c) => (
+                  <tr key={c.key}>
+                    <td>{formatTime(c.at)}</td>
+                    <td>{changeWords(c, { status: (v) => inWords(EVENT_STATUS, v) })}</td>
+                    <td>{who(c.changed_by)}</td>
                   </tr>
                 ))
               )}
@@ -110,8 +124,9 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         <section className="stack">
           <div className="panel">
             <h3>Status</h3>
-            <p className="small muted">Cancelled: hidden from feeds, page kept 7 days. Sold out: shown with the time we checked.</p>
-            <ActionForm action="event.edit" fixed={{ eventId: id }} submit="Set status" inline>
+            <p className="small muted">Cancelled: hidden from feeds, page kept 7 days, and it needs a reason. Sold out: shown with the time we checked.</p>
+            <ActionForm action="event.edit" fixed={{ eventId: id }} submit="Set status" inline
+              confirmWhen={e.status === "cancelled" ? undefined : { field: "changes.status", is: "cancelled", ask: `Call off “${String(e.title)}”? The website will say it is cancelled by the organiser.` }}>
               <div className="field">
                 <select name="changes.status" aria-label="Status" defaultValue={String(e.status)}>
                   {["scheduled", "sold_out", "cancelled", "postponed", "moved", "expected"].map((s) => (
@@ -145,7 +160,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
               </div>
               <div className="field">
                 <label htmlFor="e-place">Venue place ID</label>
-                <input id="e-place" name="changes.place_id" placeholder={show(e.place_id)} pattern="[0-9a-fA-F-]{36}" />
+                <input id="e-place" name="changes.place_id" placeholder={show(e.place_id)} pattern="[0-9a-fA-F\-]{36}" />
               </div>
               <div className="field">
                 <label htmlFor="e-price">Price from (KSh)</label>
@@ -186,7 +201,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
             <ActionForm action="merge.create" fixed={{ kind: "event", keptId: id }} submit="Merge into this one" confirm="Merge the other event into this one? It will be hidden.">
               <div className="field">
                 <label htmlFor="em-id">ID of the duplicate</label>
-                <input id="em-id" name="mergedId" required pattern="[0-9a-fA-F-]{36}" />
+                <input id="em-id" name="mergedId" required pattern="[0-9a-fA-F\-]{36}" />
               </div>
               <div className="field">
                 <label htmlFor="em-reason">Why</label>

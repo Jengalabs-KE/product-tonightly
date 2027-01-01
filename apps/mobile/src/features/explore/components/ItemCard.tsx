@@ -1,8 +1,8 @@
 import { isMadeUpVenueName, MADE_UP_VENUE } from "@tonightly/contracts";
 import { memo, type ReactElement, type ReactNode } from "react";
 import { Share, View, type StyleProp, type ViewStyle } from "react-native";
-import { Credential, Icon, IconButton, Photo, PressMenu, Pressable, ProofLine, Stars, Surface, Tag, Text, TrustMark, TAP, radius, space, trustText, useTheme, type PressMenuItem } from "@/src/ui";
-import { listCountText, matchText, type HubItem } from "../hub/cards";
+import { Credential, Icon, IconButton, Photo, PressMenu, Pressable, ProofLine, Stars, Surface, Tag, Text, TrustMark, TAP, radius, space, tokens, trustText, useTheme, type PressMenuItem } from "@/src/ui";
+import { listCountText, matchText, newInReason, type HubItem } from "../hub/cards";
 import { notForMe, useNotForMe } from "../hub/notForMe";
 import { shortDate } from "../hub/time";
 import type { BadgeSpec, Checked } from "../hub/words";
@@ -77,13 +77,13 @@ function EndsFlag({ item }: { item: HubItem }) {
 
 /** Everything a card says, in one sentence for screen readers. */
 export function spokenCard(item: HubItem, offline = false): string {
-  const proof = `${item.checked.text}${item.checked.stale ? ", may be out of date" : ""}. Source: ${item.source}`;
+  const proof = `${item.checked.text}${item.checked.stale ? ", may be out of date" : ""}${item.source ? `. Source: ${item.source}` : ""}`;
   const flags = item.badges.map((b) => b.text).join(". ");
   switch (item.kind) {
     case "place":
-      return [item.name, item.meta, item.travel, offline ? null : openWords(item), item.rating ? `${item.rating} out of 5 on Plansy` : null, matchText(item.match) ?? item.why, flags, item.noLiveInfo ? "No live space info yet" : null, item.claimed ? "Claimed by the venue" : null, proof].filter(Boolean).join(". ");
+      return [item.name, item.meta, item.travel, offline ? null : openWords(item), item.rating ? `${item.rating} out of 5 on Plansy` : null, reasonOf(item) ?? item.why, flags, item.noLiveInfo ? "No live space info yet" : null, item.claimed ? "Claimed by the venue" : null, proof].filter(Boolean).join(". ");
     case "event":
-      return [item.title, item.when, item.where, item.price, matchText(item.match), trustText(item.label), flags, proof].filter(Boolean).join(". ");
+      return [item.title, item.when, item.where, item.price, reasonOf(item), item.label === "found" ? null : trustText(item.label), flags, proof].filter(Boolean).join(". ");
     case "deal":
       return [item.title, item.meta, flags, proof].filter(Boolean).join(". ");
     case "list":
@@ -113,8 +113,14 @@ function metaLine(item: HubItem): string {
   }
 }
 
-/** The verified, found or unconfirmed word on an event (the kit shows it as a credential line). */
+/** Why the engine chose it, less what the card's own lines say already. */
+function reasonOf(item: Extract<HubItem, { kind: "place" | "event" }>): string | null {
+  return newInReason(matchText(item.match), item.kind === "event" ? [item.when, item.where, item.price] : [item.meta, item.travel]);
+}
+
+/** The verified or unconfirmed word on an event. "Found" says nothing a person can use, so it is left out (F8). */
 function EventTrust({ item }: { item: Extract<HubItem, { kind: "event" }> }) {
+  if (item.label === "found") return null;
   return <TrustMark kind={item.label} />;
 }
 
@@ -151,7 +157,7 @@ function Why({ text }: { text: string | null }) {
  */
 function Suggested({ item }: { item: HubItem }) {
   if (item.kind !== "place" && item.kind !== "event") return null;
-  const match = matchText(item.match);
+  const match = reasonOf(item);
   const why = item.kind === "place" ? item.why : null;
   // A match with no reason does not replace the feed's words: draw both.
   if (item.match?.reason) return <Why text={match} />;
@@ -178,13 +184,29 @@ function SaveButton({ saved, name, onPress, onPhoto }: { saved: boolean; name: s
   return <IconButton icon={"heart" as never} onPhoto={onPhoto} selected={saved} label={saved ? `Saved: ${name}. Tap to unsave` : `Save ${name}`} onPress={onPress} />;
 }
 
+const SOLD_OUT = "Sold out";
+
+/** White words on solid ink: the same on every photo, light or dark (F22). */
+export function DarkTag({ children }: { children: string }) {
+  const c = useTheme().colors;
+  return (
+    <View style={{ alignSelf: "flex-start", paddingHorizontal: space[2], paddingVertical: 3, borderRadius: radius.sm, backgroundColor: tokens.color.neutral.ink }}>
+      <Text variant="footnote" weight={600} color="inherit" style={{ color: c["on-photo"] }}>{children}</Text>
+    </View>
+  );
+}
+
 /**
  * The one tag a card carries on its photo: its first calm badge. An event's date is not one: it can be long enough to
  * run under the heart, so it is a line of its own above the name.
  */
 function photoTag(item: HubItem): { tag: ReactNode; rest: BadgeSpec[] } {
   const { art, below } = splitBadges(item.badges);
-  if (item.kind === "event") return { tag: undefined, rest: item.badges };
+  if (item.kind === "event") {
+    // Sold out is the one word an event carries on its photo (F7), on a solid dark tag so it reads on any picture.
+    const sold = item.badges.find((b) => b.text === SOLD_OUT);
+    return { tag: sold ? <DarkTag>{SOLD_OUT}</DarkTag> : undefined, rest: item.badges.filter((b) => b !== sold) };
+  }
   const first = art[0];
   return { tag: first ? <Tag kind={first.tone === "new" ? "new" : "glass"}>{first.text}</Tag> : undefined, rest: below };
 }
@@ -299,7 +321,7 @@ function TakeTile({ item, onPress, width }: { item: Extract<HubItem, { kind: "ta
         {item.verified ? <Credential>Verified visit</Credential> : null}
         {item.overall ? <Stars value={item.overall} /> : null}
         {item.text ? <Text variant="body" lines={3}>{item.text}</Text> : null}
-        <Text variant="caption" color="text-muted" lines={1}>{`${item.checked.text} · ${item.source}`}</Text>
+        <Text variant="caption" color="text-muted" lines={1}>{[item.checked.text, item.source].filter(Boolean).join(" · ")}</Text>
       </Pressable>
     </Surface>
   );

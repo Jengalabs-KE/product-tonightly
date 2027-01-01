@@ -44,7 +44,7 @@ export function DecisionView(props: {
       {props.needsPlace ? (
         <div className="field">
           <label htmlFor="claim-place">Place ID this claim is for (needed to approve)</label>
-          <input id="claim-place" name="placeId" pattern="[0-9a-fA-F-]{36}" defaultValue={state.typed?.placeId} />
+          <input id="claim-place" name="placeId" pattern="[0-9a-fA-F\-]{36}" defaultValue={state.typed?.placeId} />
         </div>
       ) : null}
       {props.needsCheck ? (

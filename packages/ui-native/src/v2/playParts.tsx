@@ -190,7 +190,7 @@ export function WeekDots({ weeks }: { weeks: StreakWeek[] }) {
               : w.state === "now" ? <Icon name="hourglass-medium" size={15} color={c["primary-text"]} />
               : <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c["fill-2"] }} />}
           </View>
-          <Text variant="caption" color={w.state === "now" ? "primary-text" : "text-muted"} weight={w.state === "now" ? 700 : undefined} style={{ fontSize: 10, lineHeight: 12 }}>{w.label}</Text>
+          <Text variant="caption" color={w.state === "now" ? "primary-text" : "text-muted"} weight={w.state === "now" ? 700 : undefined} style={{ fontSize: 12, lineHeight: 14 }}>{w.label}</Text>
         </View>
       ))}
     </View>
@@ -394,7 +394,7 @@ export function ChallengeList({ challenges, done = [], loading, onPress }: Chall
   if (!challenges.length && !done.length) return <EmptyState compact icon="flag-banner" title="Challenges" body={PLAY_COPY.challengesEmpty} />;
   return (
     <View style={{ gap: 8 }}>
-      {challenges.length ? <Text variant="footnote" color="text-muted" style={{ paddingHorizontal: G + 16, textTransform: "uppercase" }}>Yours this month</Text> : null}
+      {challenges.length ? <Text variant="footnote" color="text-muted" style={{ paddingHorizontal: G + 16 }}>Yours this month</Text> : null}
       {challenges.length ? (
         <GroupedList inset={80}>
           {challenges.map((ch) => (
@@ -423,7 +423,7 @@ export function ChallengeList({ challenges, done = [], loading, onPress }: Chall
           ))}
         </GroupedList>
       ) : null}
-      {done.length ? <Text variant="footnote" color="text-muted" style={{ paddingHorizontal: G + 16, marginTop: 16, textTransform: "uppercase" }}>Done</Text> : null}
+      {done.length ? <Text variant="footnote" color="text-muted" style={{ paddingHorizontal: G + 16, marginTop: 16 }}>Done</Text> : null}
       {done.length ? (
         <GroupedList inset={16}>
           {done.map((ch) => (
@@ -606,7 +606,7 @@ export function DropStreak({ days }: { days: number }) {
     <View aria-label={`Drop opened ${days} days in a row`} style={{ alignItems: "center", paddingVertical: 8, paddingHorizontal: 12, borderRadius: R.lg, backgroundColor: c["accent-soft"] }}>
       <Icon name="gift" size={18} fill color={c["accent-text"]} />
       <Text variant="title-3" heading={false} color="accent-text">{days}</Text>
-      <Text variant="caption" color="accent-text" weight={600} style={{ fontSize: 10, lineHeight: 12 }}>days</Text>
+      <Text variant="caption" color="accent-text" weight={600} style={{ fontSize: 12, lineHeight: 14 }}>days</Text>
     </View>
   );
 }
@@ -812,7 +812,7 @@ export function LevelCard({ level, loading, reduceMotion }: { level: LevelData |
               <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: st === "done" ? c.success : st === "now" ? c.primary : c.fill }}>
                 {st === "done" ? <Icon name="check" size={14} color={c.bg} /> : st === "now" ? <Text variant="caption" weight={700} color="on-primary">{level.level}</Text> : <Icon name="lock-simple" size={13} color={c["text-muted"]} />}
               </View>
-              <Text variant="caption" color={st === "now" ? "primary-text" : "text-muted"} weight={st === "now" ? 700 : undefined} style={{ fontSize: 10, lineHeight: 12, textAlign: "center" }}>{l.name}</Text>
+              <Text variant="caption" color={st === "now" ? "primary-text" : "text-muted"} weight={st === "now" ? 700 : undefined} style={{ fontSize: 12, lineHeight: 14, textAlign: "center" }}>{l.name}</Text>
             </View>
           );
         })}
@@ -827,7 +827,7 @@ export function LevelCard({ level, loading, reduceMotion }: { level: LevelData |
             {level.week.map((d, i) => (
               <View key={`${d.day}-${i}`} aria-hidden style={{ alignItems: "center", gap: 4, flex: 1 }}>
                 <View style={{ width: 18, height: Math.max(4, (d.xp / max) * 80), borderRadius: 6, backgroundColor: i === level.week!.length - 1 ? c.primary : c["fill-2"] }} />
-                <Text variant="caption" color="text-muted" style={{ fontSize: 10, lineHeight: 12 }}>{d.day}</Text>
+                <Text variant="caption" color="text-muted" style={{ fontSize: 12, lineHeight: 14 }}>{d.day}</Text>
               </View>
             ))}
           </View>

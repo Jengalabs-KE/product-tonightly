@@ -10,6 +10,7 @@ import { AREAS } from "../../onboarding/model";
 import { ME } from "../../me/__tests__/b17Fake";
 import { b17Harness } from "../../me/__tests__/harness";
 import { SettingsPageView } from "../index";
+import { hookedUp } from "@/src/shell/__tests__/listening";
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -221,6 +222,7 @@ describe("pwfix35: profile, interests, data, delete", () => {
     press(await screen.findByText("Gardens"));
     press(screen.getByTestId("interests-save"));
     await screen.findByText("Saved.");
+    await hookedUp();
     press(screen.getByRole("button", { name: "Back" }));
     expect(router.back).toHaveBeenCalledTimes(1);
   });

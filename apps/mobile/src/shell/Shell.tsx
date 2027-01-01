@@ -198,6 +198,22 @@ export function useSaidUnder18(): boolean {
   return useSyncExternalStore(session?.subscribe ?? noSession, read, read);
 }
 
+/** What a failed load never touches: it only reads. */
+export const SAFE = "Your votes and plans are safe.";
+
+/**
+ * `SAFE`, only for the person it is so for: signed in, with an account that does not wait to be deleted. Nobody else
+ * has votes and plans that stay. Undefined on pages with no shell, where nobody is known.
+ */
+export function useSafeLine(): string | undefined {
+  const session = useContext(Ctx)?.session;
+  const read = () => {
+    const s = session?.getState();
+    return s?.status === "signedIn" && !s.user.deleteAt ? SAFE : undefined;
+  };
+  return useSyncExternalStore(session?.subscribe ?? noSession, read, read);
+}
+
 export function useSession(): SessionState {
   const { session } = useShell();
   return useSyncExternalStore(session.subscribe, session.getState, session.getState);

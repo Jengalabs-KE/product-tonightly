@@ -14,6 +14,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppTheme } from "../AppTheme";
 import { ConsentCard } from "../ConsentCard";
+import { As } from "./as";
 import { ERROR_SCREEN, ErrorScreen } from "../ErrorBoundary";
 import { NOT_FOUND, NotFoundScreen } from "../NotFound";
 import { OfflineBanner } from "../OfflineBanner";
@@ -148,7 +149,7 @@ const WORDS = { type: "location", title: "Use your location?", body: "Plansy sho
 
 const PARTS: Array<{ name: string; element: () => ReactNode }> = [
   { name: "Not found", element: () => <NotFoundScreen /> },
-  { name: "Error", element: () => <ErrorScreen onTryAgain={() => undefined} onToday={() => undefined} /> },
+  { name: "Error", element: () => <As who="signed in"><ErrorScreen onTryAgain={() => undefined} onToday={() => undefined} /></As> },
   { name: "Offline", element: () => <OfflineBanner offline onRetry={() => undefined} /> },
   { name: "Consent (asking)", element: () => <ConsentCard words={WORDS as never} icon="map-pin" answer={null} onAnswer={() => undefined} /> },
   { name: "Consent (answered)", element: () => <ConsentCard words={WORDS as never} icon="device-mobile" answer onAnswer={() => undefined} /> },
@@ -186,7 +187,7 @@ describe("error, not found and offline", () => {
   it("the error screen says the agreed words; Try again and Go to Today call their handlers", () => {
     const tryAgain = vi.fn();
     const today = vi.fn();
-    render(wrap(<ErrorScreen onTryAgain={tryAgain} onToday={today} />, "light"));
+    render(wrap(<As who="signed in"><ErrorScreen onTryAgain={tryAgain} onToday={today} /></As>, "light"));
     expect(screen.getByText("Something went wrong on this screen.")).toBeTruthy();
     expect(screen.getByText("Your plans and votes are safe.")).toBeTruthy();
     expect(ERROR_SCREEN.actions[0]).toBe("Try again");

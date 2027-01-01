@@ -23,43 +23,52 @@ exports[`each screen renders in light and dark > Ask (answer): a snapshot in eac
             ink=rgb(255,255,255) "My pick"
       role=heading ink=rgb(243,244,246) "Sundowner Sky Deck"
       ink=rgb(158,162,170) "Rooftop · Karen · about KSh 1,900 a head"
-      id=phosphor-react-native-seal-check-fill
-      ink=rgb(76,212,131) "Verified"
       id=phosphor-react-native-check-circle-fill
       ink=rgb(243,244,246) "Halal · room for 6 · under KSh 2,000"
       ink=rgb(211,214,220) "18+"
       ink=rgb(255,181,71) "Allergy info not confirmed by the venue"
-      ink=rgb(158,162,170) "Checked 5 days ago"
+      role=link id=option-source name="Checked 5 days ago. Open the source: the venue site"
+        ink=rgb(158,162,170) "Checked 5 days ago"
+        ink=rgb(147,178,255) "· the venue site"
       role=button id=plan-this name="Plan this" bg=rgb(42,44,50)
-        id=phosphor-react-native-users-three-regular
         ink=rgb(243,244,246) "Plan this"
-      role=button name="Details for Sundowner Sky Deck" bg=rgba(0,0,0,0)
-        ink=rgb(147,178,255) "Details"
-      role=button name="Save Sundowner Sky Deck" bg=rgba(32,34,39,0.8)
+      role=button name="Save Sundowner Sky Deck" bg=rgba(0,0,0,0)
         id=phosphor-react-native-bookmark-simple-regular
+        ink=rgb(147,178,255) "Save"
     bg=rgb(32,34,39)
       role=button id=option-<id> name="Barrel & Vine Brewhouse. Craft beer bar · Kileleshwa · about KSh 1,500 a head. verified. Open"
         bg=rgb(42,44,50)
         role=heading ink=rgb(243,244,246) "Barrel & Vine Brewhouse"
         ink=rgb(158,162,170) "Craft beer bar · Kileleshwa · about KSh 1,500 a head"
-        id=phosphor-react-native-seal-check-fill
-        ink=rgb(76,212,131) "Verified"
+        id=phosphor-react-native-check-circle-fill
+        ink=rgb(243,244,246) "Halal · Rooftop · room for 6 · under KSh 2,000"
         ink=rgb(211,214,220) "18+"
       ink=rgb(255,181,71) "Allergy info not confirmed by the venue"
-      ink=rgb(158,162,170) "Checked 6 days ago"
+      role=link id=option-source name="Checked 6 days ago. Open the source: the venue site"
+        ink=rgb(158,162,170) "Checked 6 days ago"
+        ink=rgb(147,178,255) "· the venue site"
+      role=button name="Plan this: Barrel & Vine Brewhouse" bg=rgb(42,44,50)
+        ink=rgb(243,244,246) "Plan this"
+      role=button name="Save Barrel & Vine Brewhouse" bg=rgba(0,0,0,0)
+        id=phosphor-react-native-bookmark-simple-regular
+        ink=rgb(147,178,255) "Save"
     bg=rgb(32,34,39)
       role=button id=option-<id> name="Lantern Mixing Room. Cocktail bar · South B/C · about KSh 1,500 a head. verified. Open"
         bg=rgb(42,44,50)
         role=heading ink=rgb(243,244,246) "Lantern Mixing Room"
         ink=rgb(158,162,170) "Cocktail bar · South B/C · about KSh 1,500 a head"
-        id=phosphor-react-native-seal-check-fill
-        ink=rgb(76,212,131) "Verified"
+        id=phosphor-react-native-check-circle-fill
+        ink=rgb(243,244,246) "Halal · Rooftop · room for 6 · under KSh 2,000"
         ink=rgb(211,214,220) "18+"
       ink=rgb(255,181,71) "Allergy info not confirmed by the venue"
       ink=rgb(158,162,170) "Checked 30h ago"
+      role=button name="Plan this: Lantern Mixing Room" bg=rgb(42,44,50)
+        ink=rgb(243,244,246) "Plan this"
       role=button id=book-this name="Book Lantern Mixing Room" bg=rgba(0,0,0,0)
-        id=phosphor-react-native-check-circle-regular
         ink=rgb(147,178,255) "Book"
+      role=button name="Save Lantern Mixing Room" bg=rgba(0,0,0,0)
+        id=phosphor-react-native-bookmark-simple-regular
+        ink=rgb(147,178,255) "Save"
     role=button id=plan-all name="Start a plan with these 3" bg=rgb(42,44,50)
       id=phosphor-react-native-users-three-regular
       ink=rgb(243,244,246) "Start a plan with these 3"
@@ -113,43 +122,52 @@ exports[`each screen renders in light and dark > Ask (answer): a snapshot in eac
             ink=rgb(255,255,255) "My pick"
       role=heading ink=rgb(23,24,28) "Sundowner Sky Deck"
       ink=rgb(103,106,114) "Rooftop · Karen · about KSh 1,900 a head"
-      id=phosphor-react-native-seal-check-fill
-      ink=rgb(26,127,70) "Verified"
       id=phosphor-react-native-check-circle-fill
       ink=rgb(23,24,28) "Halal · room for 6 · under KSh 2,000"
       ink=rgb(71,74,81) "18+"
       ink=rgb(168,87,0) "Allergy info not confirmed by the venue"
-      ink=rgb(103,106,114) "Checked 5 days ago"
+      role=link id=option-source name="Checked 5 days ago. Open the source: the venue site"
+        ink=rgb(103,106,114) "Checked 5 days ago"
+        ink=rgb(27,70,209) "· the venue site"
       role=button id=plan-this name="Plan this" bg=rgb(236,237,241)
-        id=phosphor-react-native-users-three-regular
         ink=rgb(23,24,28) "Plan this"
-      role=button name="Details for Sundowner Sky Deck" bg=rgba(0,0,0,0)
-        ink=rgb(27,70,209) "Details"
-      role=button name="Save Sundowner Sky Deck" bg=rgba(255,255,255,0.78)
+      role=button name="Save Sundowner Sky Deck" bg=rgba(0,0,0,0)
         id=phosphor-react-native-bookmark-simple-regular
+        ink=rgb(27,70,209) "Save"
     bg=rgb(255,255,255)
       role=button id=option-<id> name="Barrel & Vine Brewhouse. Craft beer bar · Kileleshwa · about KSh 1,500 a head. verified. Open"
         bg=rgb(236,237,241)
         role=heading ink=rgb(23,24,28) "Barrel & Vine Brewhouse"
         ink=rgb(103,106,114) "Craft beer bar · Kileleshwa · about KSh 1,500 a head"
-        id=phosphor-react-native-seal-check-fill
-        ink=rgb(26,127,70) "Verified"
+        id=phosphor-react-native-check-circle-fill
+        ink=rgb(23,24,28) "Halal · Rooftop · room for 6 · under KSh 2,000"
         ink=rgb(71,74,81) "18+"
       ink=rgb(168,87,0) "Allergy info not confirmed by the venue"
-      ink=rgb(103,106,114) "Checked 6 days ago"
+      role=link id=option-source name="Checked 6 days ago. Open the source: the venue site"
+        ink=rgb(103,106,114) "Checked 6 days ago"
+        ink=rgb(27,70,209) "· the venue site"
+      role=button name="Plan this: Barrel & Vine Brewhouse" bg=rgb(236,237,241)
+        ink=rgb(23,24,28) "Plan this"
+      role=button name="Save Barrel & Vine Brewhouse" bg=rgba(0,0,0,0)
+        id=phosphor-react-native-bookmark-simple-regular
+        ink=rgb(27,70,209) "Save"
     bg=rgb(255,255,255)
       role=button id=option-<id> name="Lantern Mixing Room. Cocktail bar · South B/C · about KSh 1,500 a head. verified. Open"
         bg=rgb(236,237,241)
         role=heading ink=rgb(23,24,28) "Lantern Mixing Room"
         ink=rgb(103,106,114) "Cocktail bar · South B/C · about KSh 1,500 a head"
-        id=phosphor-react-native-seal-check-fill
-        ink=rgb(26,127,70) "Verified"
+        id=phosphor-react-native-check-circle-fill
+        ink=rgb(23,24,28) "Halal · Rooftop · room for 6 · under KSh 2,000"
         ink=rgb(71,74,81) "18+"
       ink=rgb(168,87,0) "Allergy info not confirmed by the venue"
       ink=rgb(103,106,114) "Checked 30h ago"
+      role=button name="Plan this: Lantern Mixing Room" bg=rgb(236,237,241)
+        ink=rgb(23,24,28) "Plan this"
       role=button id=book-this name="Book Lantern Mixing Room" bg=rgba(0,0,0,0)
-        id=phosphor-react-native-check-circle-regular
         ink=rgb(27,70,209) "Book"
+      role=button name="Save Lantern Mixing Room" bg=rgba(0,0,0,0)
+        id=phosphor-react-native-bookmark-simple-regular
+        ink=rgb(27,70,209) "Save"
     role=button id=plan-all name="Start a plan with these 3" bg=rgb(236,237,241)
       id=phosphor-react-native-users-three-regular
       ink=rgb(23,24,28) "Start a plan with these 3"
@@ -580,89 +598,65 @@ exports[`each screen renders in light and dark > Explore feed (New this week): a
 
 exports[`each screen renders in light and dark > Explore: a snapshot in each theme, and the two differ > dark 1`] = `
 "id=explore bg=rgb(23,24,28)
-  bg=rgba(243,244,246,0.09)
-    id=phosphor-react-native-magnifying-glass-regular
-    id=explore-search name="Search places, events, areas" ink=rgb(243,244,246)
-  role=button name="Filters" bg=rgba(32,34,39,0.8)
-    id=phosphor-react-native-sliders-horizontal-regular
-  name="Kind of place"
-    role=button
-      bg=rgb(29,39,71)
-        id=phosphor-react-native-compass-fill
-        ink=rgb(147,178,255) "All"
-    role=button
-      bg=rgba(243,244,246,0.09)
-        id=phosphor-react-native-fork-knife-regular
-        ink=rgb(243,244,246) "Food"
-    role=button
-      bg=rgba(243,244,246,0.09)
-        id=phosphor-react-native-ticket-regular
-        ink=rgb(243,244,246) "Events"
-    role=button
-      bg=rgba(243,244,246,0.09)
-        id=phosphor-react-native-sun-horizon-regular
-        ink=rgb(243,244,246) "Brunch and stays"
-    role=button
-      bg=rgba(243,244,246,0.09)
-        id=phosphor-react-native-buildings-regular
-        ink=rgb(243,244,246) "Business"
-    role=button
-      bg=rgba(243,244,246,0.09)
-        id=phosphor-react-native-users-three-regular
-        ink=rgb(243,244,246) "Family"
-    role=button
-      bg=rgba(243,244,246,0.09)
-        id=phosphor-react-native-star-regular
-        ink=rgb(243,244,246) "Culture"
-    role=button
-      bg=rgba(243,244,246,0.09)
-        id=phosphor-react-native-moon-stars-regular
-        ink=rgb(243,244,246) "Drinks"
-    role=button
-      bg=rgba(243,244,246,0.09)
-        id=phosphor-react-native-music-notes-regular
-        ink=rgb(243,244,246) "Nightlife"
-  name="Quick filters"
-    role=button
-      bg=rgba(243,244,246,0.09)
-        ink=rgb(243,244,246) "Open now"
-    role=button
-      bg=rgba(243,244,246,0.09)
-        ink=rgb(243,244,246) "Within 2 km"
-    role=button
-      bg=rgba(243,244,246,0.09)
-        ink=rgb(243,244,246) "Under KSh 2,500"
-    role=button
-      bg=rgba(243,244,246,0.09)
-        ink=rgb(243,244,246) "Rated 4+"
-    role=button
-      bg=rgba(243,244,246,0.09)
-        ink=rgb(243,244,246) "Date night"
-    role=button
-      bg=rgba(243,244,246,0.09)
-        ink=rgb(243,244,246) "Chill"
-    role=button
-      bg=rgba(243,244,246,0.09)
-        ink=rgb(243,244,246) "With friends"
-    role=button
-      bg=rgba(243,244,246,0.09)
-        ink=rgb(243,244,246) "Quick bite"
-  role=button id=where-chip name="Showing places for Nairobi. Change"
-    id=phosphor-react-native-navigation-arrow-regular
-    ink=rgb(243,244,246) "Nairobi"
-    id=phosphor-react-native-caret-down-regular
-  role=tablist name="Show as" bg=rgba(243,244,246,0.09)
-    bg=rgb(32,34,39)
-    role=tab name="List"
-      ink=rgb(243,244,246) "List"
-    role=tab name="Map"
-      ink=rgb(211,214,220) "Map"
+  id=explore-controls
+    role=heading ink=rgb(243,244,246) "Explore"
+    role=button id=where-chip name="Showing places for Nairobi. Change"
+      ink=rgb(147,178,255) "Nairobi"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=explore-view name="Show the map" bg=rgba(32,34,39,0.8)
+      id=phosphor-react-native-map-trifold-regular
+    bg=rgba(243,244,246,0.09)
+      id=phosphor-react-native-magnifying-glass-regular
+      id=explore-search name="Search places, events, areas" ink=rgb(243,244,246)
+      role=button name="Filters"
+        id=phosphor-react-native-sliders-horizontal-regular
+    name="Kind of place"
+      role=button
+        bg=rgb(29,39,71)
+          id=phosphor-react-native-compass-fill
+          ink=rgb(147,178,255) "All"
+      role=button
+        bg=rgba(243,244,246,0.09)
+          id=phosphor-react-native-fork-knife-regular
+          ink=rgb(243,244,246) "Food"
+      role=button
+        bg=rgba(243,244,246,0.09)
+          id=phosphor-react-native-ticket-regular
+          ink=rgb(243,244,246) "Events"
+      role=button
+        bg=rgba(243,244,246,0.09)
+          id=phosphor-react-native-sun-horizon-regular
+          ink=rgb(243,244,246) "Brunch and stays"
+      role=button
+        bg=rgba(243,244,246,0.09)
+          id=phosphor-react-native-buildings-regular
+          ink=rgb(243,244,246) "Business"
+      role=button
+        bg=rgba(243,244,246,0.09)
+          id=phosphor-react-native-users-three-regular
+          ink=rgb(243,244,246) "Family"
+      role=button
+        bg=rgba(243,244,246,0.09)
+          id=phosphor-react-native-star-regular
+          ink=rgb(243,244,246) "Culture"
+      role=button
+        bg=rgba(243,244,246,0.09)
+          id=phosphor-react-native-moon-stars-regular
+          ink=rgb(243,244,246) "Drinks"
+      role=button
+        bg=rgba(243,244,246,0.09)
+          id=phosphor-react-native-music-notes-regular
+          ink=rgb(243,244,246) "Nightlife"
+      role=button
+        bg=rgba(243,244,246,0.09)
+          id=phosphor-react-native-clock-regular
+          ink=rgb(243,244,246) "Open now"
   id=pull-refresh
     id=explore-browse
       role=button
-        bg=rgb(29,39,71)
-          id=phosphor-react-native-timer-fill
-          ink=rgb(147,178,255) "Right now: walk in within the hour"
+        bg=rgba(243,244,246,0.09)
+          id=phosphor-react-native-timer-regular
+          ink=rgb(243,244,246) "Right now: walk in within the hour"
       ink=rgb(158,162,170) "Uses your location or the area you pick."
       id=row-events_tonight
         role=region name="Events tonight"
@@ -759,89 +753,65 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
 
 exports[`each screen renders in light and dark > Explore: a snapshot in each theme, and the two differ > light 1`] = `
 "id=explore bg=rgb(245,246,248)
-  bg=rgba(23,24,28,0.07)
-    id=phosphor-react-native-magnifying-glass-regular
-    id=explore-search name="Search places, events, areas" ink=rgb(23,24,28)
-  role=button name="Filters" bg=rgba(255,255,255,0.78)
-    id=phosphor-react-native-sliders-horizontal-regular
-  name="Kind of place"
-    role=button
-      bg=rgb(223,232,255)
-        id=phosphor-react-native-compass-fill
-        ink=rgb(27,70,209) "All"
-    role=button
-      bg=rgba(23,24,28,0.07)
-        id=phosphor-react-native-fork-knife-regular
-        ink=rgb(23,24,28) "Food"
-    role=button
-      bg=rgba(23,24,28,0.07)
-        id=phosphor-react-native-ticket-regular
-        ink=rgb(23,24,28) "Events"
-    role=button
-      bg=rgba(23,24,28,0.07)
-        id=phosphor-react-native-sun-horizon-regular
-        ink=rgb(23,24,28) "Brunch and stays"
-    role=button
-      bg=rgba(23,24,28,0.07)
-        id=phosphor-react-native-buildings-regular
-        ink=rgb(23,24,28) "Business"
-    role=button
-      bg=rgba(23,24,28,0.07)
-        id=phosphor-react-native-users-three-regular
-        ink=rgb(23,24,28) "Family"
-    role=button
-      bg=rgba(23,24,28,0.07)
-        id=phosphor-react-native-star-regular
-        ink=rgb(23,24,28) "Culture"
-    role=button
-      bg=rgba(23,24,28,0.07)
-        id=phosphor-react-native-moon-stars-regular
-        ink=rgb(23,24,28) "Drinks"
-    role=button
-      bg=rgba(23,24,28,0.07)
-        id=phosphor-react-native-music-notes-regular
-        ink=rgb(23,24,28) "Nightlife"
-  name="Quick filters"
-    role=button
-      bg=rgba(23,24,28,0.07)
-        ink=rgb(23,24,28) "Open now"
-    role=button
-      bg=rgba(23,24,28,0.07)
-        ink=rgb(23,24,28) "Within 2 km"
-    role=button
-      bg=rgba(23,24,28,0.07)
-        ink=rgb(23,24,28) "Under KSh 2,500"
-    role=button
-      bg=rgba(23,24,28,0.07)
-        ink=rgb(23,24,28) "Rated 4+"
-    role=button
-      bg=rgba(23,24,28,0.07)
-        ink=rgb(23,24,28) "Date night"
-    role=button
-      bg=rgba(23,24,28,0.07)
-        ink=rgb(23,24,28) "Chill"
-    role=button
-      bg=rgba(23,24,28,0.07)
-        ink=rgb(23,24,28) "With friends"
-    role=button
-      bg=rgba(23,24,28,0.07)
-        ink=rgb(23,24,28) "Quick bite"
-  role=button id=where-chip name="Showing places for Nairobi. Change"
-    id=phosphor-react-native-navigation-arrow-regular
-    ink=rgb(23,24,28) "Nairobi"
-    id=phosphor-react-native-caret-down-regular
-  role=tablist name="Show as" bg=rgba(23,24,28,0.07)
-    bg=rgb(255,255,255)
-    role=tab name="List"
-      ink=rgb(23,24,28) "List"
-    role=tab name="Map"
-      ink=rgb(71,74,81) "Map"
+  id=explore-controls
+    role=heading ink=rgb(23,24,28) "Explore"
+    role=button id=where-chip name="Showing places for Nairobi. Change"
+      ink=rgb(27,70,209) "Nairobi"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=explore-view name="Show the map" bg=rgba(255,255,255,0.78)
+      id=phosphor-react-native-map-trifold-regular
+    bg=rgba(23,24,28,0.07)
+      id=phosphor-react-native-magnifying-glass-regular
+      id=explore-search name="Search places, events, areas" ink=rgb(23,24,28)
+      role=button name="Filters"
+        id=phosphor-react-native-sliders-horizontal-regular
+    name="Kind of place"
+      role=button
+        bg=rgb(223,232,255)
+          id=phosphor-react-native-compass-fill
+          ink=rgb(27,70,209) "All"
+      role=button
+        bg=rgba(23,24,28,0.07)
+          id=phosphor-react-native-fork-knife-regular
+          ink=rgb(23,24,28) "Food"
+      role=button
+        bg=rgba(23,24,28,0.07)
+          id=phosphor-react-native-ticket-regular
+          ink=rgb(23,24,28) "Events"
+      role=button
+        bg=rgba(23,24,28,0.07)
+          id=phosphor-react-native-sun-horizon-regular
+          ink=rgb(23,24,28) "Brunch and stays"
+      role=button
+        bg=rgba(23,24,28,0.07)
+          id=phosphor-react-native-buildings-regular
+          ink=rgb(23,24,28) "Business"
+      role=button
+        bg=rgba(23,24,28,0.07)
+          id=phosphor-react-native-users-three-regular
+          ink=rgb(23,24,28) "Family"
+      role=button
+        bg=rgba(23,24,28,0.07)
+          id=phosphor-react-native-star-regular
+          ink=rgb(23,24,28) "Culture"
+      role=button
+        bg=rgba(23,24,28,0.07)
+          id=phosphor-react-native-moon-stars-regular
+          ink=rgb(23,24,28) "Drinks"
+      role=button
+        bg=rgba(23,24,28,0.07)
+          id=phosphor-react-native-music-notes-regular
+          ink=rgb(23,24,28) "Nightlife"
+      role=button
+        bg=rgba(23,24,28,0.07)
+          id=phosphor-react-native-clock-regular
+          ink=rgb(23,24,28) "Open now"
   id=pull-refresh
     id=explore-browse
       role=button
-        bg=rgb(223,232,255)
-          id=phosphor-react-native-timer-fill
-          ink=rgb(27,70,209) "Right now: walk in within the hour"
+        bg=rgba(23,24,28,0.07)
+          id=phosphor-react-native-timer-regular
+          ink=rgb(23,24,28) "Right now: walk in within the hour"
       ink=rgb(103,106,114) "Uses your location or the area you pick."
       id=row-events_tonight
         role=region name="Events tonight"
@@ -1175,13 +1145,12 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
   id=pull-refresh
     role=heading ink=rgb(243,244,246) "Today"
     role=button id=where-chip name="Showing places for Nairobi. Change"
-      id=phosphor-react-native-navigation-arrow-regular
-      ink=rgb(243,244,246) "Nairobi"
-      id=phosphor-react-native-caret-down-regular
+      ink=rgb(147,178,255) "Nairobi"
+      id=phosphor-react-native-caret-right-regular
     bg=rgba(243,244,246,0.09)
       role=button name="Ask Tilly: rooftop for 6 on Friday…"
         id=phosphor-react-native-magnifying-glass-regular
-        ink=rgb(158,162,170) "Ask Tilly: rooftop for 6 on Friday…"
+        ink=rgb(211,214,220) "Ask Tilly: rooftop for 6 on Friday…"
       role=button name="Ask by voice"
         id=phosphor-react-native-microphone-regular
     name="Ask Plansy"
@@ -1243,9 +1212,6 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
           ink=rgb(243,244,246) "Dusk Cocktail Club"
           ink=rgb(211,214,220) "bar"
       ink=rgb(211,214,220) "Not checked yet"
-    id=today-row-whats_on
-      role=heading ink=rgb(243,244,246) "What's on"
-      ink=rgb(211,214,220) "Nothing listed for this row yet."
     role=tablist name="Your feed" bg=rgba(243,244,246,0.09)
       bg=rgb(32,34,39)
       role=tab name="For you"
@@ -1358,13 +1324,12 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
   id=pull-refresh
     role=heading ink=rgb(23,24,28) "Today"
     role=button id=where-chip name="Showing places for Nairobi. Change"
-      id=phosphor-react-native-navigation-arrow-regular
-      ink=rgb(23,24,28) "Nairobi"
-      id=phosphor-react-native-caret-down-regular
+      ink=rgb(27,70,209) "Nairobi"
+      id=phosphor-react-native-caret-right-regular
     bg=rgba(23,24,28,0.07)
       role=button name="Ask Tilly: rooftop for 6 on Friday…"
         id=phosphor-react-native-magnifying-glass-regular
-        ink=rgb(103,106,114) "Ask Tilly: rooftop for 6 on Friday…"
+        ink=rgb(71,74,81) "Ask Tilly: rooftop for 6 on Friday…"
       role=button name="Ask by voice"
         id=phosphor-react-native-microphone-regular
     name="Ask Plansy"
@@ -1426,9 +1391,6 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
           ink=rgb(23,24,28) "Dusk Cocktail Club"
           ink=rgb(71,74,81) "bar"
       ink=rgb(71,74,81) "Not checked yet"
-    id=today-row-whats_on
-      role=heading ink=rgb(23,24,28) "What's on"
-      ink=rgb(71,74,81) "Nothing listed for this row yet."
     role=tablist name="Your feed" bg=rgba(23,24,28,0.07)
       bg=rgb(255,255,255)
       role=tab name="For you"

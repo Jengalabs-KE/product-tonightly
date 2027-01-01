@@ -91,6 +91,8 @@ describe("a 403 or a 404 takes away what is on screen", () => {
   });
 
   const others: Array<[string, () => ReactNode, string, RegExp]> = [
+    // "a Take" stays green if the reader keeps the old copy after a 404: the Take page shows the error
+    // in its place, so nobody sees the copy. The other four cases turn red then.
     ["a Take", () => <TakeView takeId={TAKE} />, `GET /takes/${TAKE}$`, /vegan menu is short/],
     ["Following", () => <PeopleList list="following" />, "GET /me/following", /Wanjiru/],
     ["Crews", () => <CrewsList />, "GET /crews", /Friday crew/],
@@ -101,6 +103,8 @@ describe("a 403 or a 404 takes away what is on screen", () => {
     const h = await b17Harness();
     open(h, page());
     await screen.findAllByText(old);
+    // The first visit reads more than what shows first: none of it may still be on its way when the next read is held.
+    await h.answered();
     cleanup();
     const gone = h.hold(call);
     open(h, page());

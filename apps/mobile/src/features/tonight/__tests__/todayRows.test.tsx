@@ -3,7 +3,8 @@
 import { ThemeProvider as KitV2ThemeProvider } from "@tonightly/ui-native/v2";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadToday, matchLine, metaOf, type TodayData } from "../today/model";
+import { As } from "@/src/shell/__tests__/as";
+import { loadToday, matchLine, metaOf, rowsToDraw, type TodayData } from "../today/model";
 import { TodayRowsView } from "../today/TodayRowsView";
 
 afterEach(cleanup);
@@ -33,14 +34,44 @@ describe("Today rows (phone)", () => {
     expect(screen.queryByText(/% match/)).toBeNull();
   });
 
-  it("a row with no data shows its empty line", () => {
-    show(<TodayRowsView state="ready" data={data([{ key: "social", title: "Buzzing", cards: [], empty: "We have no social media numbers for this city yet, so there is nothing to show.", failed: false }])} />);
-    expect(screen.getByText(/no social media numbers/)).toBeTruthy();
+  it("a row with no data is not drawn, and with nothing at all the page says one line and offers Tilly (F6)", () => {
+    const onAsk = vi.fn();
+    show(<TodayRowsView state="ready" onAsk={onAsk} data={data([{ key: "social", title: "Buzzing", cards: [], empty: "We have no social media numbers for this city yet, so there is nothing to show.", failed: false }])} />);
+    expect(screen.queryByText("Buzzing")).toBeNull();
+    expect(screen.queryByText(/no social media numbers/)).toBeNull();
+    expect(screen.getByText("Quiet around here right now.")).toBeTruthy();
+    fireEvent.click(screen.getByText("Ask Tilly"));
+    expect(onAsk).toHaveBeenCalled();
   });
 
-  it("a failed row says so", () => {
-    show(<TodayRowsView state="ready" data={data([{ key: "whats_on", title: "What's on", cards: [], empty: null, failed: true }])} />);
-    expect(screen.getByText(/can.t load this row/)).toBeTruthy();
+  it("when every row failed, the page says so once and what is safe (F19)", () => {
+    show(<As who="signed in"><TodayRowsView state="ready" data={data([{ key: "whats_on", title: "What's on", cards: [], empty: null, failed: true }])} /></As>);
+    expect(screen.getByText("We couldn't load Today")).toBeTruthy();
+    expect(screen.getByText(/Your votes and plans are safe\./)).toBeTruthy();
+    expect(screen.getAllByText("Try again")).toHaveLength(1);
+  });
+
+  it("an event is drawn once, in What's on, and a card for the chosen time keeps to its day (F6, F7)", () => {
+    const event = (id: number, startsAt: string) => card({ kind: "event", id: `00000000-0000-4000-8000-00000000000${id}`, name: `Night ${id}`, startsAt });
+    show(<TodayRowsView state="ready" data={data([
+      { key: "picks", title: "Picks for you", cards: [event(1, "2026-12-10T17:00:00Z"), event(2, "2026-12-11T17:00:00Z"), card()], empty: null, failed: false },
+      { key: "whats_on", title: "What's on", cards: [event(1, "2026-12-10T17:00:00Z")], empty: null, failed: false },
+    ])} />);
+    expect(screen.getAllByText("Night 1")).toHaveLength(1);
+    expect(screen.getByTestId("today-row-whats_on").textContent).toContain("Night 1");
+    expect(screen.queryByText("Night 2")).toBeNull();
+    expect(screen.getByText("Test Rooftop")).toBeTruthy();
+  });
+
+  it.each([
+    ["Friday", "2026-12-11T15:00:00Z", [11, 12, 13]],
+    ["Saturday", "2026-12-12T15:00:00Z", [12, 13]],
+    ["Sunday", "2026-12-13T15:00:00Z", [13]],
+    ["Monday", "2026-12-14T15:00:00Z", [18, 19, 20]],
+  ])("the weekend is this week's, never the next Friday too: on a %s", (_day, at, days) => {
+    const cards = [11, 12, 13, 14, 18, 19, 20].map((d) => card({ kind: "event", id: `00000000-0000-4000-8000-0000000000${d}`, startsAt: `2026-12-${d}T17:00:00Z` }));
+    const rows = rowsToDraw({ ...data([{ key: "picks", title: "Picks for you", cards, empty: null, failed: false }]), at, chip: "weekend" } as TodayData);
+    expect(rows.flatMap((r) => r.cards.map((c) => new Date(c.startsAt!).getUTCDate()))).toEqual(days);
   });
 
   it("has loading and error states, and retry works", () => {
@@ -58,7 +89,8 @@ describe("Today rows (phone)", () => {
     row({ flags: ["hours_unknown"], checkedAt: null });
     expect(screen.getByText("Hours not checked yet · Not checked yet")).toBeTruthy();
     row({ kind: "event", startsAt: "2026-12-10T17:00:00Z", flags: ["sold_out"], checkedAt: "2026-12-10T13:00:00Z" });
-    expect(screen.getByText(/^Sold out · Checked /)).toBeTruthy();
+    expect(screen.getAllByText("Sold out")).toHaveLength(1);
+    expect(screen.getByText(/^Checked /)).toBeTruthy();
     expect(screen.getByText(/Thu 10 Dec, 8/)).toBeTruthy();
   });
 

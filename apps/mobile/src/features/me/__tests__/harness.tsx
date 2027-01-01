@@ -3,6 +3,7 @@ import { createAnalytics, memoryTransport } from "@tonightly/analytics";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { vi } from "vitest";
+import { watchReads } from "@/src/shell/__tests__/reads";
 import { AppTheme } from "@/src/shell/AppTheme";
 import { makeClient, sessionClient } from "@/src/shell/api";
 import { memoryKv } from "@/src/shell/kv.web";
@@ -40,7 +41,7 @@ export async function b17Harness(o: { signedIn?: boolean; theme?: "light" | "dar
   const through = world.wrap(api.fetch);
   /** Calls a test holds back, by "METHOD /path" (the start of the path is enough; a "$" at the end asks for exactly this path). */
   const held: Array<{ call: string; wait: Promise<Response | null> }> = [];
-  const f = (async (url: string, init?: RequestInit) => {
+  const serveCall = (async (url: string, init?: RequestInit) => {
     const call = `${init?.method ?? "GET"} ${new URL(url, "http://api.test").pathname.replace(/^\/api/, "")}`;
     const i = held.findIndex((x) => (x.call.endsWith("$") ? `${call}$` === x.call : call.startsWith(x.call)));
     if (i >= 0) {
@@ -49,6 +50,7 @@ export async function b17Harness(o: { signedIn?: boolean; theme?: "light" | "dar
     }
     return through(url, init);
   }) as typeof fetch;
+  const { fetch: f, answered } = watchReads(serveCall);
   const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   /** The next such call waits: `answer()` lets it through, or answers with `body`; `refuse()` answers with an error;
    *  `lose()` is a dead connection. Only a plain `answer()` reaches the server. */
@@ -102,5 +104,5 @@ export async function b17Harness(o: { signedIn?: boolean; theme?: "light" | "dar
     await analytics.flush();
     return transport.sent.filter((e) => e.name !== "app_opened").map((e) => [e.name, e.properties]);
   };
-  return { api, world, kv, deps, analytics, transport, media, wrap, events, hold };
+  return { api, world, kv, deps, analytics, transport, media, wrap, events, hold, answered };
 }

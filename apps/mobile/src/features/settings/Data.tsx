@@ -29,7 +29,7 @@ import { CrewNotTold, useLeaving } from "./leaving";
 const STAYS = "Your part of a shared bill stays for the others, without your name. Things you typed for others, such as a note on a suggestion or a friend's name, can stay in their plans. We also keep some records, such as booking and payment records, proof of your consents, and reports of abuse.";
 /** A plan nobody else may run (plans/organiser-gone.ts), and a host's party (private.party_host_gone). */
 const CALLED_OFF = "If none of the others can take it over, it is called off when your account is deleted.";
-const PARTY = "A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted, and those coming are told.";
+const PARTY = "A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted. Guests with the app get a notice, unless they turned notices off. It can come later or show only in Activity. Tell the others yourself before then. Your answer to a party, with your first name, stays on its guest list until your account is deleted.";
 
 /** "Mon 14 Dec" from "2026-12-14". */
 export function dayLabel(iso: string): string {
@@ -187,7 +187,8 @@ function DeleteAccount({ userId, onLeaving }: { userId: string; onLeaving: () =>
       <PageHeader title="Delete my account" />
       {kept ? <View style={{ marginBottom: space[4] }}><Notice tone="success">Your account is kept. Nothing will be deleted.</Notice></View> : null}
       {/* The form shows at once; a pending deletion, once known, takes over the screen. */}
-      {status.error ? <LoadError message={status.error} onRetry={() => void status.reload()} /> : (
+      {/* Nothing is called safe here: votes and plans go with the account. */}
+      {status.error ? <LoadError safe={false} message={status.error} onRetry={() => void status.reload()} /> : (
         <View style={{ gap: space[4] }}>
           <Text variant="body" color="text-2">
             {`We sign you out on your other phones now. After 7 days we delete your account, profile, plans you alone are in, votes, messages, saves, private answers and contact matches. Plans with other members stay for them. If you organise one, someone else in it takes over now and everyone in it is told; you don't get it back if you keep your account. ${CALLED_OFF} Plans where everyone else only used the link are deleted.${partiesInApp() ? ` ${PARTY}` : ""} ${STAYS} Until then you can sign in again and keep your account.`}

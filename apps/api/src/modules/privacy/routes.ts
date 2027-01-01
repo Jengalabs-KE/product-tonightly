@@ -17,6 +17,8 @@ import { iso } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { DELETION_GRACE_DAYS, type DeletionStatus, type PrivacyRouteName } from "./contract";
 import type { PrivacyCtx } from "./binder";
+import { lockAnsweredParties, sendHeldPartyNews } from "../parties/jobs";
+import { retrying } from "../consents/retry";
 import { queueOrganiserGone } from "../plans/organiser-gone";
 import { buildZip } from "./zip";
 
@@ -190,9 +192,17 @@ export const privacyHandlers: PrivacyHandlers = {
   },
 
   cancelAccountDeletion: async ({ deps, user }) =>
-    deps.db.service(user.userId, async (tx) => {
-      const [u] = await tx<{ deletedAt: Date | null }[]>`select deleted_at from public.users where id = ${user.userId} for update`;
+    // Again when the database broke a deadlock with somebody at one of their parties. Nothing was written.
+    retrying(() => deps.db.service(user.userId, async (tx) => {
+      // Before the account row, as whoever answers or decides at a party does.
+      await lockAnsweredParties(tx, user.userId);
+      const [u] = await tx<{ deletedAt: Date | null; due: boolean; askedAt: Date | null }[]>`
+        select deleted_at, coalesce(deleted_at <= clock_timestamp(), false) as due,
+               deleted_at - make_interval(days => ${DELETION_GRACE_DAYS}) as asked_at
+          from public.users where id = ${user.userId} for no key update`;
       if (!u) throw new ApiError(401, "session_ended", "This account no longer exists.");
+      // Its day has come: their places at parties are free by now, and the next sweep takes the account.
+      if (u.due) throw new ApiError(403, "forbidden", "This account has been deleted.");
       if (u.deletedAt) {
         await tx`update public.users set deleted_at = null, updated_at = now() where id = ${user.userId}`;
         await tx`
@@ -200,10 +210,11 @@ export const privacyHandlers: PrivacyHandlers = {
              set status = 'rejected', done_date = current_date, updated_at = now(),
                  detail = detail || ${tx.json({ cancelled_by_user: true })}
            where user_id = ${user.userId} and type = 'delete' and status in ('received', 'in_progress')`;
+        await sendHeldPartyNews(tx, user.userId, u.askedAt!);
         await tx`select private.log('account_deletion_cancelled', 'users', ${user.userId}, '{}'::jsonb)`;
       }
       return readStatus(tx, user.userId);
-    }),
+    })),
 
   downloadMyData: async ({ deps, user, c }) => {
     const { data, others } = await deps.db.service(user.userId, async (tx) => {

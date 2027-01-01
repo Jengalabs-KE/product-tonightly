@@ -1,6 +1,6 @@
 import { View } from "react-native";
 import { openBookingSheet, type BookingItem } from "../../plan/booking";
-import { Button, Icon, IconButton, Photo, Pressable, ProofLine, SourceLine, Surface, Tag, Text, TrustMark, radius, space, useTheme } from "@/src/ui";
+import { Button, Icon, Photo, Pressable, ProofLine, Surface, TAP, Tag, Text, TrustMark, radius, space, useTheme } from "@/src/ui";
 import type { AskOption } from "../model/contract";
 import { isStale, metaLine, sentence } from "./format";
 import { safeUrl } from "./actions";
@@ -60,16 +60,60 @@ function LinkHidden({ o }: { o: AskOption }) {
   return canOpen(o) || o.sources[0]?.url !== "" ? null : <Text variant="footnote" color="text-muted">The link is hidden in this test.</Text>;
 }
 
-function Proof({ o, now }: { o: AskOption; now: number }) {
+/**
+ * One small line about where it is from. Ours: "Checked 10 days ago · their website". A find on the web says that it is
+ * one, "Found on the ticket page, just now", and never "checked": nobody at Plansy did. With a link, the line opens the source.
+ */
+function Proof({ o, now, onLink }: { o: AskOption; now: number; onLink: (url: string) => void }) {
   const src = o.sources[0];
-  // Nobody checked it (U30): the label carries the source's date and nothing says "checked".
-  if (o.freshness.seenOnly) {
-    return <ProofLine text={sentence(o.freshness.label)} stale source={src && o.origin !== "live" ? `From ${sourceWords(src.label)}` : undefined} />;
-  }
-  if (o.origin === "live" || o.trust !== "verified") {
-    return src ? <SourceLine source={sourceWords(src.label)} checked={o.freshness.label.replace(/^checked /, "")} href={safeUrl(src.url) ?? undefined} verb={o.origin === "live" ? "Found on" : "From"} /> : <ProofLine text={sentence(o.freshness.label)} stale={isStale(o, now)} />;
-  }
-  return <ProofLine text={sentence(o.freshness.label)} stale={isStale(o, now)} />;
+  const href = src ? safeUrl(src.url) : null;
+  // A find with only a source's date says "not checked yet" itself (U30).
+  const found = o.origin === "live" && !o.freshness.seenOnly;
+  const from = src ? sourceWords(src.label) : undefined;
+  const text = found ? `Found on ${from ?? "the web"}, ${o.freshness.label.replace(/^checked /i, "")}` : sentence(o.freshness.label);
+  const source = found ? undefined : from;
+  // Nobody checked a "seen only" find (U30): its label carries the source's date and nothing says "checked".
+  const line = <ProofLine text={text} stale={!!o.freshness.seenOnly || isStale(o, now)} source={source} linked={!!href} />;
+  if (!href) return line;
+  return (
+    <Pressable role="link" feedback="dim" aria-label={`${text}. Open the source: ${from}`} onPress={() => onLink(href)} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }} testID="option-source">
+      {line}
+    </Pressable>
+  );
+}
+
+/** Only a warning is said about trust here: whether it was checked or found on the web is what the line below says (F8, F11). */
+function Doubt({ o }: { o: AskOption }) {
+  return o.trust === "unconfirmed" ? <TrustMark kind="unconfirmed" /> : null;
+}
+
+/** One reason it fits. A tick only for our own records: a web find's facts are not checked yet (G4, G8). */
+function Reason({ o }: { o: AskOption }) {
+  const c = useTheme().colors;
+  const ours = o.origin === "database";
+  return o.why ? (
+    <View style={{ flexDirection: "row", gap: space[1], alignItems: "flex-start" }}>
+      <Icon name={ours ? "check-circle" : "info"} fill size={16} color={ours ? c.success : c["text-muted"]} />
+      <Text variant="footnote" weight={600} style={{ flex: 1 }}>{o.why}</Text>
+    </View>
+  ) : null;
+}
+
+/** "Plan this" and "Save" on every card, and the way to book or buy where the answer carries one. The rest is on its page. */
+function Actions({ o, h, id }: { o: AskOption; h: CardHandlers; id?: string }) {
+  const canPlan = o.actions.some((a) => a.kind === "plan_this") && h.onPlan;
+  const tickets = o.actions.find((a) => a.kind === "tickets") as { url: string } | undefined;
+  const canBook = !!h.onBook && hasBookingAction(o);
+  const canSave = !!h.onSave && o.origin === "database";
+  if (!canPlan && !canBook && !tickets && !canSave) return null;
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: space[2], alignItems: "center" }}>
+      {canPlan ? <Button size="sm" kind="tinted" onPress={() => h.onPlan!(o)} label={id ? undefined : `Plan this: ${o.title}`} testID={id}>Plan this</Button> : null}
+      {canBook ? <Button size="sm" kind="plain" onPress={() => h.onBook!(o)} label={id ? undefined : `Book ${o.title}`} testID="book-this">Book</Button> : null}
+      {tickets ? <Button size="sm" kind="plain" onPress={() => h.onLink(tickets.url)}>Get tickets</Button> : null}
+      {canSave ? <Button size="sm" kind="plain" icon="bookmark-simple" selected={!!h.saved} onPress={() => h.onSave!(o)} label={h.saved ? `Saved ${o.title}` : `Save ${o.title}`}>{h.saved ? "Saved" : "Save"}</Button> : null}
+    </View>
+  );
 }
 
 /** Short cautions (an age limit, "Sold out") read as a line, never hidden behind a tag; one tag per card is the kit's rule. */
@@ -96,12 +140,8 @@ function CautionLines({ o }: { o: AskOption }) {
   );
 }
 
-/** Tilly's pick: the big card (prototype screen "Ask results"). */
+/** Tilly's pick: the big card. Four lines (name, facts, one reason, when it was checked), every caution, then the buttons (F11). */
 export function PickCard({ o, now, h }: { o: AskOption; now: number; h: CardHandlers }) {
-  const c = useTheme().colors;
-  const canPlan = o.actions.some((a) => a.kind === "plan_this") && h.onPlan;
-  const tickets = o.actions.find((a) => a.kind === "tickets") as { url: string } | undefined;
-  const canBook = !!h.onBook && hasBookingAction(o);
   return (
     <Surface>
       <Pressable role="button" feedback="dim" aria-label={`${o.title}. ${metaLine(o, now)}. ${o.why}.${canOpen(o) ? " Open" : ""}`} disabled={!canOpen(o)} onPress={() => h.onOpen(o)} testID={`option-${o.refId}`}>
@@ -109,59 +149,46 @@ export function PickCard({ o, now, h }: { o: AskOption; now: number; h: CardHand
           <View style={{ position: "absolute", top: space[3], left: space[3] }}><Tag kind="glass" icon="sparkle">My pick</Tag></View>
         </Photo>
       </Pressable>
-      <View style={{ paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: space[4], gap: space[2] }}>
+      <View style={{ paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: space[3], gap: space[1] }}>
         <Text variant="title-3" heading>{o.title}</Text>
         <Text variant="footnote" color="text-muted">{metaLine(o, now)}</Text>
-        <TrustMark kind={o.trust} />
-        {o.why ? (
-          <View style={{ flexDirection: "row", gap: space[2], alignItems: "flex-start" }}>
-            {/* A tick only for our own records: a web find's facts are not checked yet (G4, G8). */}
-            <Icon name={o.origin === "database" ? "check-circle" : "info"} fill size={16} color={o.origin === "database" ? c.success : c["text-muted"]} />
-            <Text variant="callout" style={{ flex: 1 }}>{o.why}</Text>
-          </View>
-        ) : null}
+        <Reason o={o} />
+        <Doubt o={o} />
         <Cautions o={o} />
         <CautionLines o={o} />
-        <Proof o={o} now={now} />
+        <Proof o={o} now={now} onLink={h.onLink} />
         <LinkHidden o={o} />
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], marginTop: space[2], alignItems: "center" }}>
-          {canPlan ? <View style={{ flexGrow: 1, minWidth: space[16] * 2 }}><Button size="sm" kind="tinted" icon="users-three" full onPress={() => h.onPlan!(o)} testID="plan-this">Plan this</Button></View> : null}
-          {canBook ? <View style={{ flexGrow: 1, minWidth: space[16] * 2 }}><Button size="sm" kind="plain" icon="check-circle" full onPress={() => h.onBook!(o)} testID="book-this">Book</Button></View> : null}
-          {tickets ? <View style={{ flexGrow: 1, minWidth: space[16] * 2 }}><Button size="sm" kind="plain" icon="ticket" full onPress={() => h.onLink(tickets.url)}>Get tickets</Button></View> : null}
-          {canOpen(o) ? <Button size="sm" kind="plain" onPress={() => h.onOpen(o)} label={o.origin === "live" ? `Open the source for ${o.title}` : `Details for ${o.title}`}>{o.origin === "live" ? "Source" : "Details"}</Button> : null}
-          {h.onSave && o.origin === "database" ? <IconButton icon="bookmark-simple" selected={h.saved} label={h.saved ? `Saved ${o.title}` : `Save ${o.title}`} onPress={() => h.onSave!(o)} /> : null}
-        </View>
+        <Actions o={o} h={h} id="plan-this" />
       </View>
     </Surface>
   );
 }
 
-/** The other results: a flat row (prototype "Ask results", cards two and three). No photo in the data yet: a quiet plain square, never a stock picture. */
+/** The other results: a flat row with the same four lines. No photo in the data yet: a quiet plain square, never a stock picture. */
 export function OptionRow({ o, now, h, compact }: { o: AskOption; now: number; h: CardHandlers; compact?: boolean }) {
   const size = compact ? THUMB_COMPACT : THUMB;
   const pad = space[3];
-  const canBook = !!h.onBook && hasBookingAction(o);
   return (
     <Surface flat>
-      <View style={{ flexDirection: "row", gap: space[3], padding: pad, alignItems: "flex-start" }}>
+      <View style={{ flexDirection: "row", gap: space[3], padding: pad, paddingBottom: space[1], alignItems: "flex-start" }}>
         <Pressable role="button" feedback="dim" aria-label={`${o.title}. ${metaLine(o, now)}. ${o.trust}.${canOpen(o) ? " Open" : ""}`} disabled={!canOpen(o)} onPress={() => h.onOpen(o)} style={{ flexDirection: "row", gap: space[3], flex: 1, alignItems: "flex-start", minHeight: size }} testID={`option-${o.refId}`}>
           <Photo quiet width={size} height={size} radius={radius.md} />
           <View style={{ flex: 1, gap: space[1] }}>
-            <Text variant="headline" heading lines={1}>{o.title}</Text>
+            <Text variant="headline" heading lines={2}>{o.title}</Text>
             <Text variant="footnote" color="text-muted">{metaLine(o, now)}</Text>
-            {compact && o.why ? <Text variant="footnote" color={o.origin === "database" ? "success" : "text-2"} weight={600} lines={1}>{o.why}</Text> : null}
-            <TrustMark kind={o.trust} />
+            <Reason o={o} />
+            <Doubt o={o} />
             <Cautions o={o} />
           </View>
         </Pressable>
       </View>
       {/* Warnings always show, chat or not (plan/03 G4: unknown allergens read "not confirmed"). */}
-      <View style={{ paddingHorizontal: pad, paddingBottom: pad, gap: space[1] }}>
+      <View style={{ paddingHorizontal: pad, paddingBottom: space[2] }}>
         <CautionLines o={o} />
-        <Proof o={o} now={now} />
+        <Proof o={o} now={now} onLink={h.onLink} />
         <LinkHidden o={o} />
-        {/* Its own button beside the row's "open" press, never inside it. Spoken with the name: a list has several. */}
-        {canBook ? <Button size="sm" kind="plain" icon="check-circle" onPress={() => h.onBook!(o)} label={`Book ${o.title}`} testID="book-this">Book</Button> : null}
+        {/* Buttons beside the row's "open" press, never inside it. Spoken with the name: a list has several. */}
+        <Actions o={o} h={h} />
       </View>
     </Surface>
   );

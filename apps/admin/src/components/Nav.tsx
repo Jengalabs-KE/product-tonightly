@@ -27,7 +27,7 @@ export function Nav({ screens, badges }: { screens: ScreenId[]; badges: Partial<
           <Fragment key={id}>
             <Link href={s.path} aria-current={current ? "page" : undefined} data-screen={id}>
               <span>{s.title}</span>
-              <span className="code">{n ? <span className="badge warn">{n}</span> : "code" in s ? s.code : ""}</span>
+              {n ? <span className="badge warn">{n}</span> : null}
             </Link>
             {sub ? (
               <Link href={sub.path} aria-current={onSub ? "page" : undefined} data-subpage={sub.id}>

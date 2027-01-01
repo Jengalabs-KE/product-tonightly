@@ -1,18 +1,16 @@
 "use client";
 // Me (prototype v3 `me` and `me-theme`, pb6; screens 40, 44 basics): the profile row, the Want to go count, Appearance,
-// Low data, Privacy and consents, then name and handle, "I'm under 18", signed-in devices and sign out.
+// Low data, "I'm under 18", Privacy and consents, then name and handle, signed-in devices and sign out.
+// One edge, one switch and one letter style on the whole page (design review F18, F21).
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { IconTile, ListGroup, ListRow, Text as Text3 } from "@tonightly/ui-web/v2";
+import { Avatar, Button, Field, IconTile, ListGroup, ListRow, Notice, Skeleton, Text } from "@tonightly/ui-web/v2";
 import type { ResponseOf } from "@tonightly/contracts";
-import { Avatar, Button, Notice, Skeleton, Text, TextField, Toggle } from "@tonightly/ui-web";
 import { useLowData } from "../components/LowDataSwitch";
 import { applyLowData, readChoice, resolveLowData, saveDataSignal, writeChoice } from "../lib/lowData";
 import { ago } from "../lib/format";
-// Straight from the kit: through PlanSections this page would load the whole plan screen's code.
-import { OldCard as Card } from "../plan/kit";
-import { PlanRow } from "../plus/PlanRow";
+import { plusHref } from "../plus/PlanRow";
+import { GroupHead, Panel, notDone } from "./parts";
 import { errorText, useSession } from "../session/SessionProvider";
 
 type Sess = ResponseOf<"listSessions">["sessions"][number];
@@ -55,22 +53,29 @@ export function Me() {
   const [firstName, setFirstName] = useState(me?.firstName ?? "");
   const [handle, setHandle] = useState(me?.handle ?? "");
   const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<{ tone: "success" | "error" | "dusk"; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ tone: "success" | "error" | "plain"; text: string } | null>(null);
+  // What went wrong with a switch or a device is said in its own card, not down in the profile form.
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [devicesError, setDevicesError] = useState<string | null>(null);
   const [blank, setBlank] = useState<{ firstName?: string; handle?: string }>({});
   // Me renders only in the browser (after the session loads), so reading storage here is safe.
   const [theme, setTheme] = useState<Theme>(() => (typeof window === "undefined" ? "system" : readTheme()));
-  const [sessions, setSessions] = useState<Sess[] | null>(null);
+  const [sessions, setSessions] = useState<Sess[] | "failed" | null>(null);
   const [saves, setSaves] = useState<{ n?: number; failed?: boolean }>({});
   const router = useRouter();
   const lowData = useLowData();
 
   useEffect(() => {
     let gone = false;
-    api.call("listSessions").then((r) => !gone && setSessions(r.sessions), () => !gone && setSessions([]));
+    api.call("listSessions").then((r) => !gone && setSessions(r.sessions), () => !gone && setSessions("failed"));
     // Saves are members only: a guest gets no Want to go row, rather than a "–" that looks like an error.
     if (me?.kind === "member") api.call("listSaves", { query: { things: "1" } }).then((r) => !gone && setSaves({ n: r.saves.length }), () => !gone && setSaves({ failed: true }));
     return () => { gone = true; };
   }, [api, me?.kind]);
+  const readDevices = () => {
+    setSessions(null);
+    api.call("listSessions").then((r) => setSessions(r.sessions), () => setSessions("failed"));
+  };
   const setLow = (v: boolean) => {
     writeChoice(v ? "on" : "off");
     applyLowData(resolveLowData(v ? "on" : "off", saveDataSignal()));
@@ -91,93 +96,105 @@ export function Me() {
       const body: { firstName?: string; handle?: string } = {};
       if (firstName.trim() && firstName.trim() !== me.firstName) body.firstName = firstName.trim();
       if (handle.trim() && handle.trim() !== me.handle) body.handle = handle.trim().toLowerCase();
-      if (Object.keys(body).length === 0) return setMsg({ tone: "dusk", text: "Nothing to save: you haven't changed anything." });
+      if (Object.keys(body).length === 0) return setMsg({ tone: "plain", text: "Nothing to save: you haven't changed anything." });
       setMe(await api.call("updateMe", { body }));
       setMsg({ tone: "success", text: "Saved." });
     } catch (e) {
-      setMsg({ tone: "error", text: errorText(e) });
+      setMsg({ tone: "error", text: `${notDone(e, "We couldn't save your profile.", "Your profile may not be saved.")} ${errorText(e)} What you typed is still here.` });
     } finally {
       setSaving(false);
     }
   };
   const setUnder18 = async (v: boolean) => {
+    setSettingsError(null);
     try {
       setMe(await api.call("updateMe", { body: { saidUnder18: v } }));
     } catch (e) {
-      setMsg({ tone: "error", text: errorText(e) });
+      setSettingsError(`${notDone(e, "We couldn't change \"I'm under 18\".", "\"I'm under 18\" may not be changed.")} ${errorText(e)}`);
     }
   };
   const end = async (id: string) => {
+    setDevicesError(null);
     try {
       await api.call("endSession", { params: { sessionId: id } });
-      setSessions((s) => (s ?? []).filter((x) => x.id !== id));
+      setSessions((s) => (Array.isArray(s) ? s.filter((x) => x.id !== id) : s));
     } catch (e) {
-      setMsg({ tone: "error", text: errorText(e) });
+      setDevicesError(`That device may still be signed in. ${errorText(e)}`);
     }
   };
 
+  const about = [
+    me.handle ? `@${me.handle}` : me.kind === "guest" ? "Guest account from a plan link" : null,
+    me.createdAt ? `Joined ${new Date(me.createdAt).toLocaleDateString("en-KE", { month: "short", year: "numeric", timeZone: "Africa/Nairobi" })}` : null,
+  ].filter(Boolean).join(" · ");
+
   return (
-    <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "1.5rem", maxWidth: 640 }}>
-      <Text3 variant="large-title" as="h1">Me</Text3>
-      <ListGroup>
-        <div className="li3" data-testid="me-card">
-          <Avatar name={me.firstName ?? "You"} size={56} decorative />
-          <span className="tt">
-            <Text3 variant="title-3" as="p">{me.firstName ?? "You"}</Text3>
-            <Text3 variant="footnote" color="muted" as="p">{[me.handle ? `@${me.handle}` : me.kind === "guest" ? "Guest account from a plan link" : null, me.createdAt ? `Joined ${new Date(me.createdAt).toLocaleDateString("en-KE", { month: "short", year: "numeric", timeZone: "Africa/Nairobi" })}` : null].filter(Boolean).join(" · ")}</Text3>
-          </span>
-        </div>
-      </ListGroup>
+    <div className="c-wrap me-page">
+      <div>
+        <Text variant="large-title" as="h1" style={{ marginBottom: 16 }}>Me</Text>
+        <ListGroup>
+          <div className="li3" data-testid="me-card">
+            <Avatar person={{ name: me.firstName ?? "You" }} size={56} />
+            <span className="tt">
+              <Text variant="title-3" as="p">{me.firstName ?? "You"}</Text>
+              <Text variant="footnote" color="muted" as="p">{about}</Text>
+            </span>
+          </div>
+        </ListGroup>
+      </div>
       <ListGroup lead>
         {me.kind === "member" ? <ListRow title="Want to go" value={countText(saves)} lead={<IconTile icon="bookmark-simple" />} accessory="chevron" onClick={() => router.push("/me/want-to-go")} /> : null}
         <ListRow title="Plans" lead={<IconTile icon="calendar-check" color="warning" />} accessory="chevron" onClick={() => router.push("/plans")} />
         <ListRow title="Takes" subtitle="What friends said, and your own" lead={<IconTile icon="chat-circle-text" color="accent" />} accessory="chevron" onClick={() => router.push("/takes")} />
         <ListRow title="Seen" subtitle="New Takes from your people" lead={<IconTile icon="eyes" color="text-muted" />} accessory="chevron" onClick={() => router.push("/seen")} />
         <ListRow title="Save a place from a link" subtitle="Saw it on TikTok or Instagram? Paste the link." lead={<IconTile icon="export" color="accent" />} accessory="chevron" onClick={() => router.push("/save-link")} />
+        {me.kind === "member" ? <ListRow title="Plansy plan" value="Free" lead={<IconTile icon="star" color="text-muted" />} accessory="chevron" onClick={() => router.push(plusHref.plan)} /> : null}
       </ListGroup>
+      {me.kind === "guest" ? <Notice>You joined from a plan link. Get the app with the same number and your plans come with you.</Notice> : null}
       <ListGroup header="Appearance" footer="System follows this device's own light or dark setting. Dark is grey, never black.">
         {THEMES.map((t) => (
           <ListRow key={t.value} title={t.label} subtitle={t.note} accessory={theme === t.value ? "tick" : undefined} onClick={() => { setTheme(t.value); applyTheme(t.value); }} />
         ))}
       </ListGroup>
-      <ListGroup header="Settings" lead>
-        <ListRow title="Low data" subtitle={lowData && readChoice() === null && saveDataSignal() ? "On because your browser asks to save data." : "No photos until you tap; art stays"} lead={<IconTile icon="wifi-slash" color="switch-on" />} toggle={{ checked: lowData, onChange: setLow }} />
-        <ListRow title="Privacy and consents" subtitle="Contacts, location, health facts, Tilly and your data" lead={<IconTile icon="lock-simple" />} accessory="chevron" onClick={() => router.push("/me/privacy#consents")} />
-      </ListGroup>
-      {me.kind === "guest" ? <Notice tone="dusk">You joined from a plan link. Get the app with the same number and your plans come with you.</Notice> : null}
-      {me.kind === "member" ? <PlanRow /> : null}
-      <Card id="profile" title="Your profile">
+      <section>
+        <ListGroup header="Settings" lead>
+          <ListRow title="Low data" subtitle={lowData && readChoice() === null && saveDataSignal() ? "On because your browser asks to save data." : "No photos until you tap; art stays"} lead={<IconTile icon="wifi-slash" color="switch-on" />} toggle={{ checked: lowData, onChange: setLow }} />
+          <ListRow title="I'm under 18" subtitle="Turn this on and we leave out 18+ and 21+ places for you." lead={<IconTile icon="info" color="warning" />} toggle={{ checked: me.saidUnder18 ?? false, onChange: (v) => void setUnder18(v) }} />
+          <ListRow title="Privacy and consents" subtitle="Contacts, location, health facts, Tilly and your data" lead={<IconTile icon="lock-simple" />} accessory="chevron" onClick={() => router.push("/me/privacy#consents")} />
+        </ListGroup>
+        {settingsError ? <div className="me-after"><Notice tone="error">{settingsError}</Notice></div> : null}
+      </section>
+      <Panel id="profile" title="Your profile">
         <form className="c-stack" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-          <TextField label="First name" error={blank.firstName} value={firstName} onChange={(e) => { setFirstName(e.target.value); setMsg(null); setBlank((b) => ({ ...b, firstName: undefined })); }} maxLength={40} autoComplete="given-name" />
-          {me.kind === "member" ? <TextField label="Handle" hint="3 to 30 letters, numbers, dots or underscores." error={blank.handle} value={handle} onChange={(e) => { setHandle(e.target.value.toLowerCase()); setMsg(null); setBlank((b) => ({ ...b, handle: undefined })); }} maxLength={30} pattern="[a-z0-9_.]{3,30}" /> : null}
-          <Toggle checked={me.saidUnder18 ?? false} onChange={(v) => void setUnder18(v)} label="I'm under 18" description="Turn this on and we leave out 18+ and 21+ places for you." />
-          <div className="c-wrap-row"><Button type="submit" size="sm" loading={saving}>Save</Button></div>
+          <Field label="First name" error={blank.firstName} value={firstName} onChange={(e) => { setFirstName(e.target.value); setMsg(null); setBlank((b) => ({ ...b, firstName: undefined })); }} maxLength={40} autoComplete="given-name" />
+          {me.kind === "member" ? <Field label="Handle" hint="3 to 30 letters, numbers, dots or underscores." error={blank.handle} value={handle} onChange={(e) => { setHandle(e.target.value.toLowerCase()); setMsg(null); setBlank((b) => ({ ...b, handle: undefined })); }} maxLength={30} pattern="[a-z0-9_.]{3,30}" /> : null}
+          {/* The kit's button does not submit a form, and Enter in a field must: its look, on a plain submit button. */}
+          <div><button type="submit" className="btn sm" disabled={saving} aria-busy={saving || undefined}><span className="t-headline">Save</span></button></div>
           {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
         </form>
-      </Card>
-      <Card id="devices" title="Signed in on" note="Sign out anywhere you don't recognise.">
-        <ul className="c-stack" style={{ listStyle: "none", padding: 0, margin: 0, gap: "0.5rem" }}>
-          {sessions === null ? (
-            // This browser is always one of them: hold its row until the list lands.
-            <li className="c-soft" data-testid="devices-loading" role="progressbar" aria-label="Loading your devices" aria-busy="true" style={{ padding: "0.625rem 0.875rem", minHeight: 62, display: "flex", flexDirection: "column", justifyContent: "center", gap: 8 }}>
-              <Skeleton width="45%" height={14} />
-              <Skeleton width="65%" height={12} />
-            </li>
-          ) : sessions.map((s) => (
-            <li key={s.id} className="c-row-between c-soft" style={{ padding: "0.625rem 0.875rem" }}>
-              <span>
-                <Text variant="label" as="span" style={{ display: "block" }}>{s.platform === "ios" ? "iPhone" : s.platform === "android" ? "Android" : "Web browser"}{s.current ? " (this one)" : ""}</Text>
-                <Text variant="caption" color="muted" as="span">Signed in with {s.method} · used {ago(s.lastUsedAt) ?? "recently"}</Text>
-              </span>
-              {!s.current ? <Button size="xs" variant="ghost" onClick={() => end(s.id)}>Sign out</Button> : null}
-            </li>
-          ))}
-        </ul>
-      </Card>
-      <div className="c-wrap-row" style={{ justifyContent: "space-between" }}>
-        <Link href="/me/privacy" className="tn-t-label" style={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>Privacy and your data</Link>
-        <Button variant="ghost" size="sm" onClick={async () => { await signOut(); window.location.assign("/"); }}>Sign out</Button>
-      </div>
+      </Panel>
+      <section id="devices" aria-labelledby="devices-h">
+        <GroupHead id="devices-h">Signed in on</GroupHead>
+        {sessions === "failed" ? <Notice tone="error" title="We couldn't load your devices" action="Try again" onAction={readDevices}>You are still signed in here, and nothing was signed out.</Notice> : (
+          <ListGroup footer="Sign out anywhere you don't recognise.">
+            {sessions === null ? (
+              // This browser is always one of them: hold its row until the list lands.
+              <div className="li3" data-testid="devices-loading" role="progressbar" aria-label="Loading your devices" aria-busy="true" style={{ minHeight: 58 }}>
+                <span className="tt" style={{ gap: 8 }}><Skeleton width="45%" height={14} /><Skeleton width="65%" height={12} /></span>
+              </div>
+            ) : sessions.map((d) => {
+              const name = d.platform === "ios" ? "iPhone" : d.platform === "android" ? "Android" : "Web browser";
+              return <ListRow key={d.id} title={`${name}${d.current ? " (this one)" : ""}`} subtitle={`Signed in with ${d.method} · used ${ago(d.lastUsedAt) ?? "recently"}`}
+                accessory={d.current ? undefined : <Button size="sm" kind="plain" onClick={() => void end(d.id)}>Sign out</Button>} />;
+            })}
+          </ListGroup>
+        )}
+        {devicesError ? <div className="me-after"><Notice tone="error">{devicesError}</Notice></div> : null}
+      </section>
+      <ListGroup>
+        <ListRow title="Privacy and your data" accessory="chevron" onClick={() => router.push("/me/privacy")} />
+        <ListRow title="Sign out" danger onClick={() => void signOut().then(() => window.location.assign("/"))} />
+      </ListGroup>
     </div>
   );
 }

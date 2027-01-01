@@ -119,7 +119,8 @@ export interface ActivityItem {
 /**
  * The Activity tab: everything we have for the person, newest first, including messages that were
  * held back from the lock screen (limits, quiet hours, no device) or that no phone took, but not
- * ones that no longer apply or that the person turned off. A message past its expiry is left out, so
+ * ones that no longer apply or that the person turned off, except two party notices that are kept also then
+ * (`keepsLine` in the catalogue): a call-off, and a no to a guest who had been let in. A message past its expiry is left out, so
  * "tonight" or "has a table for 4" is not read days later as news. "How was it?" stays: its expiry only
  * stops delivery, and the ask is still true the next day. An older idea or alert about an 18+ place is
  * left out while the person says they are under 18, so a page can be shorter than its limit. A message about
@@ -151,6 +152,9 @@ export async function listActivity(db: NotifyDb, userId: string, opts: { before?
        and (state in ('sent', 'delivered', 'opened', 'failed') or (state = 'suppressed' and channel = 'in_app'))
        and (${opts.parties !== false} or not starts_with(type, 'party_'))
        and not private.notice_across_block(user_id, type, payload)
+       -- A party across a block with its host is gone from both sides, and its title is the host's own words.
+       and not (starts_with(type, 'party_') and exists (
+             select 1 from public.plans p where p.id::text = payload ->> 'planId' and private.is_blocked_between(p.organiser_id, notifications.user_id)))
        and not (type in ('plan_reopened', 'plan_restored', 'plan_helper_request') and exists (
              select 1 from public.plans p join public.users o on o.id = p.organiser_id
               where p.id::text = payload ->> 'planId' and private.is_blocked_between(o.id, notifications.user_id)

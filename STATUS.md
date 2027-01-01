@@ -1,5 +1,9 @@
 # Status
 
+## Long lists on the phone: search, Explore and Takes (pxsearch2)
+
+A later page is added only under the end it was asked for, so a slow or failed page never lands in another list. The count says "+" only when there is more: the server now says so itself (`hasMore` on `GET /activities`). Things to do that could not be read are named. Order of release: the API before the phone app; each works with the other's older version. See `.handover/pxsearch2-fix2.md` and `.review/pxsearch2-r3.md`.
+
 ## The plan pages and the night page on the website (pxU1)
 
 On the night page no button or link takes a press that was meant for another one: what has just come to stand where another stood is pale and takes no press for a second. The keyboard and a screen reader are not held, and the way to say "I'm home safe" and the venue's numbers are not held when they have not moved. A copy from before the crew chose is not shown while the night is on. Four small points stand in docs/OPEN-ITEMS.md. See `.handover/pxU1-fix4.md` and `.review/pxU1-r5.md`.

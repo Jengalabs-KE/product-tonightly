@@ -272,12 +272,12 @@ describe("a filter only places have (round 2, major A)", () => {
 describe("things to do cut at 48 (round 2, minor D)", () => {
   const thing = (n: number) =>
     ({ id: id(1000 + n), title: "Test Walk", kindName: "Outdoors", placeName: null, areaName: null, priceMinMinor: null, priceMaxMinor: null, currency: null, checkedAt: null, location: null });
-  const counted = async (raw: Record<string, string>, things: number, rows: number) => {
+  const counted = async (raw: Record<string, string>, things: number, rows: number, hasMore?: boolean) => {
     const state = parse(raw);
     const api: Pick<Client, "call"> = {
       call: (async (name: string) =>
         name === "listActivities"
-          ? { activities: Array.from({ length: things }, (_, i) => thing(i)) }
+          ? { activities: Array.from({ length: things }, (_, i) => thing(i)), hasMore }
           : { results: Array.from({ length: rows }, (_, i) => eventRow(null, i + 1)), understood: undefined, hasMore: false, tookMs: 1 }) as unknown as Client["call"],
     };
     return draw(state, await loadSearch(api, state)).match(/data-testid="search-count" role="status"><p[^>]*>([^<]*)</)?.[1];
@@ -288,5 +288,12 @@ describe("things to do cut at 48 (round 2, minor D)", () => {
     expect(await counted({ q: "walk" }, 47, 15)).toBe("62 results");
     expect(await counted({ kind: "activity" }, 48, 0)).toBe("48+ results");
     expect(await counted({ kind: "activity" }, 47, 0)).toBe("47 results");
+  });
+
+  it("goes by what the server says, when it says it: a row in a hidden area is left out after the cut", async () => {
+    expect(await counted({ q: "walk" }, 47, 15, true)).toBe("62+ results");
+    expect(await counted({ q: "walk" }, 48, 15, false)).toBe("63 results");
+    expect(await counted({ kind: "activity" }, 47, 0, true)).toBe("47+ results");
+    expect(await counted({ kind: "activity" }, 48, 0, false)).toBe("48 results");
   });
 });

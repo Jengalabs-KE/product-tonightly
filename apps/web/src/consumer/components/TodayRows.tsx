@@ -7,7 +7,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { flagWords } from "@/app/(consumer)/search/model";
 import { noPrice, oneTag, placeChecked } from "./cards";
-import { artFor, artVariant, dayLabel, eventHref, freshness, joinMeta, kindLabel, money, placeHref, whenLabel } from "../lib/format";
+import { artFor, artVariant, eventHref, freshness, joinMeta, kindLabel, money, placeHref, whenLabel } from "../lib/format";
 import { failedLine, forTheDay, leftOut, quietWords, reasonLeft, type TodayCardData as Card, type TodayData } from "../lib/today";
 import { ButtonLink, ChipLink } from "./links";
 import { LoadError } from "./LoadError";
@@ -137,7 +137,7 @@ export function TodayRows({ data: sent, now, base = "/", areaId, areaName, areaP
       {others.length ? (
         <div data-state="today-other-days" style={{ marginTop: "1rem" }}>
           <Text variant="caption" color="muted" as="p">
-            On other days: {others.map((c) => [c.name, c.startsAt && dayLabel(c.startsAt), ...c.flags.map(flagWords)].filter(Boolean).join(", ")).join(" · ")}. <Link className="c-inline-tap" href="/events?when=week" prefetch={false}>See the week&apos;s events</Link>
+            At other times: {others.map((c) => [c.name, c.startsAt && whenLabel(c.startsAt, now).replace(" · ", ", "), ...c.flags.map(flagWords)].filter(Boolean).join(", ")).join(" · ")}. <Link className="c-inline-tap" href="/events?when=week" prefetch={false}>See the week&apos;s events</Link>
           </Text>
         </div>
       ) : null}

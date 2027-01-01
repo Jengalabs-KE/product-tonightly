@@ -45,7 +45,7 @@ The 7 that fail without the change are the five new tests and the two changed on
 
 ## Known limits
 - Not looked at in a browser. `packages/ui-web` tests were not run: nothing there is changed by this repair.
-- Two events with one name on the same day still read the same in the line.
+- Two events with one name on the same day still read the same in the line. (No longer so since pxU3-fix4: the line gives the hour.)
 - The branch this session was assigned does not follow the branch naming rule in `CLAUDE.md`. It was used because the session allows no other.
 
 ## What is left

@@ -129,7 +129,7 @@ describe("Our picks between midnight and 5am: no event goes without a word", () 
 
   it("the line names what was left out, with its warning, and links to the week", () => {
     const html = draw("tonight", "2026-12-14T12:00:00+03:00");
-    expect(line(html)).toContain("Echo, Wed 16 Dec, Sold out");
+    expect(line(html)).toContain("Echo, Wed 16 Dec, 7pm, Sold out");
     expect(line(html)).not.toContain("Bravo");
     expect(line(html)).toContain('href="/events?when=week"');
     // With nothing left out there is no line.
@@ -138,7 +138,33 @@ describe("Our picks between midnight and 5am: no event goes without a word", () 
 
   it("two events with one name are told apart by their day", () => {
     const html = draw("tonight", "2026-12-14T12:00:00+03:00", [named("Foxtrot", "2026-12-16T19:00:00+03:00"), named("Foxtrot", "2026-12-17T19:00:00+03:00", { id: "Foxtrot again" })]);
-    expect(line(html)).toContain("Foxtrot, Wed 16 Dec · Foxtrot, Thu 17 Dec.");
+    expect(line(html)).toContain("Foxtrot, Wed 16 Dec, 7pm · Foxtrot, Thu 17 Dec, 7pm.");
+  });
+
+  it.each([
+    ["0:30 by day", "2026-12-14T12:00:00+03:00", "2026-12-15T00:30:00+03:00", "12:30am"],
+    ["0:30 in the evening", "2026-12-14T18:00:00+03:00", "2026-12-15T00:30:00+03:00", "12:30am"],
+    ["0:00 by day", "2026-12-14T12:00:00+03:00", "2026-12-15T00:00:00+03:00", "12am"],
+    ["0:00 in the evening", "2026-12-14T18:00:00+03:00", "2026-12-15T00:00:00+03:00", "12am"],
+    ["0:30 by day on 31 December", "2026-12-31T12:00:00+03:00", "2027-01-01T00:30:00+03:00", "12:30am"],
+    ["0:30 in the evening of 31 December", "2026-12-31T18:00:00+03:00", "2027-01-01T00:30:00+03:00", "12:30am"],
+    ["0:00 by day on 31 December", "2026-12-31T12:00:00+03:00", "2027-01-01T00:00:00+03:00", "12am"],
+    ["0:00 in the evening of 31 December", "2026-12-31T18:00:00+03:00", "2027-01-01T00:00:00+03:00", "12am"],
+  ])('under "Tomorrow", an event on tomorrow\'s date at %s is named as tonight\'s, as its card says', (_, at, startsAt, time) => {
+    const html = draw("tomorrow", at, [named("Hotel", startsAt)]);
+    expect(line(html)).toContain(`Hotel, Tonight, ${time}`);
+    expect(line(html)).not.toMatch(/(15 Dec|1 Jan)/);
+  });
+
+  it('at 1:30am under "Tonight", this evening\'s event is at another time, not on another day', () => {
+    const html = draw("tonight", "2026-12-14T01:30:00+03:00", [named("India", "2026-12-14T18:30:00+03:00")]);
+    expect(line(html).replaceAll("<!-- -->", "")).toContain("At other times: India, Mon 14 Dec, 6:30pm.");
+    expect(html).not.toContain("On other days");
+  });
+
+  it("two events with one name on one day are told apart by their hour", () => {
+    const html = draw("tonight", "2026-12-14T12:00:00+03:00", [named("Juliett", "2026-12-16T18:00:00+03:00"), named("Juliett", "2026-12-16T21:00:00+03:00", { id: "Juliett again" })]);
+    expect(line(html)).toContain("Juliett, Wed 16 Dec, 6pm · Juliett, Wed 16 Dec, 9pm.");
   });
 
   it.each(CHIPS)("%s, an area whose only events are on days no button covers: they are named above the sentence, and no other button is promised", (chip) => {
@@ -146,7 +172,7 @@ describe("Our picks between midnight and 5am: no event goes without a word", () 
     const reply = { ...data(chip, [row("picks", [named("Golf", "2026-12-16T18:30:00+03:00")])]), at: new Date(at).toISOString() } as TodayData;
     const html = renderToStaticMarkup(<TodayRows now={new Date(at)} data={reply} areaId="karen" areaName="Karen" />);
     expect(line(html)).toContain("Golf");
-    expect(html).toContain("The events on other days are named above. You can also ask Tilly.");
+    expect(html).toContain("The events at other times are named above. You can also ask Tilly.");
     expect(html).not.toContain("Pick another day");
     expect(html.indexOf("today-other-days")).toBeLessThan(html.indexOf("today-quiet"));
   });
@@ -164,7 +190,7 @@ describe("nothing left to draw", () => {
     const html = draw([row("picks", [TONIGHT])]);
     expect(html).not.toContain("Quiet");
     expect(html).toContain("Nothing listed for tomorrow.");
-    expect(html).toContain("The events on other days are named above. You can also ask Tilly.");
+    expect(html).toContain("The events at other times are named above. You can also ask Tilly.");
   });
 
   it("an event with no time listed is not lost", () => {

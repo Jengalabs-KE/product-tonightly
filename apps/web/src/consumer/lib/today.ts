@@ -96,6 +96,6 @@ export function failedLine(data: TodayData, banner: string): string {
 /** Nothing at all to draw for the day. With events sent for other days it is not quiet here, and the page says so. */
 export function quietWords(chip: Chip, otherDays = false): { title: string; body: string; action: string } {
   const when = chip === "tomorrow" ? "tomorrow" : chip === "weekend" ? "this weekend" : "right now";
-  if (otherDays) return { title: `Nothing listed for ${when === "right now" ? "tonight" : when}.`, body: "The events on other days are named above. You can also ask Tilly.", action: "Ask Tilly" };
+  if (otherDays) return { title: `Nothing listed for ${when === "right now" ? "tonight" : when}.`, body: "The events at other times are named above. You can also ask Tilly.", action: "Ask Tilly" };
   return { title: `Quiet around here ${when}.`, body: "Try another area or ask Tilly.", action: "Ask Tilly" };
 }

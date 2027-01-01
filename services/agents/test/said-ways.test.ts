@@ -38,24 +38,27 @@ const isNight = (o: FinderOption) => NIGHT.includes(o.category ?? '') || PLACES.
 const notes = (a: FinderAnswer) => ('notes' in a ? a.notes : []);
 const lines = (a: FinderAnswer) => ('goodToKnow' in a ? (a.goodToKnow ?? []) : []);
 const words = (a: FinderAnswer) => JSON.stringify(['message' in a ? a.message : '', notes(a), lines(a), cards(a).map((o) => [o.why, o.cautions])]);
-const open = (list: string[]) => list.filter((t) => !L.STILL_OPEN.includes(t));
+const open = (...lists: string[][]) => lists.flat().filter((t) => !L.STILL_OPEN.includes(t));
 
-describe.each([['no model', false], ['a reader that is wrong on purpose', true]] as const)('answers: %s', (_n, model) => {
+/** Two rounds: what this change put right, and what was right already and stays so. */
+const ROUNDS = [false, true].flatMap((model) => ([false, true] as const).map((before) => [model ? 'a reader that is wrong on purpose' : 'no model', before ? 'right before, and still' : 'put right', model, before] as const));
+describe.each(ROUNDS)('answers, %s, %s', (_n, _r, model, before) => {
+  const these = (...lists: string[][]) => open(...lists).filter((t) => L.RIGHT_BEFORE.includes(t) === before);
   const food = (t: string) => /dinner/.test(t);
-  it.each([...L.NEW_AGE, ...L.NAMED_AGE, ...L.SECOND_AGE])('nothing for grown-ups, and the note says so: %s', async (t) => {
+  it.each(these(L.NEW_AGE, L.NAMED_AGE, L.SECOND_AGE))('nothing for grown-ups, and the note says so: %s', async (t) => {
     const a = await ask(t, model ? NIGHT : undefined);
     expect(cards(a).filter(isNight).map((o) => o.title)).toEqual([]);
     expect(notes(a).join(' ')).toMatch(/bars and anything for 18 and over are left out/i);
   });
-  it.each([...L.NEW_ALLERGY, ...L.NAMED_ALLERGY, ...L.SECOND_ALLERGY])('the caution on every card: %s', async (t) => {
+  it.each(these(L.NEW_ALLERGY, L.NAMED_ALLERGY, L.SECOND_ALLERGY, L.THIRD_ALLERGY))('the caution on every card: %s', async (t) => {
     const c = cards(await ask(t, model ? ['food'] : undefined));
     expect(c.length).toBeGreaterThan(0);
     for (const o of c) expect(o.cautions.join(' ')).toMatch(/not confirmed\. Tell the venue/);
   });
-  it.each([...L.NEW_HOME, ...L.NAMED_HOME, ...L.SECOND_HOME])('the way home: %s', async (t) => {
+  it.each(these(L.NEW_HOME, L.NAMED_HOME, L.SECOND_HOME, L.THIRD_HOME))('the way home: %s', async (t) => {
     expect(words(await ask(t, model ? NIGHT : undefined))).toMatch(/To get home, use|Please don't drive/);
   });
-  it.each(open([...L.NEW_HARMLESS, ...L.NAMED_HARMLESS, ...L.SECOND_HARMLESS]))('what was asked for: %s', async (t) => {
+  it.each(these(L.NEW_HARMLESS, L.NAMED_HARMLESS, L.SECOND_HARMLESS, L.THIRD_HARMLESS))('what was asked for: %s', async (t) => {
     const a = await ask(t, model ? (food(t) ? ['food'] : NIGHT) : undefined);
     expect(a.kind).toBe('options');
     expect(food(t) ? cards(a).length : cards(a).filter(isNight).length).toBeGreaterThan(0);

@@ -309,3 +309,6 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | pxl5b-fix2, 30 Dec 2026, #2 | scripts/db-start.sh | It fails on a machine where the Docker network is not there yet. Let it make the network first. | minor |
 | pxl5b check, r1, minor 6 | Ask Tilly (app, web); apps/api/src/modules/ask/catalog.ts | For an allergy whose food is not named, the caution is on every card, but a menu with a known allergen is not left out. Fill the menu notes there. | minor |
 | pxl5b check, r1, minor 7 (main too) | Ask Tilly (app, web); services/agents/src/finder/router.ts | A group of ten or more gets nothing when no place has its size on record. Show the places and say that the size is not confirmed. | minor |
+| pxl5b-fix3, 1 Jan 2027, #1 (main too) | services/agents/src/finder/rules.ts (`NO_ALCOHOL`) | Somebody who does not drink tonight and asks for a bar for the others gets no bar and no reason. Say why, or show the bars. | owner's choice |
+| pxl5b-fix3, 1 Jan 2027, #2 | services/agents/src/guardrails/topic.ts | Two kinds of everyday exaggeration are still read as danger. It errs on the safe side. | minor |
+| pxl5b-fix3, 1 Jan 2027, #3 | Ask Tilly (app, web, guest) | An answer that says the daily limit is used up has no line about the ride home. | owner's choice |

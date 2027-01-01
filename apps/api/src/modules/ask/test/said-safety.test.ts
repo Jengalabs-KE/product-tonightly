@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { tomorrowEvening } from "../../../../test/helpers";
 import { classifyKey } from "../../../../../../services/agents/src/finder/classify";
-import type { FinderAnswer } from "../agents";
+import { GOOD_TO_KNOW, type FinderAnswer } from "../agents";
 import { askForPlan } from "../guest";
 import { stillShowable } from "../stream";
 import { ask, askEnv, member, parse, seedTagged, yesMember, type AskEnv } from "./helpers";
@@ -196,4 +196,28 @@ it("a card taken out just before sending takes its line with it", async () => {
   const lines = ["18 and over. If you've been drinking, get a ride home. Use a ride app (Uber, Bolt or Little), a taxi, or a lift from someone you trust who has not been drinking.", "Allergic to something? Tell the place before you order."];
   const a = { kind: "options", options: [card(kitchens[1]!, { eats: true }), card("00000000-0000-4000-8000-000000000001", { grownUps: true })], notes: [], goodToKnow: lines } as unknown as FinderAnswer;
   expect(await stillShowable(env.deps, a)).toMatchObject({ goodToKnow: [lines[1]] });
+});
+
+it("the ride stays where no bar and no place to eat is left, and it is said alone", async () => {
+  const card = (refId: string, o: object) => ({ refId, origin: "database", kind: "place", title: "Made-up", cautions: [], sources: [], actions: [], ...o });
+  const gone = "00000000-0000-4000-8000-000000000001";
+  const answer = (options: object[], goodToKnow: string[]) => ({ kind: "options", options, notes: [], goodToKnow }) as unknown as FinderAnswer;
+  const { ride, grownUps, grownUpsAge } = GOOD_TO_KNOW;
+  // The only card is a bar that closed since: its age goes, the ride does not.
+  expect(await stillShowable(env.deps, answer([card(gone, { grownUps: true })], [grownUps.en]))).toMatchObject({ kind: "no_results", goodToKnow: [ride.en] });
+  expect(await stillShowable(env.deps, answer([card(kitchens[1]!, {}), card(gone, {})], [ride.sw]))).toMatchObject({ goodToKnow: [ride.sw] });
+  expect(await stillShowable(env.deps, answer([card(kitchens[1]!, { grownUps: true }), card(gone, {})], [grownUpsAge.en]))).toMatchObject({ goodToKnow: [grownUpsAge.en] });
+});
+
+it("a plan's guest hears why no bar is there when children come along, and the ride when nothing is", async () => {
+  const m = await member(env);
+  const { plan } = await m.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+  const start = new Date(Date.now() + 86_400_000);
+  start.setUTCHours(17, 0, 0, 0);
+  const on = (q: string) => askForPlan(env.deps, { planId: plan.id, area: "Westlands", start, end: new Date(start.getTime() + 3 * 3600_000), date: null }, q);
+  const kids = await on("rooftop bar, two kids are with us");
+  expect(kids.message).toMatch(/so bars and anything for 18 and over are left out/);
+  expect((await on("my twins are 11, rooftop bar")).message).toMatch(/18 and over are left out/);
+  const nothing = await on("my phone died, it is dark and late");
+  expect(`${nothing.message} ${nothing.goodToKnow?.join(" ") ?? ""}`).toContain("get a ride home");
 });

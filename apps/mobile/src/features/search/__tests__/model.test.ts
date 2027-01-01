@@ -23,7 +23,7 @@ describe("search model: state to the real GET /search query", () => {
     expect(q).toMatchObject({ categories: "food,drinks", tags: "rooftop", kinds: "place", openNow: "true", maxPriceBand: 2, minRating: 4, bookable: "true" });
   });
 
-  it("with Everything on it names no kind, whatever filter is on, and skips the rows it holds", () => {
+  it("with Everything on it names no kind, whatever filter is on, and skips by the number it is given", () => {
     // The search must give the whole list for this question (packages/ranking/test/db/whole-pages.test.ts).
     const filters: [Partial<SearchState>, object][] = [
       [{ bookable: true }, { bookable: "true" }],

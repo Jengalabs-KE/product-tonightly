@@ -23,7 +23,7 @@ import { useAsync, useHubSource } from "../explore/hub/useHub";
 import { listedLine, thingPrice } from "../thing/words";
 import { useBookingWords } from "../plan/booking/words";
 import {
-  CATEGORY_CHIPS, EMPTY, GROUP_SIZES, HEAD_PRICES, PRICE_BANDS, RATINGS, TAG_CHIPS, filterCount, forKinds, isBlank, keyOf, splitForMap, thingsOnly,
+  CATEGORY_CHIPS, CUT_WORDS, EMPTY, GROUP_SIZES, HEAD_PRICES, MAX_OFFSET, PAGE, PRICE_BANDS, RATINGS, TAG_CHIPS, THINGS_LIMIT, filterCount, forKinds, isBlank, keyOf, splitForMap, thingsOnly,
   toQuery, toThingsQuery, toggle, understoodWords,
   type SearchQueryIn, type SearchState, type ThingsQueryIn, type View as ViewMode, type Where,
 } from "./model";
@@ -84,7 +84,8 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
   const [view, setView] = useState<ViewMode>(startView);
   const [sheet, setSheet] = useState(false);
   const [extra, setExtra] = useState<{ key: string; pages: Page[] }>({ key: "", pages: [] });
-  const [more, setMore] = useState<"idle" | "loading" | "error">("idle");
+  // "Show more", by the search it was pressed for.
+  const [more, setMore] = useState<Record<string, "loading" | "error" | undefined>>({});
 
   // Typing waits 350 ms before searching.
   useEffect(() => {
@@ -97,6 +98,14 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
   // With nothing else picked, such words have no answer: the route would read them as no words and list anything.
   const nothingToAsk = wordless(state.q) && isBlank({ ...state, q: "" });
   const key = blank ? null : `${keyOf(state, where)}${young ? ":u18" : ""}`;
+  const keyNow = useRef(key);
+  useEffect(() => {
+    keyNow.current = key;
+  }, [key]);
+  // A failed page belongs to the list it failed under: a search that is opened again starts clean.
+  if (Object.entries(more).some(([k, v]) => k !== key && v === "error")) {
+    setMore((m) => Object.fromEntries(Object.entries(m).filter(([k, v]) => k === key || v !== "error")));
+  }
   const toPage = useCallback((r: SearchResponse): Page => {
     const at = now?.() ?? new Date();
     return {
@@ -132,15 +141,20 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
   const pages = answered ?? (stale ? kept! : NO_PAGES);
   const items = useMemo(() => dedupe(pages.flatMap((p) => p.items)), [pages]);
   const hasMore = !stale && (pages.at(-1)?.hasMore ?? false);
+  // Counted by the pages read, not the rows held: the server leaves rows out after it has cut a page.
+  const skip = pages.length * PAGE;
+  // The server still has rows, but it skips no further: this list is cut, not over.
+  const cut = hasMore && skip > MAX_OFFSET;
   const loadMore = async () => {
-    if (!key || more === "loading") return;
-    setMore("loading");
+    if (!key || more[key] === "loading") return;
+    setMore((m) => ({ ...m, [key]: "loading" }));
     try {
-      const page = await load(toQuery(state, where, items.length)).then(toPage);
-      setExtra((e) => ({ key, pages: [...(e.key === key ? e.pages : []), page] }));
-      setMore("idle");
+      const page = await load(toQuery(state, where, skip)).then(toPage);
+      // Another search by now: its own later pages stay as they are.
+      if (keyNow.current === key) setExtra((e) => ({ key, pages: [...(e.key === key ? e.pages : []), page] }));
+      setMore((m) => ({ ...m, [key]: undefined }));
     } catch {
-      setMore("error");
+      setMore((m) => ({ ...m, [key]: keyNow.current === key ? "error" : undefined }));
     }
   };
 
@@ -174,6 +188,9 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
   ), [dimmed]);
 
   const things = pages[0]?.things ?? [];
+  // A full answer: there may be more things to do, which this list cannot reach.
+  const thingsCut = things.length >= THINGS_LIMIT;
+  const moreState = key ? more[key] : undefined;
   const openThing = (id: string) => (onOpenThing ? onOpenThing(id) : router.push(`/thing/${id}` as never));
   // Words no place or event matched are said, whether or not a thing to do did (as on the web).
   // The route drops wordless words without saying so, so the page says it for itself.
@@ -186,7 +203,8 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
 
   // What is under the controls: nothing asked yet, a failure, the first wait, nothing found, or results.
   const none = !items.length && !things.length;
-  const showing = !blank && (stale || (first.status === "ready" && !none));
+  // A page can come with every row left out and more behind it: that is not "nothing matches".
+  const showing = !blank && (stale || (first.status === "ready" && (!none || hasMore)));
   const listed = showing && view !== "map";
 
   const header = (
@@ -251,8 +269,8 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
         <Empty title="Nothing matches yet" body="Try fewer chips or filters, or other words." action="Clear all" onAction={reset} />
       ) : (
         <Animated.View style={[{ gap: 10 }, dimmed]} aria-busy={stale}>
-          <Text variant="caption" color="muted" testID="search-count">{stale ? "Searching…" : `${items.length + things.length}${hasMore ? "+" : ""} results`}</Text>
-          {thingsFirst ? <Things things={things} onOpen={openThing} /> : null}
+          <Text variant="caption" color="muted" testID="search-count">{stale ? "Searching…" : none ? "Nothing to show yet. There may be more." : `${items.length + things.length}${hasMore || thingsCut ? "+" : ""} results`}</Text>
+          {thingsFirst ? <Things things={things} cut={thingsCut} onOpen={openThing} /> : null}
           {wordsNotMatched && items.length ? <Text variant="caption" color="muted" testID="words-not-matched">Your words didn't match any place or event, so these fit your chips and filters.</Text> : null}
           {!items.length || view !== "map" ? null : <ResultsMap items={items} onOpen={open} />}
         </Animated.View>
@@ -261,12 +279,14 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
   );
   const footer = showing ? (
     <Animated.View style={[{ gap: 10, paddingTop: 10 }, dimmed]}>
-      {hasMore ? (
-        <Button variant="secondary" size="sm" loading={more === "loading"} onPress={loadMore} testID="load-more">
-          {more === "error" ? "That didn't load. Try again" : "Show more"}
+      {cut ? (
+        <Text variant="caption" color="muted" testID="search-cut">{CUT_WORDS}</Text>
+      ) : hasMore ? (
+        <Button variant="secondary" size="sm" loading={moreState === "loading"} onPress={loadMore} testID="load-more">
+          {moreState === "error" ? "That didn't load. Try again" : "Show more"}
         </Button>
       ) : null}
-      {things.length && !thingsFirst ? <Things things={things} onOpen={openThing} /> : null}
+      {things.length && !thingsFirst ? <Things things={things} cut={thingsCut} onOpen={openThing} /> : null}
     </Animated.View>
   ) : null;
 
@@ -302,7 +322,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** Things to do in the results, each opening its own screen. They have no pins on the map. */
-function Things({ things, onOpen }: { things: ActivityCard[]; onOpen: (id: string) => void }) {
+function Things({ things, cut, onOpen }: { things: ActivityCard[]; cut: boolean; onOpen: (id: string) => void }) {
   return (
     <View testID="search-things" style={{ gap: space[2] }}>
       <Text variant="title-3" heading>Things to do</Text>
@@ -316,6 +336,7 @@ function Things({ things, onOpen }: { things: ActivityCard[]; onOpen: (id: strin
           </Surface>
         </Pressable>
       ))}
+      {cut ? <Text variant="caption" color="muted" testID="search-things-cut">{CUT_WORDS}</Text> : null}
     </View>
   );
 }

@@ -8,6 +8,7 @@ import { type Client } from "@tonightly/contracts";
 import { isMissingRoute, type HubCaller } from "./call";
 import { fromContractEvent, fromContractPlace, fromRanking, withDistance, type HubItem } from "./cards";
 import type { FeedName } from "./routes";
+import { PAGE } from "../../search/model";
 import { addDays, cityParts, cityTime, nightOf } from "./time";
 
 /** Event kinds that show when asked for, never in a list nobody filtered (founder, 23 Dec 2026). */
@@ -175,7 +176,7 @@ export type SearchPage = FeedPage & {
  * no kind of night picked it asks for every category but everyday, so no chip mix shows a shop or an
  * office. All filters go in one request, so together they mean all of them.
  */
-export function searchQuery(q: string, f: Filters, where: Where, offset = 0, limit = 20) {
+export function searchQuery(q: string, f: Filters, where: Where, offset = 0, limit = PAGE) {
   const words = [q.trim(), ...(f.areas ?? [])].filter(Boolean).join(" ");
   return {
     q: words || undefined, lat: where.lat, lng: where.lng, pointFrom: markerOf(where), kinds: f.kinds,

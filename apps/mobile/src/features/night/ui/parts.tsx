@@ -76,7 +76,7 @@ export const NO_SUB = "\u00a0";
 /** The line under a page's name when it shows the saved copy: beside the way back, where it moves nothing. */
 export const copyLine = (savedAt: number, now: number): string => `A copy. Saved ${savedAgo(savedAt, now).replace(" minutes ago", " min ago")}.`;
 
-/** The room of "We're here" and "I'm home safe", the two buttons above the way to Home safe, and of the words of one that did not go: those move nothing at 360 wide or more. */
+/** The room of "We're here" and "I'm home safe", the two buttons above the way to Home safe, and of the words of one that did not go: those move nothing at 393 wide or more. */
 export const TWO_BUTTONS = 140;
 
 /**

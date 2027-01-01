@@ -132,11 +132,11 @@ describe("in a plan, for each way of booking", () => {
     open(<BookingSheetHost />);
     act(() => openBookingSheet({ from: "ask", venue: FIRST.name, placeId: FIRST.id, category: "food", reasons: [] } as never));
     if (form) {
-      await waitFor(() => expect(screen.queryByRole("button", { name: "Tonight" }) ?? screen.queryByRole("button", { name: "Tomorrow" })).toBeTruthy());
+      await waitFor(() => expect(screen.queryByRole("button", { name: /^Tomorrow, / })).toBeTruthy());
       expect(has("no-form")).toBe(false);
     } else {
       expect((await screen.findByTestId("no-form")).textContent).toContain(line);
-      expect(screen.queryByRole("button", { name: "Tomorrow" })).toBeNull();
+      expect(screen.queryByRole("button", { name: /^(Tonight|Tomorrow)/ })).toBeNull();
     }
   });
 });

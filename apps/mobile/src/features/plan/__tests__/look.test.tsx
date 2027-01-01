@@ -68,7 +68,7 @@ describe("the vote's colours (F25)", () => {
       seen[v] = bg(show(v)[i]!);
       cleanup();
     }
-    expect(seen).toEqual({ in: "rgb(26, 127, 70)", maybe: "rgb(245, 234, 252)", pass: "rgb(103, 106, 114)" });
+    expect(seen).toEqual({ in: "rgb(26, 127, 70)", maybe: "rgb(245, 234, 252)", pass: "rgb(71, 74, 81)" });
   });
   it("the vote page says when it closes in words, with no letters in capitals", async () => {
     const { h } = await plan(2);

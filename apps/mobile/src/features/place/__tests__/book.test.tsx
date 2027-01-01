@@ -126,7 +126,7 @@ describe("a page that could not be read says what happened and what is safe (F19
     await open(kind, who, {}, { fail: true });
     const box = await screen.findByTestId("load-failed");
     // A visitor has no votes or plans to be safe.
-    expect(box.textContent).toBe(`We couldn't load this ${kind}${who === "member" ? "Your votes and plans are safe." : ""}Try again`);
+    expect(box.textContent).toBe(`We couldn't load this ${kind}That didn't work on our side. Try again in a moment.${who === "member" ? "Your votes and plans are safe." : ""}Try again`);
     expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 });

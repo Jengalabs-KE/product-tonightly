@@ -7,14 +7,14 @@ import { useCallback, useRef, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
-import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
+import { useAnalytics, useApi, useSafeLine, useSession, useShell } from "@/src/shell/Shell";
 import { isNetworkError } from "@/src/shell/api";
 import { useOffline } from "@/src/shell/OfflineBanner";
 import { occasionLabel, planTag, ENDED } from "../logic/rules";
 import { dayText } from "../logic/time";
 import type { CrewSummary, PlanSummary } from "../logic/types";
 import { KeptPlanList, usePhonePlans } from "../ui/kept";
-import { LoadFailed, SAFE } from "../ui/LoadFailed";
+import { LoadFailed } from "../ui/LoadFailed";
 import { IconTile, PlanEmpty, PlanTag, Row, SectionLabel } from "../ui/parts";
 import { movePhonePlans } from "../../onboarding/phonePlans";
 import { rememberPlanRow, SharedTitle } from "../ui/sharedTitle";
@@ -56,6 +56,7 @@ export function PlansScreen() {
   const analytics = useAnalytics();
   const router = useRouter();
   const s = useSession();
+  const safe = useSafeLine();
   const [tab, setTab] = useState<"plans" | "crews">("plans");
   const [plans, setPlans] = useState<PlanSummary[] | null>(null);
   const [crews, setCrews] = useState<CrewSummary[] | null>(null);
@@ -194,7 +195,7 @@ export function PlansScreen() {
         <LoadFailed title={tab === "plans" ? "We couldn't load your plans" : "We couldn't load your crews"} offline={noNet} onRetry={load} />
       ) : stale ? (
         <View style={{ marginTop: 14, gap: 12 }} testID="plans-stale">
-          <Notice tone="error">{`We couldn't refresh your ${tab}. ${SAFE}`}</Notice>
+          <Notice tone="error">{[`We couldn't refresh your ${tab}.`, safe].filter(Boolean).join(" ")}</Notice>
           <Button size="sm" variant="secondary" onPress={load} testID="plans-retry">Try again</Button>
         </View>
       ) : null}

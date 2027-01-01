@@ -1,5 +1,9 @@
 # Status
 
+## 1 Jan 2027: no press on the phone's night page opens something else (pxU2-fix3)
+
+On the night page and on Home safe a way to help that moved takes no press for one second, and one that stands still always answers. The words of an "I'm home safe" that did not go have their room, so at 393 wide or more, with normal letters, nothing moves. Before the start nothing that helps stands lower than on main. A tapped row that says the night is on wins over an old copy. The contact of a plan that was called off gets an empty chat. The branch is joined with main of 30 Dec. Who is told what, and when, is as before. No server file, no database step, no new package. Next: a check by somebody else, then landing. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxU2-fix3.md`.
+
 ## 30 Dec 2026: phone tests that no longer fail by chance (pxsteady1)
 
 Tests of the phone app only. Where a test waited up to a second for a page to draw, it now waits for the thing itself: asked, answered, drawn. With every turn 100 ms late 9 of these tests were red before and none is now; where the app itself is late they are as strict as before. No app code, no setting, no saved picture and no new package. See `.handover/pxsteady1-fix2.md` and `.review/pxsteady1-r3.md`.

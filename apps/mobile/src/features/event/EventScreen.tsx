@@ -7,12 +7,12 @@ import { FreedAlertRow } from "../alerts/FreedAlert";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Share, View, useWindowDimensions } from "react-native";
+import { LoadError } from "../explore/components/Parts";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { Appear, Button, IconButton, List, Notice, Photo, Pressable, ProofLine, Segmented, SharedPhoto, Skeleton, Surface, TAP, Tag, Text, TrustMark, radius, space, typeStyle, useTheme } from "@/src/ui";
-import { LoadFailed } from "../plan/ui/LoadFailed";
 import { HALF } from "../plan/ui/Button";
 import { GonePage } from "../place/GonePage";
 import { useLowData } from "../explore/hub/lowData";
@@ -81,7 +81,7 @@ export function EventScreen() {
     return (
       <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + space[2], paddingHorizontal: space.gutter, gap: space[4] }}>
         <IconButton icon="caret-left" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
-        {gone ? <GonePage title="This event isn't listed any more." body="It may have ended or been taken down." onSearch={() => router.push("/search" as never)} /> : <LoadFailed title="We couldn't load this event" error={data.error} onRetry={data.reload} />}
+        {gone ? <GonePage title="This event isn't listed any more." body="It may have ended or been taken down." onSearch={() => router.push("/search" as never)} /> : <View testID="load-failed"><LoadError what="this event" error={data.error} onRetry={data.reload} /></View>}
       </View>
     );
   }

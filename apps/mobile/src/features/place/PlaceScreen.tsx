@@ -41,7 +41,6 @@ import { PlaceVibes } from "./Vibes";
 import { HALF } from "../plan/ui/Button";
 import { BookingSheetHost, bookingWay, offersBook, openBookingSheet, wayLine } from "../plan/booking";
 import { Reach } from "../plan/booking/Reach";
-import { LoadFailed } from "../plan/ui/LoadFailed";
 import { GonePage } from "./GonePage";
 import { placeReasons } from "../plan/booking/logic";
 import { ClaimSheet, directionsUrl, openOut, pitchablePlans, PitchSheet, ReportSheet } from "./sheets";
@@ -126,7 +125,7 @@ export function PlaceScreen() {
         <IconButton icon="caret-left" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
         {dead ? (
           <GonePage title={status === 404 ? "This place isn't listed any more." : dead} body={status === 404 ? "It may have closed or been taken down." : undefined} onSearch={() => router.push("/search" as never)} />
-        ) : <LoadFailed title="We couldn't load this place" error={data.error} onRetry={data.reload} />}
+        ) : <View testID="load-failed"><LoadError what="this place" error={data.error} onRetry={data.reload} /></View>}
       </View>
     );
   }

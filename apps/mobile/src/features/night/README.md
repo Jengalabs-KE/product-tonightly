@@ -155,6 +155,10 @@ NODE_PATH=../../node_modules/.pnpm/playwright-core@1.65.1/node_modules node src/
   The walk signs up the organiser and has two friends join and vote. The plan is locked and booked
   for later today in test mode. It then saves every night screen, light and dark, and finally opens
   the plan card with the API cut off. Latest screenshots are in `e2e/shots/`.
+- **A press aimed at a way to help** (`e2e/aim.mjs`, ports 5180-5189, made-up answers, no server): after each change of the
+  night page and Home safe it looks at what a press on each way's old place would open. Build the web app with
+  `EXPO_PUBLIC_PREVIEW_BUILD=1`, then from apps/mobile:
+  `node --import ../api/node_modules/tsx/dist/esm/index.mjs src/features/night/e2e/aim.mjs --dist <build> --part 1/2`, and `2/2`.
 - **Maestro** (Mac, simulators): `e2e/maestro/f07-the-night.yaml`, after B14's F-4. Not run yet:
   there is no simulator on the server.
 

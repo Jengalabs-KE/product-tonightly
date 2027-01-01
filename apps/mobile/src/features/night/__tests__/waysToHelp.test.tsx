@@ -504,8 +504,8 @@ describe("what is said is so", () => {
   });
 
   it("the tapped row says the night is on: it wins over an old copy, until the next 6am", async () => {
-    const { show, copy, cut, start, planId } = await night();
-    // The copy is from when the plan was still to come, at a later hour than the one it now has.
+    const { show, copy, cut, start, planId } = await night({ status: "locked" });
+    // The copy is from two days before. By its hour the night is not on yet; the list knew that somebody is there.
     await copy(-48);
     cut("slow");
     vi.useFakeTimers({ toFake: ["Date"], now: start - 3 * H });
@@ -513,6 +513,9 @@ describe("what is said is so", () => {
       rememberPlanRow(ME, { planId, title: "Dinner", sub: null, on: true });
       show(-3, <PlanScreen />);
       await find("open-night");
+      // Also once the old copy has been read.
+      await new Promise((r) => setTimeout(r, 50));
+      expect(has("open-night")).toBe(true);
       cleanup();
       vi.setSystemTime(start + 34 * H);
       show(34, <PlanScreen />);

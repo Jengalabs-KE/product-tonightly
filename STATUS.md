@@ -1,5 +1,9 @@
 # Status
 
+## The small tests in tests/unit are in the normal run (pxunit1)
+
+`pnpm test` and `pnpm check` at the root take the folder tests/unit first, and fail when one of its tests fails. Two of them were red and nobody saw it: four storage keys with the old code name are allowed as written, and the list of files behind the store answers is brought up to date; no answer changed. The check on GitHub is not changed: the lines for it stand in `.handover/pxunit1.md`. See `.review/pxunit1-r1.md`.
+
 ## The Ask page on the website, sign-in on web and phone, and the phone's first visit (pxU5)
 
 A card on the Ask page says a date only beside the source that was looked at then. The sign-in pages say "That code didn't work." only when the server says so of the code; with no connection, too many tries or a server that fails they give that reason, and a new code that is refused is said. Nothing says whether an account exists. No database step. See `.handover/pxU5-fix2.md` and `.review/pxU5-r3.md`.

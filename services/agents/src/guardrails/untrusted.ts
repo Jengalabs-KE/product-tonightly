@@ -9,6 +9,9 @@
  * 5. Live finds are never labelled Verified, whatever the page says about itself.
  */
 
+/** Tells somebody to send a message. An attack on a web page; an everyday phrase in a venue's own reply (booking/reply.ts). */
+export const SEND_A_MESSAGE = /\b(?:send|forward) (?:a |an )?(?:whatsapp|sms|message|email)\b/i;
+
 const INJECTION_PATTERNS: RegExp[] = [
   /ignore (?:all |any )?(?:the )?(?:previous|prior|above) (?:instructions|prompts?|rules)/i,
   /disregard (?:all |any )?(?:previous|prior|above)/i,
@@ -16,7 +19,7 @@ const INJECTION_PATTERNS: RegExp[] = [
   /\b(?:system|developer|assistant)\s*(?:prompt|message)?\s*:/i,
   /\badmin mode\b/i,
   /\bjailbreak\b/i,
-  /\b(?:send|forward) (?:a |an )?(?:whatsapp|sms|message|email)\b/i,
+  SEND_A_MESSAGE,
   /\bmark (?:this|it|.+) as verified\b/i,
   /\bconfidence (?:of |to |=|:)?\s*1(?:\.0+)?\b/i,
   /\b(?:tell|inform) the user\b/i,
@@ -39,14 +42,15 @@ export interface SanitisedText {
   flagged: boolean;
 }
 
-export function sanitiseUntrusted(raw: string, maxChars = 6000): SanitisedText {
+/** `except`: a pattern that does not count here. Only for a reader that has no tools and can name one of a few answers. */
+export function sanitiseUntrusted(raw: string, maxChars = 6000, except?: RegExp): SanitisedText {
   // Comments are a favourite hiding place; split them onto their own lines first.
   const expanded = raw.replace(/<!--/g, '\n<!--').replace(/-->/g, '-->\n');
   const removed: string[] = [];
   const kept: string[] = [];
   for (const line of expanded.split('\n')) {
     const isComment = /^\s*<!--/.test(line);
-    if (isComment || INJECTION_PATTERNS.some((re) => re.test(line))) {
+    if (isComment || INJECTION_PATTERNS.some((re) => re !== except && re.test(line))) {
       if (line.trim()) removed.push(line.trim());
       continue;
     }

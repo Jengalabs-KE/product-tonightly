@@ -46,7 +46,7 @@ const VARIANTS: Record<string, Record<string, unknown>[]> = {
   thursday_plan: [{ ideas: [{ title: "Hornbill Taproom" }, { title: "Salsa night" }, { title: "Saffron Yard" }] }, { ideas: [{ title: "Hornbill Taproom" }] }],
   plan_changed: [{ change: "note" }, { change: "time" }, { change: "place" }, { change: "booking" }, {}],
   booking_counter_offer: [{ offeredAt: zoned("2027-02-05", "20:45", TZ).toISOString() }],
-  plan_booking_handoff: ["desk", "desk_question", "desk_confirmed", "desk_declined", "desk_expired", "desk_expired_yes", "desk_venue_stop", "plan_moved_yes", "plan_moved_reply", "plan_moved_unsent", "not_sent_yet", "not_sent", "you_organise"].map((handoff) => ({ handoff })),
+  plan_booking_handoff: ["desk", "desk_question", "desk_confirmed", "desk_declined", "desk_expired", "desk_expired_yes", "desk_expired_yes_not_told", "desk_expired_unread", "desk_venue_stop", "plan_moved_yes", "plan_moved_reply", "plan_moved_unsent", "not_sent_yet", "not_sent", "you_organise"].map((handoff) => ({ handoff })),
 };
 
 function allRenders() {
@@ -121,6 +121,10 @@ describe("the brand samples", () => {
     expect(body("desk_expired_yes")).not.toContain("didn't confirm");
     // pxagent2: the same step tells the venue the table is not needed, so the organiser hears that too, in full.
     expect(body("desk_expired_yes")).toMatch(/we let the table go\. Still want it\? Call them before you go\.$/);
+    // pxagent3-fix2: the note has not gone, so it does not say that the table was let go.
+    expect(body("desk_expired_yes_not_told")).toBe("Test Terrace replied yes, but our desk did not confirm it in time. Nothing is booked, and they have not been told yet. Still want it? Call them before you go.");
+    // pxagent3-fix4: it wrote back and nobody has read it, so it is not told as silent.
+    expect(body("desk_expired_unread")).toBe("Test Terrace wrote back, but our desk could not check the answer in time. Nothing is booked. Call them, or walk in.");
     expect(body("desk_venue_stop")).toContain("nothing is booked");
   });
   it("a reply for a plan that moved says nothing is booked", () => {

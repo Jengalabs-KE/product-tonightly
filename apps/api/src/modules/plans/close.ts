@@ -56,11 +56,18 @@ const AGENT_TIMERS = ["booking_agent", "demo_venue_delivery"];
  * Stops every pending timer of the Plan and of its bookings, whatever the kind. When the vote is opened
  * again ("replaced"), a request the venue may still answer stays open, so the booking agent's timers stay
  * too: its hard stop is what ends the request and tells the venue. The agent asks the plan before it acts.
+ * After a cancel only the note that tells a venue the table is not needed goes on: its own timer, and word that it arrived.
  */
 async function stopAllTimers(tx: Tx, planId: string, result: "cancelled" | "replaced"): Promise<void> {
   await tx`update public.job_timers set fired_at = now(), result = ${result}, updated_at = now()
             where fired_at is null
               and not (${result === "replaced"} and kind = any(${AGENT_TIMERS}::text[]))
+              and not (kind = any(${AGENT_TIMERS}::text[]) and exists (
+                select 1 from public.bookings b, lateral (select b.agent_memory #>> '{closingNote,action,key}' as key) note
+                 where b.id = job_timers.target_id and note.key is not null
+                   and (job_timers.payload #>> '{delivery,key}' = note.key or exists (
+                     select 1 from jsonb_array_elements(b.agent_memory -> 'timers') t
+                      where t ->> 'id' = job_timers.payload ->> 'timerId' and t ->> 'key' = note.key))))
               and (target_id = ${planId} or target_id in (select id from public.bookings where plan_id = ${planId}))`;
 }
 

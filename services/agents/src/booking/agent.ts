@@ -521,7 +521,13 @@ export class BookingAgent {
     const { reply, response, by } = read;
     if (response) b.cost.add('model:booking.read_reply', response.costUsd);
     this.log(b, 'venue', 'booking.reply', { text, kind: reply.kind, confidence: reply.confidence, by });
-    await this.applyReply(b, reply, text);
+    // Nobody has read all of it, so it may be a stop: a person looks, and nothing is written back.
+    if (read.unread && OPEN_REQUEST.includes(b.state) && !b.pendingChange) {
+      b.unclearReplies++;
+      await this.toHuman(b, 'a reply nobody could read');
+    } else if (read.unread && b.pendingChange) {
+      await this.tellOrganiser(b, `${b.venue.name} replied: "${quote(text)}". I can't tell what it means for the change. ${this.stillStands(b)}`, ['Call them yourself']);
+    } else await this.applyReply(b, reply, text);
     return b;
   }
 

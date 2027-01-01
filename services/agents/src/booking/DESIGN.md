@@ -73,6 +73,52 @@ next(booking, event, now, config = PLAN03_RULES) -> { outcome, booking, actions,
   desk. A hard stop with an open offer sends the venue the release note.
 - **A cancel outside the 24-hour window** goes as the approved `venue_booking_closed` template. When it cannot go at
   all (STOP), the organiser taps "I told them" (`organiser_told_venue`) to clear `venueNotTold`.
+- **The venue is told, or nobody says it was (pxagent3).** `closingNote` records the one note that says the table is not
+  needed: a closing note, a released or declined offer, a cancel, a released hold. The booking reads as told only once
+  the host said that it was delivered or read (`arrived`, `venueTold`). While it is only `sent` (`venueWritten`), the booking
+  says that we wrote. Any answer but "accepted", and a `failed` status, takes it back.
+  - A staff pause: the note is `waiting`. The `closing_note` timer sends it after the lift, under the same key, so it is
+    one message to the venue and one of the six. At the table's time it is given up.
+  - **One rule for the hours (pxagent3-fix1).** A note that is late (it waited, or its timer ran more than 15 minutes late)
+    or is sent again (a retry, or a timed end after a failed one) goes from 09:00 to 21:00 only. Outside them it waits for
+    the next opening if that comes before the table; else it is given up and the booking says "not told". A cancel keeps
+    K6 as well. A note at the moment the person taps goes at once, and so does the first note of a timer that is on time.
+  - It is dropped when it no longer matters: the plan has, or asks for, a table there again (the desk's open requests
+    count), or the organiser told the venue. It is given up when the venue said STOP.
+  - A note that is given up sends `venue_not_told`. If the booking had said "we tell them as soon as we can", the API
+    writes one Activity row.
+  - When a note starts to wait on a request the desk may still take over, the desk is told once.
+  - All messages used, or three failed retries: `not_sent`. A later end of the same booking tries once more, unless the
+    message had left and bounced, also when it bounced after the desk took over.
+  - A nudge, question or answer that came back as failed, or was due again after the venue said stop, is in `undelivered`: no screen says that it was sent, and a
+    question or answer goes to the desk.
+  - The words come from `status.ts`: "We wrote to the venue that you no longer need the table." until it arrived,
+    "The venue has not been told yet. We tell them as soon as we can." while it waits,
+    "The venue has not been told. Call them if they expect you." when it will not go.
+- **A stop is the venue's, and unread words may be a stop (pxagent3-fix1).** The caller sets `venueOptedOut` before each
+  event, and gives `sendFacts` right before each send: `optedOut` when the venue, or a place with the same number, said
+  STOP in any booking and has not opted in since; `paused` while it wrote something nobody has read. `venue_paused` makes
+  a note wait like a staff pause.
+- **The fixed rules read only a plain answer with nothing beside it (pxagent3-fix3).** `readReplyByRules` in `reply.ts` has a
+  closed list of words for each answer. One word that is not on it, and the reader gets the reply. So a stop beside a
+  refusal, "fully booked", a question or a yes needs no list of stop words. Never add a word to a list that can turn an
+  answer round.
+- **Words that no reader sees are never passed over.** The cleaner takes some lines out. If such a line may ask us to stop
+  (`mayAskToStop`, a wide list), it counts as a stop. Any other line taken out, or a reply too long to show, stays unread,
+  unless the reader finds a stop in the rest. With no reading host allowed, or over the daily cap, the words stay unread
+  too: nothing goes, and the desk is asked.
+- **A line about sending a message is shown to the reader (pxagent3-fix4).** The cleaner of web pages takes it out; for a
+  venue it is an everyday phrase, and the reader can only name one of nine answers. If the line is on the closed list of
+  everyday ways to say it (`EVERYDAY_SEND`), the reader's answer counts. If not, only a stop counts, and all else stays unread.
+- **An answer of the reader that cannot be used is no reading (pxagent3-fix4).** The reply stays unread and is tried again.
+  A stop counts however broken the rest is. An unused field that is empty is no fault.
+- **Unread for a reader, or for a person (pxagent3-fix4).** When no reader can ever see all of the words, the reply is left
+  to the desk (`forDesk`; in the database no answer and a confidence of 0). It still counts as unread for every group, and no
+  reader is asked again.
+- **The screen says that the venue wrote (pxagent3-fix4).** `bookingStatus(b, { wrote })`: while words of the venue wait, it
+  never says that we wait for an answer, and at the hard stop it says that the venue wrote back.
+- **A stop that was read is never written over (pxagent3-fix3).** Two jobs may read one reply and differ. The stop stands,
+  whichever came first, and the booking obeys it (`keepReading` in the API).
 - **Drafts do not block.** `checkOnePerPlan` skips a `draft` (nothing is at a venue).
 - **The venue's words never enter the machine.** A reply arrives already read into one of the eight answers. Notices to
   the organiser point at the inbound message ID, so the app can quote it (`plan/03` section 4, layer 4).
@@ -158,6 +204,7 @@ and changes nothing. The tests run each row from every state it lists.
 | T40 | `no_reply` | `keep_waiting` | `waiting` | once, and only if 30 more minutes still end 3 hours before the booking | 8.3 T2: "keep waiting once more for 30 minutes" |
 | T41 | `draft`, `handed_off`, `approved`, `sending`, `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `counter_offered`, `deposit_info`, `human_review`, `no_reply`, `send_failed` | `withdraw` | `withdrawn` | the user or the Plan moved on before an answer (GD-5: released automatically) | 8.2 withdrawn: "The user moved on before an answer." |
 | T83 | `no_reply` | `own_table_booked` | `no_reply` | the organiser booked another table: the venue gets the closing note now, once; nothing when a deposit is marked paid | 8.3 hard stop: "Send the venue one no longer needed, thank you message" |
+| T84 | `no_reply`, `declined`, `withdrawn`, `expired`, `cancelled_by_user`, `released` | `timer_fired` | (stays) | the note to the venue was stopped by a pause or failed for a moment: it goes again under the same key, once, if it still matters | 8.3 hard stop: "Send the venue one no longer needed, thank you message"; plan/03 G9 |
 | T42 | `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `deposit_info`, `human_review`, `no_reply` | `user_reported_confirmed` | `confirmed` | the organiser says the venue said yes: confirmed_by user_reported | 8.5: "stored as confirmed_by: user_reported" |
 | T43 | `human_review` | `desk_confirm` | `confirmed` | a person on the desk confirms | 8.5: "confirmed only by a venue's clear yes or a person on the desk" |
 | T44 | `human_review` | `desk_decline` | `declined` | the desk reads it as a no | 8.2 declined |
@@ -221,6 +268,7 @@ fire for a timer that is not live, or not yet due, is `ignored` (8.3: "If the st
 
 | `self_check` | `booking_selfcheck` | yes | 45 min after the tap; then 2 hours after the first, or 3 hours before the table if sooner | push "Did they say yes?" with Call them; the state stays handed_off | 8.3 self-route check (K12): 45 minutes after the tap; a second and last one later. None inside 2 hours of the table. No timer moves a handed_off booking back. |
 | `hold_confirm_by` | `hold_confirm_by` | yes | at K7, the confirm-by time on the hold sheet | no confirm sent: the release note, state released; deposit paid: the confirm at the sheet's count and the desk | 8.3 hold confirm-by (K7): confirm or release. With "Deposit paid" set, never release: confirm at the sheet's count, push the organiser, alarm the desk. |
+| `closing_note` | `booking_closing_note` | **no** (the API stores every timer as `booking_agent`) | 5 min after a pause stopped the note, and again until the lift, or the next 09:00 | the same note under the same key, from 09:00 to 21:00; given up at the table's time | 8.3 hard stop: "Send the venue one no longer needed, thank you message"; plan/03 G9 |
 
 ### Numbers (8.4 to 8.6)
 

@@ -1,5 +1,9 @@
 # Status
 
+## Fifty test questions to Tilly, and how to score the answers (pxl5a)
+
+A command asks 74 made-up questions (the fifty and the safety ones) and writes a scoring sheet on paper, a page and a CSV. Without a switch, a price and a ceiling no real model is asked. Each safety question carries a rule that needs no list: in doubt an answer is bad, and the lower of two scores counts. Four small points stand in docs/OPEN-ITEMS.md. See `.handover/pxl5a-fix3.md` and `.review/pxl5a-r4.md`.
+
 ## A test of the website that went red with the new year is right again (pxyear1)
 
 One test of the website read the real date, so it went red on 1 January 2027. Its clock is held now. Only the test changed. See `.handover/pxyear1.md` and `.review/pxyear1-r1.md`.

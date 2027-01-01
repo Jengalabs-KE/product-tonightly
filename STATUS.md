@@ -20,6 +20,10 @@ The small findings of the staff pages are mended. The searches of Places, Events
 
 Search applies every filter first and cuts the list only after that. In made-up cities of 6,000 and 20,000 places every list shows all matches, or says that there are more. One database step: `20261224090700`. On the phone a long list without words can still get stuck; that was so before, and it is mended in its own small piece (pxsearch2), which must be in before any site is filled with real places and before the next phone build. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxsearch1-fix1.md`.
 
+## 1 Jan 2027: a plain answer no longer shuts a venue (pxagent3, fifth repair)
+
+A venue that welcomes a message and says when the kitchen ends is read as what it says, not as a stop. A plain "full" beside an everyday phrase, such as a place in the queue, is read too; only a yes beside one waits for the desk. A reply that opens with "stop" in another sense and then asks us to stop counts at once. The booking switch is off and was not touched; only made-up venues and a pretend reader were used. No database step, no new package. See `.handover/pxagent3-fix5.md`.
+
 ## 30 Dec 2026: a venue's stop is never lost, and a plain yes is a yes (pxagent3)
 
 A stop in a venue's reply counts, or the reply stays unread and nothing goes, also when the reader's answer cannot be used. A yes that asks for a message, or says that no call is taken, is understood as a yes. While a reply is unread the booking screen says that our team is checking it. The booking switch is off and was not touched; only made-up venues were used. No database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxagent3-fix4.md`.

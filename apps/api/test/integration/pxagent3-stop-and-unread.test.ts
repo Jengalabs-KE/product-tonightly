@@ -868,6 +868,48 @@ describe("pxagent3-fix4", () => {
     expect((await handoffs(id)).at(-1)).toBe("desk_expired_unread");
   });
 
+  it("pxagent3-fix5, minor 1: words that are read after the hard stop still show that the venue wrote back", async () => {
+    const { c, id } = await asked();
+    await still(id);
+    setReplyModelForTests(always("").model);
+    await says(id, "Tutawaambia baadaye kidogo");
+    await fireNext(id, "hard_stop");
+    setReplyModelForTests(always(kind("unclear")).model);
+    await readAgain(id);
+    expect(await answers(id)).toEqual(["unclear"]);
+    const b = await screen(c);
+    expect(b.state).toBe("expired");
+    expect(b.status.detail).toMatch(/The venue wrote back, but our team could not check the answer in time/);
+    expect(b.status.steps.find((s: { id: string }) => s.id === "answered").done).toBe(true);
+  });
+
+  it("pxagent3-fix5, minor 1: a venue that never wrote is not said to have written", async () => {
+    const { c, id } = await asked();
+    await still(id);
+    await fireNext(id, "hard_stop");
+    expect((await screen(c)).status.detail).not.toMatch(/wrote back/);
+  });
+
+  it("pxagent3-fix5, minor 3: after the desk's own yes only later words of the venue are mentioned", async () => {
+    const { c, id } = await asked();
+    await still(id);
+    setReplyModelForTests(always("").model);
+    await says(id, "Tutawaambia baadaye kidogo");
+    const s = await signIn(env);
+    await env.admin.sql`insert into public.staff_roles (user_id, role) values (${s.userId}, 'ops')`;
+    const version = () => env.admin.sql`(select state_version from public.bookings where id = ${id})`;
+    await env.admin.sql`select private.admin_booking_take_over(${s.userId}, ${id}, ${version()})`;
+    await env.admin.sql`select private.admin_booking_resolve(${s.userId}, ${id}, 'confirm', ${version()}, (select requested_slot from public.bookings where id = ${id}), 'Rang the venue (made up)')`;
+    expect((await screen(c)).status).toMatchObject({ detail: expect.stringMatching(/Our desk got a yes/) });
+    expect((await screen(c)).status.detail).not.toMatch(/also wrote/);
+    // The clock of the tests stands at noon; the words that come next are an hour after the desk's yes.
+    await env.admin.sql`update public.booking_messages set created_at = now() - interval '1 day' where booking_id = ${id} and direction = 'inbound'`;
+    await says(id, "Kuna jambo lingine kidogo");
+    await env.admin.sql`update public.booking_messages set created_at = (select (agent_memory -> 'confirmed' ->> 'at')::timestamptz + interval '1 hour' from public.bookings where id = ${id})
+      where id = (select id from public.booking_messages where booking_id = ${id} and direction = 'inbound' order by created_at desc limit 1)`;
+    expect((await screen(c)).status.detail).toMatch(/The venue also wrote something that our team is still checking\.$/);
+  });
+
   it("major 3: it is read after all, and the screen says what the venue said", async () => {
     const { c, id } = await asked();
     await still(id);

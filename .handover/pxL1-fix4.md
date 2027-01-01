@@ -51,7 +51,7 @@ clocks off: 3000 days, 1456 end with a no; 22874 questions sent, 0 days wrong
 
 - "clocks off": each browser is wrong by an hour or a day, either way.
 - Counted on their own, not as wrong: questions that the API's own no stops (53 to 91 in a set-up), and lost noes that nobody can put in order (4 to 11, see Known limits).
-- Not counted: with no storage, a no that neither the server nor any open page has seen, and the 3 milliseconds until another tab is told.
+- Not counted: with no storage, a no that the server does not have yet, in a page that was loaded after it, also when another open page has seen that no; and the 3 milliseconds until another tab is told. No tab was opened or closed in these days. (Sentence mended in pxL1-fix5, which counts both.)
 - Other days played by hand: 12,000 more of "full" and 12,000 of "refused" on the final rules, 0 wrong. Such days first found one real gap (a reload with the storage full); it is closed and has a test.
 
 **The whole web app, once on the final code, in two halves:**

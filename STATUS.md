@@ -1,5 +1,9 @@
 # Status
 
+## 1 Jan 2027: Tilly and the way home, somebody in danger, an age, an allergy (pxl5b-fix4)
+
+Tilly hears more ways to say these four things, in English, Swahili and Sheng. The line about a ride home also stands beside places to eat, and on every page when there is no card. An allergy is named in words when no place was asked for. Words only: no gate, nothing kept, no database step. Waits for landing. What is left has its rows in docs/OPEN-ITEMS.md.
+
 ## 30 Dec 2026: phone tests that no longer fail by chance (pxsteady1)
 
 Tests of the phone app only. Where a test waited up to a second for a page to draw, it now waits for the thing itself: asked, answered, drawn. With every turn 100 ms late 9 of these tests were red before and none is now; where the app itself is late they are as strict as before. No app code, no setting, no saved picture and no new package. See `.handover/pxsteady1-fix2.md` and `.review/pxsteady1-r3.md`.

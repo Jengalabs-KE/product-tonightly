@@ -239,9 +239,12 @@ it("an answer without cards: the allergy is named in words, for a guest, a membe
   expect(on.message).toContain(COPY.allergyUnknown);
 });
 
-it("the ride stays when the last card is taken out, and beside places to eat", async () => {
-  const ride = Object.values(GOOD_TO_KNOW.ride)[0]!;
-  const eats = Object.values(GOOD_TO_KNOW.eats)[0]!;
-  const a = { kind: "options", options: [{ refId: kitchens[1]!, origin: "database", kind: "place", title: "Made-up", cautions: [], sources: [], actions: [], eats: true }], notes: [], goodToKnow: [ride, eats] } as unknown as FinderAnswer;
-  expect(await stillShowable(env.deps, a)).toMatchObject({ goodToKnow: [ride, eats] });
+it("a card taken out just before sending leaves the ride: beside places to eat, and with no card left", async () => {
+  const ride = GOOD_TO_KNOW.ride.en;
+  const eats = GOOD_TO_KNOW.eats.en;
+  const card = (refId: string) => ({ refId, origin: "database", kind: "place", title: "Made-up", cautions: [], sources: [], actions: [], eats: true });
+  const gone = card("00000000-0000-4000-8000-000000000001");
+  const of = (options: object[]) => ({ kind: "options", options, notes: [], goodToKnow: [ride, eats] }) as unknown as FinderAnswer;
+  expect(await stillShowable(env.deps, of([card(kitchens[1]!), gone]))).toMatchObject({ goodToKnow: [ride, eats] });
+  expect(await stillShowable(env.deps, of([gone]))).toMatchObject({ goodToKnow: [ride] });
 });

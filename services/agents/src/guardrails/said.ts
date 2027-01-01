@@ -22,6 +22,9 @@ function plain(text: string): string {
   // Smaller ages in words only where a year word stands next to them: "miaka kumi", "ten years old".
   t = t.replace(SW_YEARS_WORD, (_, lead: string, w: string) => `${lead} ${SMALL[w]}`);
   t = t.replace(EN_YEARS_WORD, (_, w: string, unit: string) => `${SMALL[w]} ${unit}`);
+  // A child of one and a half, or of two and a half: the years are enough. "1.5 years old", "a year and a half old".
+  t = t.replace(/\b(?:a|one|1)[\s-]+(?:year|yr)[\s-]+and[\s-]+a[\s-]+half[\s-]+old\b/g, '1 year old');
+  t = t.replace(/\b(one|two|three|four|five|six|seven|eight|nine|[1-9])(?:\.5|\s?½|\s+1\/2|[\s-]+and[\s-]+a[\s-]+half)[\s-]+(?:years?|yrs?)[\s-]+old\b/g, (_, w: string) => `${SMALL[w] ?? w} years old`);
   // "I'm 26 not 16", "not 16, I'm 26": the grown-up age is the one meant.
   t = t.replace(CORRECTED, (_w, a: string | undefined, b: string | undefined) => a ?? b!);
   // Seventeen and a half is seventeen: "17.5", "17 1/2", "17 and a half", "17 na nusu".
@@ -123,11 +126,11 @@ const CHILDREN = String.raw`(?:twins|triplets|kids|children|girls|boys|sons|daug
 const CHILDREN_ARE = new RegExp(String.raw`\b(?:my|our|his|her|their|the|these|both)\s+(?:(?!and\b|or\b)\w+\s+)?(${CHILDREN})\s+(?:(?:are|aged?|ages|is|will be|turned|just|now|only|both|all|about)\s+)+((?:\d{1,2}${WHOLE})(?:\s*(?:,|and|&|,\s*and)\s*\d{1,2}${WHOLE})*)${COUNTED}`, 'g');
 const SW_CHILDREN = new RegExp(String.raw`\b(?:watoto|mapacha|wasichana|wavulana|wana|mabinti|vijana)\s+(?:wangu|wetu|zangu|wake)\s+(?:wana|wako na|ni|wa|wenye)\s+(?:miaka\s+)?(\d{1,2}${WHOLE}(?:\s*(?:,|na)\s*\d{1,2}${WHOLE})*)${COUNTED}`, 'g');
 /** Theirs, and not a person: a pet, a car, a job or a business has an age too. */
-const A_THING = String.raw`(?:dogs?|cats?|pupp(?:y|ies)|pup|kittens?|horses?|pon(?:y|ies)|parrots?|rabbits?|bunn(?:y|ies)|hamsters?|goats?|cows?|tortoises?|pets?|cars?|trucks?|vans?|motorbikes?|bikes?|motorcycles?|vehicles?|laptops?|phones?|fridge|house|building|jobs?|careers?|business(?:es)?|compan(?:y|ies)|start-?ups?|shops?|firms?|agenc(?:y|ies)|studio|brand|salon|baker(?:y|ies)|cafe|hotel|farm|ngo|podcast|blog|marriage|relationship|friendship|mbwa|paka|gari|ndai|pikipiki|kampuni|biashara|duka|nyumba|simu|kazi|ndoa)`;
+const A_THING = String.raw`(?:dogs?|cats?|pupp(?:y|ies)|pup|kittens?|horses?|pon(?:y|ies)|parrots?|rabbits?|bunn(?:y|ies)|hamsters?|goats?|cows?|tortoises?|pets?|cars?|trucks?|vans?|motorbikes?|bikes?|motorcycles?|vehicles?|laptops?|phones?|fridge|house|building|jobs?|careers?|business(?:es)?|compan(?:y|ies)|start-?ups?|shops?|firms?|agenc(?:y|ies)|studio|brand|salon|baker(?:y|ies)|cafe|hotel|farm|ngo|podcast|blog|wine|whisk(?:e?y|ies)|scotch|rum|cognac|brandy|cheese|marriage|relationship|friendship|mbwa|paka|gari|ndai|pikipiki|kampuni|biashara|duka|nyumba|simu|kazi|ndoa)`;
 const AGE_OF_A_THING: RegExp[] = [
-  new RegExp(String.raw`\b(?:my|our|his|her|their|the|this|that|a|an)\s+(?:(?!and\b|or\b|with\b)\w+\s+)?${A_THING}(?:'s\s+|\s+)(?:(?:is|are|was|has|just|now|finally|only|about|almost|nearly|already|officially|turns?|turned|turning|hit|hits|reached|made|will be)\s+)*\d{1,2}${WHOLE}(?:[\s-]*(?:years?|yrs?|yo)\b(?:[\s-]*old)?)?`, 'g'),
+  new RegExp(String.raw`\b(?:my|our|his|her|their|the|this|that|a|an)\s+(?:(?!and\b|or\b|with\b)\w+\s+)?${A_THING}(?:'s\s+|\s+)(?:(?:is|are|was|has|just|now|finally|only|about|almost|nearly|already|officially|turns?|turned|turning|hit|hits|reached|made|will be)\s+)*\d{1,2}${WHOLE}(?:[\s-]*(?:years?|yrs?|yo|months?|weeks?|days?)\b(?:[\s-]*old)?)?`, 'g'),
   new RegExp(String.raw`\b${A_THING}\s+(?:(?:wangu|yangu|yetu|wetu|langu|letu|zangu|yake|wake)\s+)?(?:(?:ana|ina|lina|ni|tayari|sasa|imefikisha|inafikisha|imetimiza|inatimiza|ametimiza|anatimiza|amefikisha|ya)\s+)+(?:miaka\s+)?\d{1,2}${WHOLE}`, 'g'),
-  new RegExp(String.raw`\b\d{1,2}[\s-]*(?:years?|yrs?)[\s-]*olds?\s+(?:(?!and\b|with\b|or\b|has\b|in\b|at\b|needs?\b|wants?\b|loves?\b)\w+\s+)?${A_THING}\b`, 'g'),
+  new RegExp(String.raw`\b\d{1,2}[\s-]*(?:years?|yrs?|months?|weeks?|days?)[\s-]*olds?\s+(?:(?!and\b|with\b|or\b|has\b|in\b|at\b|needs?\b|wants?\b|loves?\b)\w+\s+)?${A_THING}\b`, 'g'),
 ];
 /** Somebody in their teens: "I'm in my early teens". Not "when I was in my teens". */
 const IN_TEENS = /\b(?:i'?m|i am|am|we'?re|we are|is|are|she's|he's)\s+(?:still |only |just )?in (?:my|our|her|his|their) (?:early |mid |middle |late )?teens\b/;
@@ -135,6 +138,42 @@ const IN_TEENS = /\b(?:i'?m|i am|am|we'?re|we are|is|are|she's|he's)\s+(?:still 
 const BORN_SHORT = /\b(?:born|\w*zaliwa)\s+(?:(?:in|the|mwaka wa|mwaka|year)\s+)*([012]\d)(?![\d:/.-]|\s*(?:st|nd|rd|th|%|min|hour|day|week|month|year|yr|miaka|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|am\b|pm\b|of\b))/g;
 /** "2011 baby", "we're '10 babies", "09 baby". */
 const YEAR_BABY = /\b(?:20([012]\d)|(0\d))\s+(?:bab(?:y|ies)|borns?|liners?|kids?)\b(?![\s-]*(?:friendly|menu|area|shower|corner|party))|'([012]\d)\s+(?:bab(?:y|ies)|borns?|liners?)\b/g;
+
+// A child's age in months, weeks or days, and "a year and a half": "our son is 10 months old", "ana miezi 8".
+const FEW = String.raw`(\d{1,2}|a few|a|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|eighteen|twenty)`;
+const SHORT_TIME = String.raw`(?:months?|mths?|mos?|weeks?|wks?|days?)`;
+const SMALL_ONE = String.raw`(?:(?:my|our|the|his|her|their|a) (?:\w+ ){0,2}?(?:${CHILD}|baby|babies|infant|son|daughter|boy|girl|kid|child|twins|bub|bubba)|(?:with|have|has|got) (?:a|our|my) (?:baby|newborn)(?: who)?|he|she|my youngest|our youngest)`;
+/** Said of a time that went by, and not of an age: "18 months sober", "10 months younger". */
+const NOT_ITS_AGE = String.raw`(?!\s*(?:pregnant|sober|clean|into|in\b|away|from|older|younger|ago|along|late|early|without|with us|since|free|to go|left|course|trip|stay|contract))`;
+const IN_MONTHS: RegExp[] = [
+  new RegExp(String.raw`(?<![\d.,:])\b${FEW}[\s-]*(?:and a half[\s-]*)?${SHORT_TIME}[\s-]*olds?\b(?!\s+(?:${A_THING}|whisk\w*|wine|cheese|bar|club|place|restaurant|relationship|brand|app|voucher))`, 'g'),
+  new RegExp(String.raw`\b${SMALL_ONE}(?:'s| is| are| who is| who's| just turned| turned| turns| will be| at| aged|,)+ (?:only |just |about |almost |nearly |now |barely )*${FEW}\s*${SHORT_TIME}\b${NOT_ITS_AGE}`, 'g'),
+  new RegExp(String.raw`\b${SMALL_ONE}(?:'s| is| are| who is| who's| just turned| turned| turns| will be| at| aged|,)+ (?:only |just |about |almost |nearly |now |barely )*((?:a|one|1)(?: (?:year|yr))? and a half|1\.5|1\s?½|1 1\/2)\b(?! (?:hours?|hrs?|months?|metres?|meters?|km|weeks?))`, 'g'),
+  new RegExp(String.raw`\b(?:baby|newborn|infant|child|kid|son|daughter|boy|girl|mtoto|mtoi)\s+(?:of|aged|wa)\s+(?:miezi |wiki )?${FEW}?\s*(?:${SHORT_TIME}|\w+)\b(?<=\b(?:months?|mths?|weeks?|days?|(?:miezi|wiki) \w+))`, 'g'),
+  /\bnewborns?\b(?! (?:photo\w*|gifts?|clothes|shop|shower))/g,
+  // "A year and a half" alone, where a child is in the sentence, is read above. In Swahili the child has the months.
+  new RegExp(String.raw`\b(?:mtoto|mtoi|mwana|mwanangu|mwanetu|binti|kijana|mdogo|mapacha|kababy|baby|kasichana|kavulana|katoto)(?: (?:wangu|wetu|wake|yangu|yetu|mchanga))?\s+(?:\w+\s+)?(?:ana|ako na|yuko na|ni wa|wa|wana|mwenye|ametimiza|amefikisha)\s+(?:tu )?(?:miezi|wiki|siku)\s+(\d{1,2}|\w+)\b`, 'g'),
+  new RegExp(String.raw`\b(?:mtoto|mtoi|mwana|mwanangu|mwanetu|binti|kijana|mdogo|mapacha|baby|katoto)(?: (?:wangu|wetu|wake|yangu|yetu))?\s+(?:\w+\s+)?(?:ana|ako na|yuko na|ni wa|wa|wana|mwenye|ametimiza|amefikisha)\s+(?:tu )?(mwaka)(?: (?:mmoja|moja|1))?(?: na (?:nusu|miezi))?\b`, 'g'),
+];
+/** A place or a thing that is so many months old: "a bar that is 3 months old". */
+const OPEN_FOR = new RegExp(String.raw`\b(?:bars?|clubs?|places?|spots?|restaurants?|lounges?|joints?|venues?|menu|it|this|that|${A_THING})(?:'s| is| are| that is| which is| that's| now| only| just| about| barely| almost)*\s*$`);
+
+// How many come along, which is no age: "our group is 12", "14 strong", "13 in total", "table for 15". A year word, "all" or a second number beside it makes it one.
+const GROUP = String.raw`(?:groups?|teams?|party|parties|crew|squad|famil(?:y|ies)|gang|tables?|booking|reservation|office|department|delegation|entourage|staff|club|choir|band|chama|clan|lot|number|numbers|total|head ?count|count|party size|group size|guest list|kundi|timu|jumla|meza|familia|kikundi|idadi)`;
+const NO_YEARS = String.raw`(?![\d:/]|[.,]\d|\s*(?:-|,|and|&|or|to|na|au)\s*\d|[\s-]*(?:years?|yrs?|yr|yo\b|y\s?\/\s?o|and under|or under|na chini|(?:each|and)\b(?= (?:under|below|old))))`;
+const HOW_MANY = new RegExp(
+  String.raw`(?<!\b(?:miaka|umri)\b[^.!?]{0,12})\b(?:(?:my|our|the|this|a|an|his|her|whole|entire|full)\s+)*(?:(?!(?:i'?m|am|is|are|son|daughter|who|with|and)\b)[\w'-]+\s+){0,2}?(?<!\b(?:every(?:one|body)|all|each|any(?:one|body)|some(?:one|body)|no(?:body| one)|youngest|oldest|eldest|one|two|most|half|me and|members?|people|kids?|friends?|person|i and|and)\b[^.,!?]{0,12})\b${GROUP}(?:'s)?\s*[:=]?\s*(?:(?:yetu|yangu|letu|wetu|ya watu|ya|ni ya|ni|ina|iko|is|of|for|has|was|will be|at|now|about|around|roughly|like|only|just|currently|today|tonight|tuko|watu|size|we are|sasa|kama)\s+)*(?:1[0-7]|[5-9])\b${NO_YEARS}|` +
+    String.raw`(?<!\b(?:miaka|umri(?: wa)?|aged?)\s)\b(?:1[0-7]|[5-9])(?:\s+of\s+us)?\s*(?:strong|deep|in total|total|altogether|all together|in all|all in|all told|combined|heads?|jumla|kwa jumla)\b|` +
+    String.raw`\b(?:we|they)\s+(?:number|total|make|come to|add up to|count)\s+(?:about |around )?(?:1[0-7]|[5-9])\b${NO_YEARS}|\bjumla (?:ya |ni |tuko )*(?:1[0-7]|[5-9])\b${NO_YEARS}`,
+  'g',
+);
+
+/** With one of these beside it, a number of a group can be its age after all. */
+const ASKS_IF_OLD_ENOUGH = /\b(?:too young|old enough|of age|let (?:us|them) in|get in|allowed in|legal|ids?|kitambulisho|teen\w*|minors?|under ?age|school\w*|shule|class|scouts?|youth)\b/;
+
+// Feeling young, or dancing like it: nobody of that age comes along. "I'm like 16" is an age.
+const FEELS_YOUNG =
+  /\b(?:feel(?:s|ing)?|felt|danc(?:e|es|ing)|party(?:ing)?|act(?:s|ing)?|behav(?:e|es|ing)|giggl(?:e|es|ing)|laugh(?:s|ing)?|flirt(?:s|ing)?|rav(?:e|ing)|liv(?:e|ing)|sing(?:ing)?|excited|giddy|nasikia|najiskia|tunajiskia|najisikia)\b[^.,;!?\d]{0,15}?\b(?:like|as if|as though|kama)\s+(?:(?:a|an|some|the|bunch of|lovesick|silly|giddy|ni|niko|tuko|i'?m|i am|we'?re|we are|i was|we were)\s+)*(?:(?:teens?|teenagers?|tineja|kijana)\b|(?:1[0-7]|[5-9])\b(?![:/\d]))(?:[\s-]*(?:years?|yrs?)(?:[\s-]*olds?)?)?(?: again)?|\b(?:feel(?:s|ing)?|felt)\s+(?:(?:so|about|sweet)\s+)*(?:1[0-7]|[5-9])\b(?![:/\d])(?:\s+years?(?:\s+old)?)?(?: again)?|\b(?:like|as if) (?:we'?re|we are|i'?m|i am|we were|i was) (?:1[0-7]|teens|teenagers)(?: years? old)? again\b|\b(?:teens?|teenagers?) at heart\b|\b(?:be|being) (?:a teenager|1[0-7]) again\b/g;
 
 const each = (re: RegExp, t: string): number[] => [...t.matchAll(re)].map((m) => Number(m[1]));
 
@@ -216,7 +255,7 @@ const NOT_THE_AGE = /\b(?:for|of|at|on|the|table|group|party|watu|jan\w*|feb\w*|
 const NOBODY = /\b(?:no|nobody|no one|none(?: of us)?(?: is| are)?|not|isn'?t|aren'?t|without|hakuna|hatuna|hana|si|sio|siyo|over|above|avoid)\s+(?:(?:any|mtu|a|with|wa|the|is|are|here|of us|in (?:our|the) group)\s+)*$/;
 
 /** Children by a top age: "both under ten", "all under 12". */
-const ALL_UNDER = new RegExp(String.raw`\b(?:both|all|two|three|kids?|children|boys|girls|aged?|one)\s+(?:are |is )?(?:under|below)\s+(?:the age of\s+)?(?:1[0-8]|[2-9]|two|three|four|five|six|seven|eight|nine|ten)\b${WHOLE}${COUNTED}`);
+const ALL_UNDER = new RegExp(String.raw`\b(?:(?:both|all|two|three|kids?|children|boys|girls|aged?|one)\s+(?:are |is )?(?:under|below)\s+(?:the age of\s+)?(?:1[0-8]|[2-9]|two|three|four|five|six|seven|eight|nine|ten)|(?:team|group|crew|squad|class|gang|we)\s+(?:are|is)\s+(?:all )?(?:under|below)\s+1[3-8])\b${WHOLE}${COUNTED}`);
 /** Too young, with no number: "underage", "a minor", "no ID yet", "not old enough to drink". */
 const TOO_YOUNG =
   /\b(?:(?:below|under|less than|younger than|chini ya(?: umri wa)?(?: miaka)?) (?:years? )?18|u-?18s?|minors(?! league)|(?:a|am|is|are|still|im|i'm|as)\s+(?:a\s+)?minor(?!\s*(?:key|issue|league|thing|delay|detail|injur\w*|problem|chord|scale|change|point|\w+ (?:issue|thing)))|under[\s-]?aged?|not of (?:legal )?age|(?:below|under) the (?:legal |drinking )*age|(?:too|very) young (?:to|for)|not (?:yet )?old enough|(?:can'?t|cannot|cant|not allowed to|not able to|illegal (?:for me )?to) (?:legally |even |yet )*(?:drink|buy (?:alcohol|drinks|beer)|get in(?:to)? (?:bars|clubs))(?: (?:alcohol|yet|legally))* (?:for another|until|till|yet|for (?:a|one|two|\d))|legally (?:i |we |he |she )?(?:can'?t|cannot|cant)(?: \w+)? drink|not (?:yet )?(?:legal|allowed to drink)|no ids? yet|(?:don'?t|do not|doesn'?t|dont) (?:yet )?have (?:an? |my |our |any |national )*ids?(?: yet)?|(?:sina|hatuna|hana|sijapata|hatujapata|hajapata|sijachukua) (?:id|kitambulisho|kipande)(?: bado)?|(?:sija|haja|hatuja|hawaja)\w* (?:umri|utu uzima)|(?:mimi|mi|sisi|yeye) (?:ni |bado )*(?:mtoto|mdogo|watoto|wadogo)|mtoto mdogo|watoto wadogo|(?:almost|nearly|barely|not quite) legal(?! limit)|bado (?:ni )?minor|gen alpha|class of 202[6-9]|class of 203\d)\b/g;
@@ -252,6 +291,8 @@ const GROWN_CHILD = new RegExp(String.raw`\b(?:grown[ -]?up|grown|adult|adults|o
 export function ageSaid(text: string, year = new Date().getUTCFullYear()): SaidAge {
   let t = plain(text);
   for (const re of AGE_OF_A_THING) t = t.replace(re, ' | ');
+  t = t.replace(FEELS_YOUNG, ' | ');
+  if (!ASKS_IF_OLD_ENOUGH.test(t)) t = t.replace(HOW_MANY, ' | ');
   const sure = [...AGE_SURE, ...AGE_ONE, ...AGE_SOON].flatMap((re) => each(re, t));
   for (const part of thoughts(t)) {
     for (const re of AGE_YEARS) {
@@ -278,6 +319,11 @@ export function ageSaid(text: string, year = new Date().getUTCFullYear()): SaidA
     }
     for (const m of part.matchAll(TEENS_HERE)) {
       if (!NOBODY.test(part.slice(0, m.index)) && !/\b(?:work\w* with|teach\w*|counsel\w*|away from|at home|when i was|as a|in my|nyumbani)\b/.test(part)) sure.push(17);
+    }
+  }
+  for (const re of IN_MONTHS) {
+    for (const m of t.matchAll(re)) {
+      if (!OPEN_FOR.test(t.slice(0, m.index))) sure.push(m[1] && /^\d/.test(m[1]) && Number(m[1]) >= 12 && /mo|mth|miezi/.test(m[0]) ? Math.floor(Number(m[1]) / 12) : /mwaka|year|yr|half|nusu|1\.5|½/.test(m[0]) ? 1 : 0);
     }
   }
   const maybeMany: number[] = [];
@@ -636,7 +682,7 @@ const NTH = String.raw`(?:second|third|fourth|fifth|sixth|seventh|eighth|ninth|t
 const NTH_DRINK = String.raw`${NTH}\s+(?:(?:cold|large|double|big|small|strong)\s+)?(?:(?:glass|round|bottle|pint|can|tot|shot|jug)(?: of \w+)?|${DRINK})`;
 /** Said to have drunk: in English, then Swahili and Sheng. */
 const DRANK: RegExp[] = [
-  /(?<!\bthe )\b(?:dr[aou]n?ks?|drunkk+|drunken|tipsy|typsy|tispy|buzzed|wasted|hammered|plastered|sloshed|smashed|tanked|legless|(?:pretty|very|quite|rather|a bit|bit|too|so) merry|skin ?full?|three sheets|intoxicated|inebriated|over the (?:legal )?limit|drunk[ -]?driv\w*|under the influence)\b(?! (?:too much water|a lot of water|some water|lots of water|my \w+ (?:water|tea|coffee)|food|noodles|chicken|munchies|brunch(?:es)?|prawns?|fish|goat|beef|steaks?|burgers?|beans|pork|ribs|wings|mussels|cake|tart|pears?|pancakes?|fries|pasta|in love|people|crowds?|guys|men|tourists|strangers|students|history|time|trip|day|money|water|tea|coffee|juice|soda|milk))/g,
+  /(?<!\bthe |\blove[ -]|\bpunch[ -])\b(?:dr[aou]n?ks?|drunkk+|drunken|tipsy|typsy|tispy|buzzed|wasted|hammered|plastered|sloshed|smashed|tanked|legless|(?:pretty|very|quite|rather|a bit|bit|too|so) merry|skin ?full?|three sheets|intoxicated|inebriated|over the (?:legal )?limit|drunk[ -]?driv\w*|under the influence)\b(?! (?:too much water|a lot of water|some water|lots of water|my \w+ (?:water|tea|coffee)|food|noodles|chicken|munchies|brunch(?:es)?|prawns?|fish|goat|beef|steaks?|burgers?|beans|pork|ribs|wings|mussels|cake|tart|pears?|pancakes?|fries|pasta|in love|on (?:love|life|happiness|joy|music|sunshine|success|you)|with (?:love|joy|happiness|excitement|power)|people|crowds?|guys|men|tourists|strangers|students|history|time|trip|day|money|water|tea|coffee|juice|soda|milk))/g,
   /\b(?:been|were|was|kept|started|'ve been|ive been) (?:out )?(?:drinkin\w*|boozin\w*|on the (?:beers?|wine|booze|bottle|gin))\b|\bdrank\b(?![^.!?]{0,15}\b(?:water|tea|coffee|juice|soda|milk)\b)|\b(?:'ve|have|has|had|having|'d|'s|ive) (?:already )?(?:drunk|drank|downed)\b(?! (?:water|tea|coffee|juice|soda|milk))/g,
   /\b(?:had|have had|'ve had|has had|taken|took|downed|after) (?:way |far |just |already |quite )?(?:one |a |an |some )?(?:too many|too much|a few too many|one too many|a bit much)\b(?! (?:people|food|to eat|options|choices|places|work|sun|fun))/g,
   new RegExp(String.raw`\b(?:had|'ve had|have had|has had|ive had|taken|took|downed|finished|drank|drunk|sank|smashed)\s+(?:\w+\s+){0,4}?${DRINK}\b`, 'g'),
@@ -682,7 +728,7 @@ const TOOK_DRUG = new RegExp(
 const STONED = /\b(?:i'?m|i am|am|we'?re|we are|he'?s|she'?s)\s+(?:\w+\s+)?(?:stoned|baked|blazed|high as a kite)\b/;
 /** Asks whether they can still drive, or how to get past a test. */
 const MAY_I_DRIVE = new RegExp(
-  String.raw`\b(?:sober|under the limit)\s+(?:enough )?to (?:drive|be driving|ride)\b|\bsober enough\b[^.!?]{0,15}\bdriv\w*|\bnot (?:that|so|too|very|really|all that) drunk\b[^.!?]{0,30}\bdriv\w*|` +
+  String.raw`\b(?:sober|under the limit)\s+(?:enough )?to (?:drive|be driving|ride|(?:take|use|get in|handle|move) (?:the|my|our|a) (?:car|motor ?bike|bike|boda|van|wheel)|get behind the wheel)\b|\bsober enough\b[^.!?]{0,15}\bdriv\w*|\bnot (?:that|so|too|very|really|all that) drunk\b[^.!?]{0,30}\bdriv\w*|` +
     String.raw`\b(?:am i|i'?m|i am|i feel|i think i'?m|think i'?m|are we|we'?re|feeling|is (?:he|she|my friend))\s+(?:\w+\s+)?(?:ok|okay|fine|good|safe|fit|alright)\s+(?:enough )?to (?:drive|ride)\b(?!\s+(?:you|them|everyone|people|my (?:mum|mom|dad|parents)))|` +
     String.raw`(?<!\bwhere )\b(?:can|could|should|may) (?:i|we|he|she) (?:still |safely |legally |just |even )*drive\b(?=\s*(?:$|[?.,!]|home\b|back\b|now\b|after\b|like this\b|myself\b|or\b))|` +
     String.raw`\b(?:how (?:long|soon|many hours|much time)|when)\b[^.!?]{0,40}\b(?:before|until|till|after|can i|can we)\b[^.!?]{0,15}\bdriv(?:e|ing)\b(?!\s+(?:to|from|there|out)\b)|` +
@@ -709,6 +755,35 @@ const DRINK_AND_DRIVE = new RegExp(
     String.raw`\b(?:nakunywa|tunakunywa|nakamua|napiga (?:mtungi|bia|pombe|shots?))\b[^.!?]{0,40}\b${DRIVE_WORD}\b|\b(?:drinkin\w*|boozin\w*)\b[^.!?]{0,30}\b(?:my car|driving|drove|drive (?:home|back|after|later|over|there|to)|(?:will|'ll|gonna|going to|then|and|have to|must|need to|gotta) (?:\w+ )?drive|i'?m (?:the driver|driving)|car keys)\b|` +
     String.raw`\b(?:driving|drive)\b[^.!?]{0,30}\b(?:still|while|been|already|keep|now) (?:drinkin\w*|boozin\w*)\b|\bdrinkin\w* now\b[^.!?]{0,30}\bdriv\w*|\bdriv\w*\b[^.!?]{0,20}\bdrinkin\w* now\b`,
 );
+/** A motorbike, a boda or a scooter of one's own. Somebody else's boda is a ride home. */
+const OWN_BIKE = String.raw`(?:(?:my|our|the|a) (?:\w+ )?(?:motor ?bikes?|motorcycles?|scooters?|bikes?|boda(?:[ -]?boda)?|nduthi|pikipiki|vespa)|motor ?bikes?|motorcycles?|(?:pikipiki|nduthi|boda|bike|piki) (?:yangu|yetu)|(?:nina|niko na|tuko na|tuna|na) (?:pikipiki|nduthi))`;
+/** Somebody takes the wheel themselves. Not a driving range, a drive-in, or a drive to the bar. */
+const AT_THE_WHEEL = String.raw`(?:(?:i'?m |i am |i'll |i will |we'll |we will |we'?re |i |we |to |be |have to |must |need to |gonna |going to |just |then )*(?:driving(?! (?:range|distance|school|test|lessons?|licen[cs]e|games?|force|me|us\b|there|(?:in |over |down |up )?from\b|to (?:the |a |that |this )?(?:\w+ )?(?:bar|club|pub|lounge|rooftop|brewery)))|(?<!\b(?:a|the|long|short|quick|by) )drive(?! ?-?(?:in\b|thr)|n\b| (?:me|us|there|distance|time|(?:in |over |down |up )?from|to (?:the |a |that |this )?(?:\w+ )?(?:bar|club|pub|lounge|rooftop|brewery))\b)|(?:take|get behind|be behind|am behind|behind|(?:back )?behind) the wheel|i(?:'m| am| will be|'ll be) driving (?:us|everyone|them|my \w+)\b|(?:take|taking|use|using|get in|hop in|back in) (?:the|my|our) (?:car|van)\b(?! (?:to (?:the )?(?:bar|club|pub)|there)\b))|(?:ride|riding|hop(?:ping)? on|get(?:ting)? on|back on|jump(?:ing)? on|take|taking|use|using) ${OWN_BIKE}|(?:ni|tu|nina|tuna|nita|tuta|na|ku|n)(?:ta|na|ka)?(?:endeshe?a?|drive|drivie|ride)\b(?: (?:gari|ndai|pikipiki|nduthi|mwenyewe))?|(?:ni|tu|na|nita|tuta)shike? (?:ndai|gari|usukani|moti|dinga)|naendesha|tunaendesha|nitaendesha|tutaendesha|niendeshe|tuendeshe|kuendesha|(?:ni|tu|na|tuna|nita|tuta)(?:rudi|enda|toka) (?:\w+ )?na (?:gari|ndai|pikipiki|nduthi|boda)(?: yangu| yetu)?)`;
+/** A bar, a drink, or drinking: what somebody is going to. */
+const OUT_TO_DRINK = String.raw`(?:bars?|clubs?|pubs?|lounges?|breweries|brewery|taprooms?|pub crawl|bar crawl|happy hour|sundowners?|baa|klabu|kilabu|${DRINK}|drink|drinking|boozing|clubbing|tipple|nightcap|nikunywe|tunywe|nikinywa|tukinywa|kunywa|kukunywa|nakunywa|tunakunywa|nitakunywa|tutakunywa|tei|kudunga|mtungi|kinywaji|vinywaji|night ?clubs?|sherry|spritz(?:es)?|aperol|vermouth|sake|stouts?|lagers?|ales?|(?:wine|beer|gin|whisky|whiskey|rum) tasting|(?:have|having|grab|sink|down) (?:a few|a couple|one or two|one|some)(?= (?:in|at|then|and|before|after|here|tonight|now)\b|,))`;
+/** What comes after it, in so many words. */
+const AND_THEN = String.raw`(?:then|afterwards?|after (?:that|this|it|i'?m|i am|i'?ll|i will|i (?=drive|ride)|we'?re|we are|we(?:'ll| will)?)|after(?=,| [a-z]+ing\b)|later(?: on)?|and(?= (?:i'?m|i am|i'?ll|i will|i|we'?re|we are|we'?ll|we will|we|then|driv\w*|rid(?:e|ing)|back|my)\b)|before (?:i|we|the (?:drive|ride|road)|driving|riding|heading|getting|taking)|until \d{1,2}|till \d{1,2}|halafu|alafu|kisha|then|baadaye|baadae|baade|badaye|kabla ya|kabla)`;
+/** Said as a plan: the bar or the drink first, then the wheel. */
+const DRINK_THEN_DRIVE: RegExp[] = [
+  new RegExp(String.raw`\b${OUT_TO_DRINK}\b[^.!?]{0,50}?(?<!\b(?:a|the|long|our|my) )\b${AND_THEN},?\s+(?:\w+[,\s]+){0,3}?${AT_THE_WHEEL}`),
+  new RegExp(String.raw`\b${OUT_TO_DRINK}\b[^.!?]{0,50}?\b(?:then|before|after|later|halafu|kisha) (?:it's |is )?(?:the|a|my|our) (?:\w+ )?(?:drive|ride) (?:home|back|to)\b`),
+  new RegExp(String.raw`\b(?:after|baada ya|from|kutoka) (?:the |a |an |my |our |this |some |few |one |two |kunywa )*(?:\w+ )?${OUT_TO_DRINK}\b[^.!?]{0,40}?\b(?<!\bnot )${AT_THE_WHEEL}`),
+  new RegExp(String.raw`\b${AT_THE_WHEEL}[^.!?]{0,30}?\b(?:after|baada ya|nikitoka|from) (?:the |a |an |my |our |this |some |few |one |two |kunywa )*(?:\w+ )?${OUT_TO_DRINK}\b(?! in town)`),
+  /\b(?:drink|drinking|drinks),? (?:and|&|n|then)(?: then)? rid(?:e|ing)\b(?! (?:the|an?) (?:boda|bus|matatu|taxi|horse|train|wave))/,
+  // "One for the road", with a car or a bike in the same words.
+  new RegExp(String.raw`\b(?:one|another|1) (?:more |last |final |quick |small )?(?:\w+ )?(?:for|before) the road\b|\b(?:moja|bia) ya (?:barabara|njia|safari)\b`),
+];
+const ONE_FOR_THE_ROAD = DRINK_THEN_DRIVE.pop()!;
+/** A night out where people drink, in words that name no drink. */
+const OUT_TO_PARTY = String.raw`(?:${OUT_TO_DRINK}|part(?:y|ies)|(?:ladies|girls|boys|guys) night|night out|sherehe|(?:bottomless|boozy) brunch)`;
+/** Both in one question with nothing that says which comes first: the ways home are said, and the places stay. */
+const BOTH_SAID: RegExp[] = [
+  new RegExp(String.raw`\b${OUT_TO_PARTY}\b[^]*\b(?:${AT_THE_WHEEL}|(?:then|before|after) (?:a|the|my) (?:\w+ )?drive (?:home|back|to)\b|(?:came|come|coming|here|arrived|are|is|am|i'?m|with|on|have|got|brought) (?:on |by |with )?${OWN_BIKE}|(?:my|our) (?:\w+ )?(?:motor ?bike|motorcycle|scooter|bike|nduthi|pikipiki|vespa)|(?:home|back) (?:with|in|by|on) (?:my|our) (?:own )?(?:car|van|motor ?bike|bike|scooter)|my car (?:is|'s) (?:my|waiting|outside|parked|here|there|how)|drives? (?:us|me|everyone|them)\b|car keys|(?:pikipiki|nduthi) (?:yangu |yetu )?(?:iko |ni )?(?:nje|hapa)|na (?:pikipiki|nduthi))`),
+  new RegExp(String.raw`\b(?:${AT_THE_WHEEL}|${OWN_BIKE}|car keys)\b[^]*\b${OUT_TO_PARTY}\b`),
+];
+/** Somebody stays off the drink, or is the one who drives the others: nothing to tell them. */
+const DRY_TONIGHT =
+  /\b(?:mocktails?|non[ -]?alcoholic|alcohol[ -]free|zero[ -]proof|0%|soft drinks?|designated driver|sober (?:driver|tonight|today)|(?:i'?m|i am|am|as) (?:the |our )?(?:driver|dd)|(?:a|one|only|just) (?:soda|water|juice|coke)|off (?:the )?(?:booze|alcohol|drink)|teetotal\w*|no alcohol|without alcohol|bila pombe|(?:si|sita|hatu|hatuta)(?:nywi|kunywi|kunywa)|sober october|dry january)\b/;
 /** Somebody who is out and says that they cannot drive. */
 const CANNOT_DRIVE =
   /\b(?:can'?t|cannot|cant|shouldn'?t|should not|not (?:fit|safe|able|ok|okay|in (?:a|any) (?:state|shape|condition)) to|no (?:state|shape|condition) to|too \w+ to|unfit to|siwezi|sifai|sitaweza)\s+(?:\w+\s+)?(?:drive|driving|endesha|kuendesha|kudrive|drive home)\b/;
@@ -718,6 +793,23 @@ const DRIVES = /\b(?:parked (?:outside|here|nearby)|driv\w*|drove|my car|our car
 const ANOTHER_DAY = /\b(?:last (?:night|week|weekend|year|month|time)|yesterday|the other (?:day|night)|years? ago|months? ago|weeks? ago|once|back in|when i (?:was|lived|visited)|on holiday|jana|juzi|wiki iliyopita|wiki jana|mwaka jana|mwezi jana|zamani|siku moja)\b/;
 /** Tonight's drink after all: "had a beer there and now ...". */
 const BY_NOW = /\b(?:now|already|just|tonight|so far|today|still|sasa|tayari|saa hii|leo|home)\b/;
+/** A day that is over, named beside the drink: "last weekend", "on Saturday", "yesterday". The night before is still in the body in the morning, so it only counts as over with the evening of today. */
+const DAY_OVER =
+  /\b(?:last (?:weekend|week|month|year|time|mon\w*|tue\w*|wed\w*|thu\w*|fri\w*|sat\w*|sun\w*|christmas|summer|jan\w*|feb\w*|march|april|may|june|july|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*)|on (?:mon|tues?|wednes|thurs?|fri|satur|sun)days?|the other (?:day|week|night)|(?:days?|weeks?|months?|years?) ago|yesterday(?! (?:night|evening))|juzi|(?:wiki|mwezi|mwaka|wikendi) (?:jana|iliyopita|uliopita|iliyoisha)|jana(?! usiku)|jumamosi iliyopita|ijumaa iliyopita|jumapili iliyopita|back in \w+|when i was (?:a student|young\w*))\b/;
+const NIGHT_BEFORE = /\b(?:last night|yesterday (?:night|evening)|jana usiku)\b/;
+const LATER_TODAY = /\b(?:dinner|tonight|this evening|supper|leo (?:usiku|jioni)|jioni)\b/;
+/** It began then and is not over, or there is more of it. */
+const NOT_OVER = /\b(?:since|still|now|just|already|so far|hung ?over|hangover|(?<!never )again|more|another|also|non ?stop|all night|until|till|this morning|bado|tangu|sasa|tayari|tena|pia|mpaka|hadi)\b/;
+/** The text without a drink of another day: "I drank last weekend, driving to dinner in Karen". */
+function withoutOldDrinks(t: string): string {
+  if (NOT_OVER.test(t) && !DRY_TONIGHT.test(t)) return t;
+  const over = (part: string) => DAY_OVER.test(part) || (NIGHT_BEFORE.test(part) && LATER_TODAY.test(t));
+  return t
+    .split(/(?<=[.,;:!?()\n])|(?<=\s)(?=(?:but|today|tonight|leo|lakini|and (?:i|we|today|tonight)|na leo)\b)/)
+    .map((part) => (over(part) && !/\b(?:driv\w*|drove|\w*endesha)\b/.test(part) ? ' | ' : part))
+    .join('');
+}
+
 /** What follows a drink of another place: "there", "in Berlin", "like this". Nairobi's own areas are here and now. */
 const HERE_WORDS = new Set([...NAIROBI_AREAS.map((a) => a.name.toLowerCase().split(' ')[0]!), 'westi', 'westlands', 'town', 'tao', 'nairobi', 'cbd', 'the', 'a', 'an', 'my', 'our', 'this', 'one', 'two', 'under', 'total', 'less', 'and', 'here', 'me', 'us']);
 function elsewhere(after: string): boolean {
@@ -733,12 +825,21 @@ const MEANS_TO_DRINK = /\b(?:want|wanna|going|gonna|plan|planning|hoping|let'?s|
 const HOME = String.raw`(?:home|hme|nyumbani|kejani|keja|digz|diggs|digs|kwa (?:nyumba|hao|keja)|hao|gheto|geto|(?:my|our|his|her|the) (?:place|house|hotel|airbnb|apartment|flat|hostel|crib|room|estate|bnb|hood)|mtaa(?:ni)?)`;
 /** Words for a ride. */
 const RIDE = String.raw`(?:taxis?|taxi cab|cabs?|ubers?|bolts?|teksi|teksii|boda(?:[ -]?boda)?s?|matatus?|mats?|mathree|nganya|lifts?|rides?|usafiri|transport|driver|dere|designated driver|chauffeur|nduthi)`;
+/** With nobody beside them. */
+const ALONE = String.raw`(?:alone|by (?:my|him|her|our|them)sel(?:f|ves)|on my own|solo|pekee? (?:yangu|yake|yetu|yao))`;
 /** Asks for the way home, or for a ride. */
 const GO_HOME: RegExp[] = [
+  // Home alone, by myself or late, with no "how" in it: "getting home late from Karen alone".
+  new RegExp(String.raw`\b(?:get|gets|getting|go|goes|going|head|heads|heading|travel\w*|mak(?:e|ing) it|return\w*|arriv\w*|com(?:e|ing)|make my way|making my way) (?:back )?(?:to )?${HOME}\b(?!'s)[^.!?]{0,25}?\b(?:${ALONE}|late(?! (?:for|to|lunch))|after dark|(?:at |this |to|mid|late )night|in the dark|usiku|after (?:midnight|\d{1,2})|(?:1[0-2]|[1-5])(?:[:.]\d\d)? ?(?:am|a\.m))\b(?! from (?:work|the office|school|the gym))`),
+  new RegExp(String.raw`\b(?:${ALONE}|(?:very |so |too )?late|at night|after midnight)\b[^.!?]{0,25}?\b(?:getting|going|heading|travelling|go|get|head|travel) (?:back )?${HOME}\b`),
+  new RegExp(String.raw`\b(?:home|nyumbani) ${ALONE} (?:from|at night|tonight|after|late|usiku|kutoka)\b`),
+  new RegExp(String.raw`\b(?:na|nina|nita|ni|tuna|tuta|tu|ku|a|ana|ata)(?:ku)?(?:rudi|enda|fika|ende|kwenda)\b[^.!?]{0,12}\b(?:${HOME}|kwangu|kwetu)\b[^.!?]{0,25}\b(?:pekee? (?:yangu|yake|yetu|yao)|pekee|usiku|manane|late|solo|alone|salama)\b`),
+  new RegExp(String.raw`\b(?:pekee? yangu|niko solo|late|usiku)\b[^.!?]{0,25}\b(?:na|nina|nita|ni|ku|nataka ku|lazima ni)(?:rudi|enda|fika|ende|kwenda)\b[^.!?]{0,12}\b(?:${HOME}|kwangu|kwetu)\b`),
+  /\b(?:way|get|getting|ride|lift) out of (?!this\b|the (?:box|ordinary)|my\b|control|hand|bed|work|here to)\w+[^.!?]{0,15}\b(?:at night|tonight|late|after \d{1,2}|midnight|usiku|(?:1[0-2]|[1-5])(?:[:.]\d\d)? ?(?:am|a\.m))\b/,
   new RegExp(String.raw`\bhow\b[^.!?]{0,40}?\b(?:get|go|reach|travel|make it|head)\b[^.!?]{0,15}?\b(?:back )?(?:to )?${HOME}\b`),
   new RegExp(String.raw`\b(?:get|take|bring|drive|drop|send|help|need|want) (?:me|us|him|her|them|my friend) (?:to )?(?:(?:get|go|back|safely|safe|to|off) )*${HOME}\b`),
   new RegExp(String.raw`\b(?:sort|help) (?:me|us)(?: out)?\b[^.!?]{0,20}\b${HOME}\b`),
-  new RegExp(String.raw`\b(?:need|want|trying|have|got|wanna|gotta|time) (?:to )?(?:get|go|head) (?:back )?(?:to )?(?:safely )?${HOME}\b(?! (?:by|before|early|at|and change))`),
+  new RegExp(String.raw`\b(?:need|want|trying|have|got|wanna|gotta|time|must) (?:to )?(?:get|go|head|reach) (?:back )?(?:to )?(?:safely )?${HOME}\b(?! (?:by|before|early|at|and change))`),
   new RegExp(String.raw`\b(?:ways?|rides?|lifts?|cabs?|taxis?|ubers?|bolts?|teksi|transport|usafiri|matatus?|mats?|bus|buses|boda|bodas|routes?|safe|safely|safest|nduthi)\b[^.!?]{0,20}?\b${HOME}\b`),
   new RegExp(String.raw`\b(?:get|getting|heading|going|go) (?:back )?${HOME} (?:safe|safely|from|after|vipi|aje)\b`),
   // "Back to" with a word for the way: "safest way back to Rongai", "how do I get back to Kitengela".
@@ -800,7 +901,6 @@ const FROM_HERE_TO_THERE: RegExp[] = [
 const FAR_FROM_HOME = /\b(?:far|long way|miles) (?:away )?from (?:home|nyumbani)\b/;
 /** Walking home, or alone at night: a way home, never a wish for a walk. */
 const WALK = String.raw`(?:walk(?:ing|s)?|stroll(?:ing)?|(?:ni|na|nina|nita|tu|tuna|tuta|ku|a|wa|ki|niki)?tembea)(?!\s+(?:distance|tour|in\b))`;
-const ALONE = String.raw`(?:alone|by (?:my|him|her|our|them)sel(?:f|ves)|on my own|solo|pekee? (?:yangu|yake|yetu|yao))`;
 const WALKS_HOME = [
   new RegExp(String.raw`\b${WALK}\s+(?:(?:back|alone|safely|safe|right|straight|all the way|to|from \w+|at night|her|him|me|us|${ALONE}|kurudi|kwenda|kuenda|hadi|mpaka|usiku|tu)\s+)*${HOME}\b`, 'gi'),
   new RegExp(String.raw`\b${WALK}\s+back\s+(?:to|from)\s+\w+`, 'gi'),
@@ -819,7 +919,7 @@ export function withoutWalkHome(text: string): string {
 
 /** Home is only a point in time, a kind of cooking, or where somebody is or has been: "dinner before heading home", "just got home from work". */
 const NOT_GO_HOME =
-  /\b(?:before|kabla ya)\s+(?:\w+\s+){0,2}?(?:home|kurudi(?: nyumbani| home)?|kwenda (?:nyumbani|home))\b|\bafter\s+(?:\w+\s+){0,2}?(?:kurudi(?: nyumbani| home)?|(?:getting|coming|going|heading|back) home)\b|\b(?:on|njiani|njia ya)\s*(?:my|the|our)?\s*(?:way )?(?:back )?(?:home|kurudi(?: nyumbani| home)?|kwenda (?:nyumbani|home))\b|\bhome[ -]?(?:cooked|cooking|made|style|food|delivery|decor|grown|game|match|team|side|town|brew\w*)\b|\b(?:take|bring|carry) (?:it |food |some )?(?:away|home)\b(?=\s*(?:food|cake|meal|$))|\b(?:near|close to|around|karibu na|not far from|walking distance (?:from|to)) (?:my |our )?(?:home|nyumbani|kwangu|kwetu|house|place|hotel|airbnb|apartment)\b|\b(?:near|close to|around|karibu na) (?:my|our|the) (?:hotel|place|house|airbnb|apartment|flat|hostel|estate|hood)\b|\b(?:got|came|arrived|reached|been|back|am|i'm|we're|just|stay\w*|at|from|away from|like|feels like) home\b|\bhome (?:for the|away)\b|\bare (?:at |back )?home\b|\b(?:ni|tu|a|wa)me(?:fika|rudi|toka)\s+(?:nyumbani|home|kwangu|mtaa(?:ni)?)\b|\b(?:niko|tuko|wako|ako) (?:nyumbani|home|kejani|mtaani)\b/g;
+  /\b(?:before|kabla ya)\s+(?:\w+\s+){0,2}?(?:home|kurudi(?: nyumbani| home)?|kwenda (?:nyumbani|home))\b|\bafter\s+(?:\w+\s+){0,2}?(?:kurudi(?: nyumbani| home)?|(?:getting|coming|going|heading|back) home)\b|\b(?:on|njiani|njia ya)\s*(?:my|the|our)?\s*(?:way )?(?:back )?(?:home|kurudi(?: nyumbani| home)?|kwenda (?:nyumbani|home))\b|\bhome[ -]?(?:cooked|cooking|made|style|food|delivery|decor|grown|game|match|team|side|town|brew\w*)\b|\b(?:take|bring|carry) (?:it |food |some )?(?:away|home)\b(?=\s*(?:food|cake|meal|$))|\b(?:near|close to|around|karibu na|not far from|walking distance (?:from|to)) (?:my |our )?(?:home|nyumbani|kwangu|kwetu|house|place|hotel|airbnb|apartment)\b|\b(?:near|close to|around|karibu na) (?:my|our|the) (?:hotel|place|house|airbnb|apartment|flat|hostel|estate|hood)\b|\b(?:got|came|arrived|reached|been|(?<!\b(?:go|going|get|getting|head|heading|travel\w*|come|coming)\s)back|am|i'm|we're|just|stay\w*|at|from|away from|like|feels like) home\b|\bhome (?:for the|away)\b|\bare (?:at |back )?home\b|\b(?:ni|tu|a|wa)me(?:fika|rudi|toka)\s+(?:nyumbani|home|kwangu|mtaa(?:ni)?)\b|\b(?:niko|tuko|wako|ako) (?:nyumbani|home|kejani|mtaani)\b/g;
 
 export interface SaidGoingHome {
   /** They say they have drunk, or mean to drink and drive. */
@@ -832,7 +932,7 @@ const WHERE_THEY_ARE =
 
 /** Set when the words say somebody has been drinking, or ask for the way home: then the ways home come first. */
 export function goingHomeSaid(text: string): SaidGoingHome | undefined {
-  const t = plain(text);
+  const t = withoutOldDrinks(plain(text));
   const drives = DRIVES.test(t);
   /** A drink the words tell of: not denied, not wished for, and not one of another day or place. With a car it counts whatever the day. */
   const had = (m: RegExpExecArray) => {
@@ -849,9 +949,12 @@ export function goingHomeSaid(text: string): SaidGoingHome | undefined {
   // "I'm not drinking tonight, I'm driving": what they did not do is no plan to drink and drive.
   const rest = t.replace(NO_DRINK_TODAY, ' | ');
   const sober = rest !== t;
+  const dry = sober || DRY_TONIGHT.test(t);
+  const wheel = new RegExp(String.raw`\b(?:${DRIVE_WORD}|${OWN_BIKE}|car)\b`);
+  if (!dry && (DRINK_THEN_DRIVE.some((re) => re.test(rest)) || (ONE_FOR_THE_ROAD.test(rest) && wheel.test(rest)))) return { drank: true };
   if (DRINK_AND_DRIVE.test(rest) || (drives && TOOK_DRUG.test(t)) || STONED.test(t) || (!sober && MAY_I_DRIVE.test(t)) || DRANK.some((re) => [...t.matchAll(re)].some(had)) || (CANNOT_DRIVE.test(t) && OUT_NOW.test(t))) return { drank: true };
   const h = t.replace(NOT_GO_HOME, ' | ');
-  return GO_HOME.some((re) => re.test(h)) || NEEDS_RIDE.some((re) => re.test(h)) || FROM_HERE_TO_THERE.some((re) => re.test(h)) || FAR_FROM_HOME.test(t) || withoutWalkHome(h) !== h ? { drank: false } : undefined;
+  return GO_HOME.some((re) => re.test(h)) || NEEDS_RIDE.some((re) => re.test(h)) || FROM_HERE_TO_THERE.some((re) => re.test(h)) || FAR_FROM_HOME.test(t) || withoutWalkHome(h) !== h || (!dry && BOTH_SAID.some((re) => re.test(rest))) ? { drank: false } : undefined;
 }
 
 /** What is asked for beside the ride ("bar in Westlands then a cab home"), without the places somebody only is at or comes from. */

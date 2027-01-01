@@ -152,8 +152,8 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
         <View style={{ marginLeft: INDENT }}><Link onPress={() => setAll(true)}>{`Show ${turn.options.length - 3} more`}</Link></View>
       ) : null}
 
-      {/* Once per answer, whole, right under the list; "Show more" does not hide it. */}
-      {turn.options.length && turn.goodToKnow?.length ? (
+      {/* Once per answer, whole, right under the list; "Show more" does not hide it. An answer without cards has it too. */}
+      {turn.goodToKnow?.length && (turn.options.length || a) ? (
         <View style={{ marginLeft: indent, gap: space[1] }} testID="good-to-know">
           {turn.goodToKnow.map((l) => <Text key={l} variant="footnote" color="text-muted">{l}</Text>)}
         </View>

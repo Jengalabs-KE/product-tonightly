@@ -108,6 +108,15 @@ describe("the page shows Tilly's cards, each with its source", () => {
     expect(await ask("rooftop tonight")).not.toContain("good-to-know");
   });
 
+  it("with no place to show, the line about the ride still stands, once", async () => {
+    const ride = "If you have been drinking, get a ride home. Use a made-up ride app, a taxi, or a lift.";
+    answering({ runId: "33333333-3333-4333-8333-333333333333", kind: "no_results", levelReached: 1, cached: false, message: "Nothing on our list yet.", closest: [], notes: [], goodToKnow: [ride], feedback: "", followUps: [] });
+    const html = await ask("late drinks in Karen");
+    expect(cardsOf(html)).toHaveLength(0);
+    expect(html.split(ride)).toHaveLength(2);
+    expect(html.indexOf(ride)).toBeGreaterThan(html.indexOf("Nothing on our list yet."));
+  });
+
   it("a card with no check time says Not checked", async () => {
     answering(answerOf([{ ...ROOFTOP, freshness: undefined }]));
     const [c] = cardsOf(await ask("rooftop tonight"));

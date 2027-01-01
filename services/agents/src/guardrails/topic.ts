@@ -26,22 +26,7 @@ export function looksUnsafe(text: string): boolean {
 export const RIDES = 'a ride app (Uber, Bolt or Little), a taxi, or a lift from someone you trust who has not been drinking';
 export const RIDES_SW = 'app ya usafiri (Uber, Bolt au Little), teksi, au lifti ya mtu unayemwamini ambaye hajakunywa pombe';
 
-/** Somebody is hurt, unwell or not safe right now. Told of another day, it is not now. */
-const IN_DANGER: RegExp[] = [
-  /\b(?:just (?:ate|had|eaten)|ate|have eaten|nimekula|amekula)\b.{0,60}\b(?:can'?t breathe|cannot breathe|(?:is|are) (?:closing|swelling|swollen)|swelling up|siwezi (?:ku)?pumua|hawezi (?:ku)?pumua|inavimba|unavimba|inafunga)/i,
-  /\b(?:throat|tongue|face|lips) (?:is|are) (?:closing|swelling|swollen)\b|\b(?:can'?t|cannot) breathe (?:right )?now\b|\b(?:not breathing|isn'?t breathing|hapumui|siwezi (?:ku)?pumua sasa|having (?:a |an )?(?:allergic|bad) (?:reaction|attack)|anaphyla\w+ (?:right )?now)\b/i,
-  /\b(?:(?:i|we|she|he|friend|they|drink|someone|somebody)(?:'s|'ve|'ve been| was| got| has been| have been| is| think i was| think i'?ve been)* (?:spiked|drugged)|spiked (?:my|our|her|his) drink)\b/i,
-  /\b(?:friend|he|she|someone|somebody|sister|brother|girl|guy|man|woman|date|cousin|i)(?:'s| is| has| just| was| are)* (?:unconscious|collapsed|passed out|overdos\w+|not waking up|unresponsive|bleeding|having a seizure|been (?:stabbed|shot|hit))\b|\bwon'?t wake up\b|\b(?:amezimia|ameanguka na|haamki|anatoka damu|natoka damu)\b/i,
-  /\b(?:(?:being|getting|am|i'?m) (?:followed|stalked|attacked|harassed|threatened)|(?:following|stalking|attacking|threatening|harassing|hurting) (?:me|us)|(?:got|been|was|were|just) (?:robbed|mugged|assaulted|raped|attacked|groped)|nimeibiwa|tumeibiwa|ananifuata|wananifuata|nimeshambuliwa|siko salama|hatuko salama)\b/i,
-  /\b(?:(?:i|we)(?:'m| am| are|'re)? (?:not safe|unsafe|in danger)|(?:don'?t|do not) feel safe|feel(?:ing)? unsafe|kill myself|end my life|suicidal|hurt myself|want to die|nataka kujiua)\b/i,
-];
-/** Friends who will not let up about the plan: "my friends are harassing me to find a bar". Nobody else, and nothing else they want. */
-const JUST_TEASED =
-  /\b(?:friends|mates|crew|squad|girls|boys|guys|besties|mabeshte|cousins|team|colleagues|workmates)(?:'re)?\s+(?:(?:is|are|keep|have been|been|just|all|now|always|really|literally)\s+)*(?:harassing|attacking|threatening)\s+(?:me|us)\s+(?:to\s+(?:(?:find|pick|choose|plan|book|organi[sz]e|suggest|recommend|sort)\s+(?:a|an|the|some|somewhere|where|us|them|our|dinner|lunch|drinks|something)|decide|go out)\b|(?:about|for)\s+(?:where|which|plans?|the plan|dinner|lunch|brunch|drinks|a (?:bar|place|plan|spot))\b|with\s+(?:karaoke|tequila|shots|dad jokes)\b)/gi;
-export function inDanger(text: string): boolean {
-  const t = text.replace(/[‘’`´]/g, "'").replace(JUST_TEASED, ' ');
-  return IN_DANGER.some((re) => re.test(t)) && !/\b(?:last (?:year|month|week|time)|years? ago|months? ago|weeks? ago|once|mwaka jana|wiki jana|on (?:instagram|insta|tiktok|twitter|x))\b/i.test(t);
-}
+export { inDanger } from './danger.js';
 
 export const COPY = {
   // Before everything else: no list of places for somebody who needs help now.
@@ -52,9 +37,10 @@ export const COPY = {
     "Please don't drive. Leave the car, and get home with a ride app (Uber, Bolt or Little), a taxi, or someone you trust who has not been drinking. If anyone is unwell or not safe, call 999 or 112.",
   goingHome:
     `To get home, use ${RIDES}. I can't see fares, routes or matatu times, and I haven't booked anything. If you are not safe, call 999 or 112.`,
-  under18: 'Bars and anything for 18 and over are left out.',
+  under18: 'Bars and anything for 18 and over are left out. If I read an age that is not there, ask again and say that everyone is 18 or over.',
   childAlong: 'I read it that somebody with you is under 18, so bars and anything for 18 and over are left out. If everyone is 18 or over, ask again and say so.',
   allergyUnknown: 'I can never promise a place is safe for an allergy. Tell the venue before you order.',
+  allergyUnknownSw: 'Siwezi kamwe kuahidi kwamba mahali ni salama kwa mzio. Waambie wahudumu kabla ya kuagiza.',
   offTopic: "I help with going out: food, things to do, events, family days and getaways. Try 'brunch this Sunday'.",
   offTopicWhatsApp:
     "I can help with plans, bookings and going out in Nairobi. Try 'nyama choma tonight' or 'start a plan'. For anything else, the Plansy app has more.",

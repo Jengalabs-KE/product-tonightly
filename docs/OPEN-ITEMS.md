@@ -312,3 +312,7 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | pxl5b-fix3, 1 Jan 2027, #1 (main too) | services/agents/src/finder/rules.ts (`NO_ALCOHOL`) | Somebody who does not drink tonight and asks for a bar for the others gets no bar and no reason. Say why, or show the bars. | owner's choice |
 | pxl5b-fix3, 1 Jan 2027, #2 | services/agents/src/guardrails/topic.ts | Two kinds of everyday exaggeration are still read as danger. It errs on the safe side. | minor |
 | pxl5b-fix3, 1 Jan 2027, #3 | Ask Tilly (app, web, guest) | An answer that says the daily limit is used up has no line about the ride home. | owner's choice |
+| pxl5b check, r4, minor 1 (main too) | Ask Tilly (app, web, guest) | The owner has the detail. | before the public launch |
+| pxl5b check, r4, minor 3 | services/agents/src/guardrails/said.ts | The line about the ride also comes for a harmless question with a word for the night, driving or walking in it. Since pxl5b-fix4 also beside places to eat. | owner's choice |
+| pxl5b check, r4, minor 4 (see pxl5b #1) | services/agents/src/guardrails/topic.ts | The notes on why bars are left out, and the caution on a card, are in English for a Swahili question. | minor |
+| pxl5b-fix4, 1 Jan 2027, #1 (main too) | services/agents/src/finder/rules.ts | "Party", "walk", "kids" and "then a movie" are read as what somebody looks for, also where they only tell of something, so the list gets short or empty. Nothing unsafe comes of it. | minor |

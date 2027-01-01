@@ -116,8 +116,8 @@ export function AskAnswerView({ result, now, who, ended = false, avatar, onSignI
         </section>
       ) : null}
 
-      {/* Once per answer, whole, right under the list: 18 and over with a ride home, and an allergy. */}
-      {view && view.under.length && (pick || check.length) ? (
+      {/* Once per answer, whole, right under the list: 18 and over with a ride home, and an allergy. With no card the ride still stands. */}
+      {view && view.under.length ? (
         <div className="c-narrow" style={{ marginTop: "1.5rem" }} data-testid="good-to-know">
           {view.under.map((l) => <Text key={l} variant="caption" color="muted" as="p">{l}</Text>)}
         </div>

@@ -218,6 +218,11 @@ describe("the quiet lines under a list", () => {
       expect([css.whiteSpace, css.textOverflow, css.overflow, css.maxHeight].join(" ")).not.toMatch(/nowrap|ellipsis|hidden/);
     }
   });
+  it.each([["a results page", { first: true }], ["a chat", { first: false, chat: true }]])("stand once with no card at all: %s", (_n, o) => {
+    const ride = ["If you've been drinking, get a ride home. Use a made-up ride app, a taxi, or a lift."];
+    render(view(turn({ status: "done", options: [], goodToKnow: ride, answer: { kind: "no_results", runId: "r", levelReached: 1, cached: false, message: "Nothing on our list yet.", closest: [], notes: [], goodToKnow: ride, offerAlert: true, feedback: "Wrong?", followUps: [] } }), o));
+    expect(screen.getAllByText(ride[0]!)).toHaveLength(1);
+  });
   it("stay when the answer is cut short, and come from the early cards", () => {
     let t = threadReducer(EMPTY_THREAD, { type: "start", id: "t1", text: "bar", mode: "text" });
     t = threadReducer(t, { type: "event", id: "t1", event: { type: "options", level: 1, options: [{ ...option, category: "drinks" }], goodToKnow: lines } });

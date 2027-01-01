@@ -22,6 +22,7 @@ import {
   ruleParse,
   asksInSwahili,
   goodToKnow,
+  inWords,
   saysWhyNoBars,
   type FinderAnswer, type FinderOption,
   type ModelProvider,
@@ -159,6 +160,5 @@ export async function askForPlan(deps: Deps, setting: PlanSetting, question: str
     return { kind: "nothing", message: `${hidden ? hidden.sentence : none.message}${ride}${age}`, picks: none.picks, ...under(answer.kind === "no_results" ? [...(answer.toCheck ?? []), ...answer.closest].filter((o) => none.picks.some((p) => p.refId === o.refId)) : []) };
   }
   if (answer.kind === "off_topic" || answer.kind === "refused") return { kind: "refused", message: answer.message, picks: [] };
-  const ownWords = under([]).goodToKnow;
-  return { kind: "unsure", message: ownWords ? `${UNSURE} ${ownWords[0]}` : UNSURE, picks: [] };
+  return { kind: "unsure", message: [UNSURE, ...inWords(question, asksInSwahili(question))].join(" "), picks: [] };
 }

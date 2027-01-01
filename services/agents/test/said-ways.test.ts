@@ -155,7 +155,9 @@ describe('the last net', () => {
     }
     expect(goodToKnow([], [], true, 'usiku')).toEqual([ride.sw]);
     for (const t of ['a walk in the park', 'museum in Nairobi', 'go-karting on Saturday', 'hot pot in Karen']) expect(speaksOfNightOrRide(t), t).toBe(false);
-    expect(goodToKnow([option({ eats: true })], [], false, 'dinner at night')).toEqual([eats.en]);
+    // Beside places to eat the ride stands too, where the question speaks of it.
+    expect(goodToKnow([option({ eats: true })], [], false, 'dinner at night')).toEqual([ride.en, eats.en]);
+    expect(goodToKnow([option({ eats: true })], [], false, 'dinner in Karen')).toEqual([eats.en]);
     expect(goodToKnow([option({})], [COPY.goingHome], false, 'home at night')).toEqual([]);
   });
   it('an answer of words alone has it in its words, once, and a text that says it already is left as it is', async () => {

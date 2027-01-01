@@ -23,7 +23,7 @@ import { callerIp, type AuthInfo } from "../../lib/http";
 import { CLASS_LIMITS, ipKey } from "../../lib/limits";
 import { guardAnswer } from "../../lib/venue-guard";
 import { latestConsent, readConsent } from "../consents/switch";
-import { COPY, GOOD_TO_KNOW, MAX_VOICE_SECONDS, audioSeconds, freshnessLabel, redactPII, sttCost, type FinderAnswer, type FinderOption, type FinderEvent, type StructuredQuery, type UserContext } from "./agents";
+import { COPY, GOOD_TO_KNOW, MAX_VOICE_SECONDS, audioSeconds, freshnessLabel, redactPII, sttCost, withoutCards, type FinderAnswer, type FinderOption, type FinderEvent, type StructuredQuery, type UserContext } from "./agents";
 import { heldFrom, type Held } from "../../../../../services/agents/src/guardrails/said";
 import { callerAuth, jsonBody } from "./binder";
 import { AskBody, type AskQuota, type AskStreamEvent } from "./contract";
@@ -79,12 +79,11 @@ const recordIds = (opts: FinderOption[]) => opts.filter((o) => o.origin === "dat
 
 /** The lines under a list that still speak of something in it. */
 function stillApplies(lines: string[] | undefined, options: FinderOption[]): string[] {
-  const about = [...(options.some((o) => o.grownUps) ? [...Object.values(GOOD_TO_KNOW.grownUps), ...Object.values(GOOD_TO_KNOW.grownUpsAge)] : []), ...(options.some((o) => o.eats) ? Object.values(GOOD_TO_KNOW.eats) : [])] as string[];
+  const about = [...Object.values(GOOD_TO_KNOW.ride), ...(options.some((o) => o.grownUps) ? [...Object.values(GOOD_TO_KNOW.grownUps), ...Object.values(GOOD_TO_KNOW.grownUpsAge)] : []), ...(options.some((o) => o.eats) ? Object.values(GOOD_TO_KNOW.eats) : [])] as string[];
   const kept = (lines ?? []).filter((l) => about.includes(l));
   if (kept.length) return kept;
-  // With no bar and no place to eat left, the ride stands alone: where it did already, and where a bar's line went.
-  const lang = (["en", "sw"] as const).find((k) => lines?.some((l) => l === GOOD_TO_KNOW.ride[k] || l === GOOD_TO_KNOW.grownUps[k]));
-  return lang ? [GOOD_TO_KNOW.ride[lang]] : [];
+  // With no bar and no place to eat left, the ride stands alone where a bar's line went.
+  return withoutCards(lines);
 }
 
 /**

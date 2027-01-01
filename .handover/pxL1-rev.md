@@ -1,7 +1,6 @@
 # pxL1-rev: check of pxL1, round 1 of 4
 
 Status: finished
-Ran as: the model and effort named in the brief (effort: high). No helpers.
 Reviewed commit: `71a9c0321`
 Result: Blockers 0, Majors 1, Minors 9. May it land: **no**, not before the words of major 1 are put right.
 

@@ -10,8 +10,13 @@ export function later<P extends object>(load: () => Promise<ComponentType<P>>, w
   const preload = () => load().then((c) => { Part = c; });
   function Later(props: P) {
     const [, redraw] = useState(0);
+    const drawn = Part !== null;
     useEffect(() => {
-      if (!Part) preload().then(() => redraw((n) => n + 1), () => undefined);
+      if (drawn) return;
+      const again = () => redraw((n) => n + 1);
+      // It can have come after this was drawn and before this line: then only the drawing is left to do.
+      if (Part) again();
+      else preload().then(again, () => undefined);
     });
     return Part ? <Part {...props} /> : waiting;
   }

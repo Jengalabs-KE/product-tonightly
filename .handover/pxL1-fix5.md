@@ -1,7 +1,6 @@
 # pxL1-fix5: a person's last word about Tilly, the two rare cases of round 5
 
 Status: finished
-Ran as: the model and effort named in the brief (effort: medium). No helpers.
 Start: `1a4dec989` joined with `main` at `14a90f3ab`. `.review/pxL1-r5.md` is copied in.
 
 This repository is public. Privacy points stand here by page and severity only. The orchestrator has the detail.

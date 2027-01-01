@@ -46,3 +46,14 @@ export async function loadTrending(api: Client, city: string, kind: TrendKind): 
     return { state: "error", kind };
   }
 }
+
+/**
+ * The row on Explore. With no event trending it shows the places that are, and then has no switch (`only`): the other
+ * side of it would be empty. A side somebody picked is shown as picked.
+ */
+export async function trendingNow(api: Parameters<typeof loadTrending>[0], city: string, picked: string | undefined): Promise<{ data: TrendingState; only: boolean }> {
+  const data = await loadTrending(api, city, trendKind(picked));
+  if (picked || data.state !== "ready" || data.items.length) return { data, only: false };
+  const places = await loadTrending(api, city, "place");
+  return places.state === "ready" && places.items.length ? { data: places, only: true } : { data, only: true };
+}

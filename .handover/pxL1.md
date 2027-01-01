@@ -2,7 +2,6 @@
 
 Status: finished
 
-Model and effort: as set in the brief (effort: high). Not named here, as the repository is public and names no AI tool.
 Started from oracle/pxsize-land at 1b59547b0, joined with origin/main (nothing newer on main at the end).
 The branch name was given to this session. By decision 146 it should be renamed when it lands.
 

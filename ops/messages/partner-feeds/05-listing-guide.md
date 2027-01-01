@@ -8,7 +8,7 @@ Hello [ORGANISATION NAME] team,
 
 Plansy is a new Nairobi app where groups of friends decide where to go and book it together. We open a beta for 300 people on 1 March.
 
-Please send a feed (JSON, CSV or iCal) of your listings. Or may we read your public listing pages nightly, and each event up to hourly, for the name, address, date, time, price, link and status (sold out, cancelled, postponed or moved)? A reply saying yes is enough.
+Please send a feed (JSON, CSV or iCal) of your listings. Or may we read your public listing pages nightly, and again up to once an hour, for the name, address, date, time, price, link and status (sold out, cancelled, postponed or moved)? A reply saying yes is enough.
 
 Every listing from your guide credits [ORGANISATION NAME] with a link. We share click totals once the beta opens.
 

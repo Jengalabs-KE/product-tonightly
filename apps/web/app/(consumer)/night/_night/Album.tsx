@@ -27,7 +27,6 @@ const who = (p: AlbumView["photos"][number]) => (p.mine ? "you" : p.addedBy.firs
 
 export interface MemberAlbumViewProps {
   album: AlbumView | null;
-  loading: boolean;
   error: string | null;
   busy: string | null;
   consent: boolean;
@@ -44,11 +43,11 @@ export interface MemberAlbumViewProps {
 export function MemberAlbumView(p: MemberAlbumViewProps) {
   const a = p.album;
   const file = useRef<HTMLInputElement>(null);
+  // Photos are off here, or not known yet: no empty box, and none that goes away again.
+  if (!p.error && (!a || !a.switchedOn)) return null;
   return (
     <div className="c-stack" data-testid="album" style={{ gap: "0.625rem" }}>
       <Text variant="title-3" as="h3">The album</Text>
-      {p.loading && !a ? <Text variant="body" color="text-2" as="p">Loading the photos…</Text> : null}
-      {a && !a.switchedOn ? <div data-testid="album-off"><Notice tone="plain">Photos are not switched on here yet.</Notice></div> : null}
       {a && a.switchedOn ? (
         <>
           {a.photos.length === 0 ? <div data-testid="album-empty"><Text variant="body" color="text-2" as="p">No photos yet. Add the first one from the night.</Text></div> : (
@@ -60,13 +59,13 @@ export function MemberAlbumView(p: MemberAlbumViewProps) {
                   ) : <Text variant="caption" color="muted" as="p">Photo not available just now</Text>}
                   <Text variant="caption" color="muted" as="p">Added by {who(ph)}</Text>
                   {ph.canRemove ? (
-                    <Button variant="ghost" size="xs" disabled={p.busy !== null} loading={p.busy === `remove:${ph.photoId}`} onClick={() => p.onRemove(ph.photoId)} data-testid={`album-remove-${ph.photoId}`}>Remove</Button>
+                    <Button variant="ghost" size="sm" disabled={p.busy !== null} loading={p.busy === `remove:${ph.photoId}`} onClick={() => p.onRemove(ph.photoId)} data-testid={`album-remove-${ph.photoId}`}>Remove</Button>
                   ) : null}
                   {p.onReport && !ph.mine ? (
                     p.reported?.includes(ph.photoId) ? (
                       <div data-testid={`album-reported-${ph.photoId}`}><Text variant="caption" color="muted" as="p">Thanks. A person will look at it within 24 hours.</Text></div>
                     ) : (
-                      <Button variant="ghost" size="xs" disabled={p.busy !== null} loading={p.busy === `report:${ph.photoId}`} onClick={() => p.onReport?.(ph.photoId)} data-testid={`album-report-${ph.photoId}`}>Report this photo</Button>
+                      <Button variant="ghost" size="sm" disabled={p.busy !== null} loading={p.busy === `report:${ph.photoId}`} onClick={() => p.onReport?.(ph.photoId)} data-testid={`album-report-${ph.photoId}`}>Report this photo</Button>
                     )
                   ) : null}
                 </li>
@@ -79,7 +78,7 @@ export function MemberAlbumView(p: MemberAlbumViewProps) {
                 <input type="checkbox" checked={p.consent} onChange={(e) => p.onConsent(e.currentTarget.checked)} data-testid="album-consent" />
                 <Text variant="body" as="span">The people in this photo are happy for it to be shared.</Text>
               </label>
-              <Button variant="secondary" size="sm" icon="plus"disabled={!p.consent || p.busy !== null} loading={p.busy === "add"} onClick={() => file.current?.click()} data-testid="album-add-button">Add a photo</Button>
+              <Button variant="secondary" size="sm" icon="plus" disabled={!p.consent || p.busy !== null} loading={p.busy === "add"} onClick={() => file.current?.click()} data-testid="album-add-button">Add a photo</Button>
               <input ref={file} type="file" accept={ALBUM_TYPES.join(",")} disabled={!p.consent || p.busy !== null} data-testid="album-file" hidden
                 onChange={(e) => {
                   const f = e.currentTarget.files?.[0];
@@ -101,7 +100,6 @@ const words = (e: unknown): string => (e instanceof AlbumFlowError ? e.message :
 /** The album for a member: loads it, adds and removes. */
 export function MemberAlbum({ api, planId }: { api: Client; planId: string }) {
   const [album, setAlbum] = useState<AlbumView | null>(null);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
@@ -112,8 +110,8 @@ export function MemberAlbum({ api, planId }: { api: Client; planId: string }) {
   useEffect(() => {
     let live = true;
     routes.list().then(
-      (a) => live && (setAlbum(a), setLoading(false)),
-      (e) => live && (setError(words(e)), setLoading(false)),
+      (a) => live && setAlbum(a),
+      (e) => live && setError(words(e)),
     );
     return () => { live = false; };
   }, [routes]);
@@ -137,7 +135,6 @@ export function MemberAlbum({ api, planId }: { api: Client; planId: string }) {
   return (
     <MemberAlbumView
       album={album}
-      loading={loading}
       error={error}
       busy={busy}
       consent={consent}

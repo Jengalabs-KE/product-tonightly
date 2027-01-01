@@ -6,14 +6,14 @@ import { ApiCallError } from "@tonightly/contracts";
 import { GroupedList, Tag, Text } from "@tonightly/ui-web/v2";
 import Link from "next/link";
 import { errorText, useSession } from "../session/SessionProvider";
-import { formatDeadline } from "./deadline";
+import { shortDeadline } from "./deadline";
 import { alreadyHere, IF_ADDED_NAME, IF_THATS_YOU } from "../../../app/(guest)/_lib/guest/signedIn";
 import { StillInBrowser } from "./KeptPlans";
 import { joinPlan, type Joined } from "./joinPlan";
 import { forgetPlans, recall, remember } from "./lastAnswer";
 import { ActionButton, Empty, ErrorState, Heading, Icon, LinkButton, Notice, TextField } from "./kit";
 import { PageShape } from "./PageShape";
-import { isActive, planHref, planTitle, statusText, windowText, type PlanSummary } from "./words";
+import { isLive, planHref, planTitle, statusText, windowText, type PlanSummary } from "./words";
 
 /** `initial` starts the list without the API (tests and the screenshot script); pages never pass it. */
 export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; failed?: boolean; asked?: boolean } }) {
@@ -58,22 +58,24 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
     }
   };
 
-  const live = plans?.filter((p) => isActive(p.status)) ?? [];
-  const past = plans?.filter((p) => !isActive(p.status)) ?? [];
-  // One filled button on the page: "Start a plan" up top, or the empty state's own when there is no live plan.
+  const live = plans?.filter((p) => isLive(p)) ?? [];
+  const past = plans?.filter((p) => !isLive(p)) ?? [];
+  // One filled button on the page: "Start a plan" up top, or the empty state's or the error's own.
   const emptyLive = !!plans && !live.length;
+  const broken = !plans && !!failed;
   const waiting = !plans && !failed;
   const row = (p: PlanSummary) => {
-    const closes = p.deadline && (p.status === "voting" || p.status === "gathering") ? formatDeadline(p.deadline) : null;
+    const closes = p.deadline && (p.status === "voting" || p.status === "gathering") ? shortDeadline(p.deadline) : null;
+    // One tag (F14): while people vote, how long is left; else where the plan stands, in its colour.
+    const kind = !isLive(p) ? "past" : p.status === "locked" || p.status === "booked" || p.status === "happened" ? "on" : "live";
     return (
       <Link key={p.id} href={planHref(p)} className="li plw-rowlink">
         <span className="grow">
-          <span className="t-headline plw-block plw-row-title">{planTitle(p)}</span>
-          <span className="t-footnote c-muted">{windowText({ planDate: p.planDate, proposedWindow: null })} · {p.memberCount} {p.memberCount === 1 ? "person" : "people"}{p.myRole === "organiser" ? " · You're organising" : ""}</span>
-        </span>
-        <span className="plw-tags">
-          {closes ? <Tag kind="neutral" icon="hourglass-medium">{closes}</Tag> : null}
-          <Tag kind={p.status === "cancelled" || p.status === "expired" ? "neutral" : "new"} icon={p.status === "locked" || p.status === "booked" ? "calendar-check" : undefined}>{statusText(p)}</Tag>
+          <span className="plw-row-top">
+            <span className="t-headline plw-row-title">{planTitle(p)}</span>
+            <span className={kind === "on" ? "plw-tag-on" : undefined}><Tag kind={kind === "live" ? "new" : "neutral"}>{closes ?? statusText(p)}</Tag></span>
+          </span>
+          <span className="t-footnote c-muted plw-block">{windowText({ planDate: p.planDate, proposedWindow: null })} · {p.memberCount} {p.memberCount === 1 ? "person" : "people"}</span>
         </span>
         <span className="c-muted"><Icon name="caret-right" size={16} /></span>
       </Link>
@@ -84,10 +86,10 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
     <div className="plw-page">
       <div className="plw-titlebar">
         <Heading level={1} variant="large-title">Plans</Heading>
-        <LinkButton href="/plans/new" icon="plus" size="sm" kind={emptyLive ? "tinted" : "filled"}>Start a plan</LinkButton>
+        <LinkButton href="/plans/new" icon="plus" size="sm" kind={emptyLive || broken ? "tinted" : "filled"}>Start a plan</LinkButton>
       </div>
       {!plans ? (
-        failed ? <ErrorState kind={failed} onAction={load} /> : <PageShape label="Loading your plans" blocks={[28, 180, 28, 180]} className="plw-sections" />
+        failed ? <ErrorState kind={failed} what="your plans" onAction={load} /> : <PageShape label="Loading your plans" blocks={[28, 180, 28, 180]} className="plw-sections" />
       ) : (
         <>
           {failed ? (

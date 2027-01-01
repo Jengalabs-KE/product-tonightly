@@ -1,11 +1,10 @@
 # pxL1-fix1: the website asks before the first question goes to Tilly, repair of round 1 of 4
 
 Status: finished
-Ran as: the model and effort named in the brief (effort: medium). No helpers.
 
 ## Read this first: where the code came from
 
-The start branch in the brief (`claude/pxl1-rev-jwma58`) holds only the report, not the code. The code is at the commit the brief names, `71a9c0321`, on another branch. That branch also holds one piece that is not on `main` (`55539472e`, parties on the phone). So this branch is `main` (`73f414ba8`) + the report + the six pxL1 commits, copied over one by one with no clash. The parties piece is **not** in here. `main` had not moved at the end.
+The start branch in the brief (`pxl1-rev-jwma58`) holds only the report, not the code. The code is at the commit the brief names, `71a9c0321`, on another branch. That branch also holds one piece that is not on `main` (`55539472e`, parties on the phone). So this branch is `main` (`73f414ba8`) + the report + the six pxL1 commits, copied over one by one with no clash. The parties piece is **not** in here. `main` had not moved at the end.
 
 ## What changed
 

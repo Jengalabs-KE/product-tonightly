@@ -1,7 +1,8 @@
 /** Words for the guest page: titles, lines and names, in the plan's city time (Nairobi). */
-import { formatDeadline, formatPlanDate, formatTime, DEFAULT_TIME_ZONE } from "../format";
 import { isDecidedStatus, isOpenStatus, type GuestCard, type GuestOption } from "./contract";
 import { ALL_GONE_LINE } from "@tonightly/contracts";
+
+export { closesLine, guestStage, heroTitle } from "./cardLines";
 
 /**
  * May the page offer "I'm coming", "I can't make it", a first tap that joins, or the name field?
@@ -13,29 +14,10 @@ import { ALL_GONE_LINE } from "@tonightly/contracts";
 export const takesAnswers = (c: Pick<GuestCard, "status">): boolean =>
   isOpenStatus(c.status) || (isDecidedStatus(c.status) && c.status !== "happened");
 
-const weekdayLong = (iso: string): string =>
-  new Intl.DateTimeFormat("en-GB", { timeZone: DEFAULT_TIME_ZONE, weekday: "long" }).format(new Date(iso));
-
-/** "Dinner, Friday 8pm" (the prototype's title). Without a start time: the occasion, or "A plan". */
-export function heroTitle(c: Pick<GuestCard, "title" | "window" | "date" | "organiser">): string {
-  const what = c.title?.trim() || null;
-  if (c.window) {
-    const when = `${weekdayLong(c.window.start)} ${formatTime(c.window.start)}`;
-    return what ? `${what}, ${when}` : when;
-  }
-  if (c.date) return what ? `${what}, ${formatPlanDate(c.date)}` : formatPlanDate(c.date);
-  return what ?? "A plan";
-}
-
 /** "Westlands · 4 in so far". */
 export function heroMeta(c: Pick<GuestCard, "area" | "inCount">): string {
   const n = c.inCount;
   return [c.area, n === 0 ? "Be the first in" : `${n} in so far`].filter(Boolean).join(" · ");
-}
-
-/** "Picks close 6pm" (or "tomorrow 6pm"). Null when there is no cutoff, or it has passed. */
-export function closesLine(c: Pick<GuestCard, "cutoff">, now: number = Date.now()): string | null {
-  return c.cutoff && Date.parse(c.cutoff) > now ? `Picks close ${formatDeadline(c.cutoff, now)}` : null;
 }
 
 export const TIME_UP_LINE = "Voting time is up, no place can win yet.";

@@ -13,9 +13,9 @@ import { useHere } from "../session/useHere";
 import { ButtonLink } from "./links";
 import { Logo } from "./Logo";
 
-/** Drawn only once the session has loaded and nobody is signed in. */
+/** Drawn only once the session has loaded and nobody is signed in. Tinted: the filled button is the page's own action. */
 function SignInButton() {
-  return <ButtonLink href={`/sign-in?next=${encodeURIComponent(useHere())}`} size="sm">Sign in</ButtonLink>;
+  return <ButtonLink href={`/sign-in?next=${encodeURIComponent(useHere())}`} variant="secondary" size="sm">Sign in</ButtonLink>;
 }
 
 /** `ask`: the Ask field. The layout hands it over, so its code reaches the browser once: the "not found" page has it too. */

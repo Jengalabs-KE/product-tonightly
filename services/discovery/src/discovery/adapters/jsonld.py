@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable
 
 from .. import taxonomy
+from ..datablocks import data_blocks
 from ..models import ItemKind, RawItem, stable_id
 from .base import BaseAdapter
 from .feeds import _parse_any_date, short_text, text_flags
@@ -46,33 +47,10 @@ def _booking_method(node: dict[str, Any]) -> str | None:
     return None
 
 
-class _LdScripts(HTMLParser):
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.blocks: list[str] = []
-        self._in = False
-        self._buf: list[str] = []
-
-    def handle_starttag(self, tag, attrs):
-        if tag == "script" and any(k == "type" and (v or "").lower().startswith("application/ld+json") for k, v in attrs):
-            self._in, self._buf = True, []
-
-    def handle_endtag(self, tag):
-        if tag == "script" and self._in:
-            self.blocks.append("".join(self._buf))
-            self._in = False
-
-    def handle_data(self, data):
-        if self._in:
-            self._buf.append(data)
-
-
 def extract_jsonld(html: str) -> list[dict[str, Any]]:
     """Every JSON-LD node on the page, with @graph and lists flattened."""
-    p = _LdScripts()
-    p.feed(html)
     nodes: list[dict[str, Any]] = []
-    for block in p.blocks:
+    for block in data_blocks(html):
         block = re.sub(r"^\s*(?:<!--|<!\[CDATA\[)|(?:-->|\]\]>)\s*$", "", block.strip())
         try:
             data = json.loads(block)
@@ -330,8 +308,9 @@ class JsonLdAdapter(BaseAdapter):
             from ..fetch import Response
             from ..pages import main_text
 
-            if not extract_jsonld(html) and browser.needs_browser(url, Response(url=url, status=200, text=html, final_url=url), main_text(html)):
-                return self.parse_page(url, browser.render(url, fetcher=self.ctx.fetcher), rendered=True, seed=seed)
+            first = Response(url=url, status=200, text=html, content_type="text/html", final_url=url)
+            if not extract_jsonld(html) and browser.needs_browser(url, first, main_text(html)):
+                return self.parse_page(url, browser.render(url, fetcher=self.ctx.fetcher, first=first), rendered=True, seed=seed)
         links = venue_links(url, html) if seed is not None and seed.kind != "page" else {}
         for node in extract_jsonld(html):
             types = types_of(node)

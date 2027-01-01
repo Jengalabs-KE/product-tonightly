@@ -4,7 +4,7 @@ sites keep running."""
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from conftest import NOW, run, site_result
@@ -12,7 +12,6 @@ from discovery import sites as discovery_sites
 from discovery.fetch import Response
 from discovery.optout import OptOutList
 
-from scrape_listings import job
 from scrape_listings.config import ConfigError, Permission, Terms, parse_site
 
 KB = "kenyabuzz"
@@ -77,7 +76,7 @@ def test_purged_by_kill_switch(fixture_sites, store):
     run(fixture_sites, Web(), store, dry_run=False)  # the source row exists once a run has saved
     store.purge_source("scrape:kenyabuzz", NOW, "test")
     web = Web()
-    report = run(fixture_sites, web, store)
+    report = run(fixture_sites, web, store, read_clock=lambda: datetime.now(timezone.utc) + timedelta(hours=2))
     _assert_only_kb_stopped(report, web, "purged by the kill switch")
 
 
@@ -108,15 +107,9 @@ def test_unreadable_robots_fetches_nothing(fixture_sites, web, store, status):
     _assert_only_kb_stopped(report, web, "robots.txt")
 
 
-def test_resting_host_is_not_asked(fixture_sites, web, store, monkeypatch):
-    class AtNow(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return NOW.astimezone(tz)
-
-    # The job ends a rest by the wall clock, so the clock stands at NOW: the rest set here never runs out.
-    monkeypatch.setattr(job, "datetime", AtNow)
-    store.block_host("kenyabuzz.com", "HTTP 429", NOW + timedelta(hours=24))
+def test_resting_host_is_not_asked(fixture_sites, web, store):
+    # The job ends a rest by the wall clock, so the rest set here is far off: it never runs out in this test.
+    store.block_host("kenyabuzz.com", "HTTP 429", datetime.now(timezone.utc) + timedelta(hours=24))
     report = run(fixture_sites, web, store)
     _assert_only_kb_stopped(report, web, "resting until")
 

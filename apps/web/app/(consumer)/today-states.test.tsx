@@ -56,9 +56,10 @@ describe("Today states (web)", () => {
 
   it("today-error: a banner with the time of what is shown and a retry on the failed row", () => {
     const out = html(data({ rows: [row("trending_near", "Trending near you", [card(1)]), row("whats_on", "What's on", [], true)] }));
-    expect(out).toContain("Some rows didn&#x27;t load. What you see is from 5:40pm.");
-    expect(out).toContain("Events didn&#x27;t load.");
-    expect(out.match(/Try again/g)!.length).toBe(2);
+    // One error on the page: the row by its name, the hour of the rest, one way to try again (F19).
+    expect(out).toContain("Events didn&#x27;t load. What you see is from 5:40pm.");
+    expect(out.match(/didn&#x27;t load/g)).toHaveLength(1);
+    expect(out.match(/Try again/g)).toHaveLength(1);
     expect(out).toContain("Made-up Bar 1");
   });
 

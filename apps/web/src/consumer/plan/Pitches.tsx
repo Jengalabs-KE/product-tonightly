@@ -24,6 +24,9 @@ const SwipeView = later(() => import("./SwipeView").then((m) => m.SwipeView), <L
 export const preloadPitchParts = () => Promise.all([PitchSearch.preload(), SwipeView.preload()]);
 
 type VoteValue = StoredVote;
+/** "opening hours not confirmed" as a line of its own. */
+const asLine = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 export type PitchesInitial = { mode?: "list" | "swipe"; searchOpen?: boolean; hits?: PlaceHit[]; msg?: SearchMsg };
 
 export function pitchMeta(p: Pitch): string {
@@ -44,7 +47,8 @@ function tally(totals: PlanData["totals"], pitchId: string): string | null {
 }
 
 /** `initial` starts the view in a given state (tests and the screenshot script); pages never pass it. */
-export function Pitches({ data, onChange, patch, initial }: { data: PlanData; onChange: () => void; patch: (fn: (d: PlanData) => PlanData) => void; initial?: PitchesInitial }) {
+/** `main`: "Pitch a spot" is the one filled button of the page (mainButton.ts). */
+export function Pitches({ data, main, onChange, patch, initial }: { data: PlanData; main?: boolean; onChange: () => void; patch: (fn: (d: PlanData) => PlanData) => void; initial?: PitchesInitial }) {
   const { api } = useSession();
   const { plan, pitches, votes, totals } = data;
   const [mode, setMode] = useState<"list" | "swipe">(initial?.mode ?? "list");
@@ -54,11 +58,8 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
   // Not with the arrow keys, which stay on the two tabs: on the card the same keys vote.
   const toCardRef = useRef<Element | null>(null);
   const open = isOpen(plan.status) && plan.myState !== "out";
-  // One filled button on the page. With pitches in, an organiser's is "Lock it now" (LockPanel);
-  // with none, the empty state's own "Pitch a spot" is. Otherwise it is this one.
   // With every option gone there is nothing to vote on or lock: say so, and pitching is the way on.
   const allGone = allGoneText(plan, pitches);
-  const pitchIsMain = pitches.length > 0 && (plan.myRole !== "organiser" || allGone !== null);
   const simple = plan.loop?.mode === "simple";
   // A one-place plan takes no pick (the server refuses it), so none is offered in Simply decide.
   const onePlace = plan.loop?.shape === "rsvp" || plan.loop?.shape === "pick_time";
@@ -145,14 +146,8 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
         : amIn ? "One tap. You're in, and that's your pick." : "One tap, and that's your pick.";
 
   return (
-    <Card id="pitches" title={!open ? "The pitches" : picking ? "Which works for you?" : "Pitch and vote"} note={open && !allGone ? [how, totalsNote].filter(Boolean).join(" ") : totalsNote}>
+    <Card id="pitches" title={!open ? "The pitches" : onePlace ? "The place" : "Which works for you?"} note={open && !allGone ? [how, totalsNote].filter(Boolean).join(" ") : totalsNote}>
       <div className="plw-stack" onClick={(e) => { const tab = (e.target as Element).closest('[role="tab"][aria-selected="false"]'); if (tab) toCardRef.current = tab.textContent === "Swipe" ? tab : null; }}>
-        {open && limit > 0 ? (
-          <div className="plw-between">
-            <PitchCounter used={plan.pitchAllowance.used} total={limit} note={simple ? `You can add up to ${limit}.` : undefined} />
-            <ActionButton size="sm" icon="plus" kind={pitchIsMain ? "filled" : "tinted"} onClick={() => setSearchOpen(true)} disabled={left <= 0}>Pitch a spot</ActionButton>
-          </div>
-        ) : null}
         {pitches.length > 1 && open && !allGone && !simple ? (
           <SegmentedControl label="How to vote" value={mode} onChange={(v) => { if (v === "list") toCardRef.current = null; setMode(v as "list" | "swipe"); }} options={[{ value: "list", label: "List" }, { value: "swipe", label: "Swipe" }]} />
         ) : null}
@@ -160,7 +155,7 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
         {allGone ? <Notice>{allGone}</Notice> : null}
 
         {!pitches.length ? (
-          <Empty kind="blank-huddle" onAction={open && left > 0 ? () => setSearchOpen(true) : undefined} body={limit > 0 ? undefined : "No places yet. The organiser adds them."} />
+          <Empty kind="blank-huddle" onAction={open && left > 0 && main ? () => setSearchOpen(true) : undefined} body={limit > 0 ? undefined : "No places yet. The organiser adds them."} />
         ) : mode === "swipe" && open && !allGone && !simple ? (
           <SwipeView toCardRef={toCardRef} top={top} left={unvoted.length} onVote={(id, v) => void vote(id, v)} />
         ) : (
@@ -175,6 +170,13 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
           </NamedGroup>
           </>
         )}
+        {/* Under the places: first the vote, then adding to it. No button when there is nothing left to add. */}
+        {open && limit > 0 ? (
+          <div className="plw-between">
+            <PitchCounter used={plan.pitchAllowance.used} total={limit} note={simple ? `You can add up to ${limit}.` : undefined} />
+            {left > 0 && (pitches.length || !main) ? <ActionButton size="sm" icon="plus" kind={main ? "filled" : "tinted"} onClick={() => setSearchOpen(true)}>Pitch a spot</ActionButton> : null}
+          </div>
+        ) : null}
       </div>
       <PitchSearch plan={plan} pitched={new Set(pitches.map((p) => p.placeId ?? ""))} open={searchOpen} onClose={() => setSearchOpen(false)} onPitched={onChange} initial={initial} />
     </Card>
@@ -191,6 +193,8 @@ function PitchRow({ pitch, value, tally, open, simple, onVote, onPick, onWithdra
   const href = pitch.placeId ? placeHref({ id: pitch.placeId, name }) : pitch.eventId ? eventHref({ id: pitch.eventId, title: name }) : pitch.activityId && pitch.target ? `/activities/${pitch.activityId}` : null;
   const label = pitch.target?.label;
   const picked = shownVote(value) === "in";
+  const votes = open && !pitchGone(pitch) && (!simple || !!onPick);
+  const back = <Button kind="plain" size="sm" onClick={onWithdraw}>Take my pitch back</Button>;
   return (
     <li className="c-pitch">
       <Thumb category={pitch.target?.category ?? "food"} />
@@ -205,20 +209,21 @@ function PitchRow({ pitch, value, tally, open, simple, onVote, onPick, onWithdra
         <Heading level={3} variant="headline">{href ? <Link href={href} className="plw-titlelink">{name}</Link> : name}</Heading>
         <Text variant="footnote" color="muted" as="p">{pitchMeta(pitch)}</Text>
         {pitch.note ? <Text variant="footnote" as="p">“{pitch.note}”</Text> : null}
-        {pitch.flags.map((f) => <p key={f} className="t-footnote plw-warn">{f}</p>)}
+        {pitch.flags.map((f) => <p key={f} className="t-footnote plw-warn">{asLine(f)}</p>)}
         {pitch.tableStatus ? <Text variant="footnote" color="muted" as="p">{TABLE_STATUS_TEXT[pitch.tableStatus]}</Text> : null}
         {tally ? <p className="plw-tally t-footnote">{tally}</p> : null}
-        {pitch.mine && open ? <Button kind="plain" onClick={onWithdraw}>Take my pitch back</Button> : null}
+        {pitch.mine && open && !votes ? back : null}
       </div>
-      {open && !pitchGone(pitch) && (!simple || onPick) ? (
+      {votes ? (
         <div className={simple ? "plw-pitch-vote plw-pitch-pick" : "plw-pitch-vote"}>
           {simple ? (
-            <Chip icon={picked ? "check" : undefined} selected={picked} aria-label={picked ? `Your pick: ${name}` : `I'm in, ${name}`} onClick={() => onPick?.(!picked)}>
+            <Chip vote="in" selected={picked} aria-label={picked ? `Your pick: ${name}` : `I'm in, ${name}`} onClick={() => onPick?.(!picked)}>
               {picked ? "Picked" : "I'm in"}
             </Chip>
           ) : (
             <HuddleVote placeName={name} value={shownVote(value)} onChange={(v) => onVote(v)} />
           )}
+          {pitch.mine ? back : null}
         </div>
       ) : null}
     </li>

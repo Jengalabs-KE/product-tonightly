@@ -50,16 +50,18 @@ export function usePlan(planId: string) {
         api.call("listPitches", { params: { planId } }),
         api.call("myVotes", { params: { planId } }),
         api.call("planTotals", { params: { planId } }).catch(() => null),
-        isOpen(plan.status) || plan.status === "cancelled" || plan.status === "expired" ? Promise.resolve(null) : api.call("getResult", { params: { planId } }).catch(() => null),
+        isOpen(plan.status) || plan.status === "cancelled" || plan.status === "expired" ? Promise.resolve(null) : api.call("getResult", { params: { planId } }).catch(() => "failed" as const),
       ]);
-      setData({
+      const tick = ++ticks.current;
+      setData((was) => ({
         plan,
         pitches: p.pitches.filter((x) => x.status === "active"),
         votes: new Map(v.votes.map((x) => [x.pitchId, x.value])),
         totals: t?.totals ?? null,
-        result: r?.result ?? null,
-        tick: ++ticks.current,
-      });
+        // One failed look does not take the chosen place, and the way to the night, off the page.
+        result: r === "failed" ? (was?.plan.id === planId ? was.result : null) : r?.result ?? null,
+        tick,
+      }));
       setError(null);
     } catch (e) {
       if (e instanceof ApiCallError && (e.code === "not_found" || e.code === "forbidden")) forgetPlans(planId);

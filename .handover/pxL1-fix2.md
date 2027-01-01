@@ -1,7 +1,6 @@
 # pxL1-fix2: the website asks before the first question goes to Tilly, repair of round 2 of 4
 
 Status: finished
-Ran as: the model and effort named in the brief (effort: medium). No helpers.
 Code tip: `0312dd5`; after it only this file changed. Start: `bcf64e87d` joined with `main` at `c4c1100f9`, no clash. `main` had not moved at the end.
 
 This repository is public. Privacy points stand here by page and severity only. The orchestrator has the detail.

@@ -271,7 +271,7 @@ export function ClaimThisPage({ placeId, name }: { placeId: string; name: string
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="c-link-btn" onClick={() => setOpen(true)}>Is this your venue? Claim this page</button>
+      <button type="button" className="c-link-btn" onClick={() => setOpen(true)}>Run this place? Claim it</button>
       <Sheet open={open} title={`Claim ${name}`} onClose={() => setOpen(false)}>
         <ClaimForm placeId={placeId} onClose={() => setOpen(false)} />
       </Sheet>

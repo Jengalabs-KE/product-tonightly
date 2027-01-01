@@ -2,7 +2,7 @@
  * The group flow in words, for a web guest (pb4, on ps34's logic): join and pitch, the vote that
  * waits, Simply decide and the result. It reads the API's `plan.loop` block; the rules live in the engine.
  */
-import { formatDeadline } from "./format";
+import { deadlineAt, formatDeadline } from "./format";
 import type { Plan } from "./types";
 
 export type LoopResult = NonNullable<NonNullable<Plan["loop"]>["result"]>;
@@ -30,7 +30,7 @@ export function waitingLine(plan: Plan, now: Date = new Date()): string | null {
   if (!r || r.ready || r.phase === "decided" || r.phase === "closed") return null;
   if (r.phase === "join_pitch") return joinAndPitchLine(plan, now);
   const until = r.next.until;
-  return until ? `Waiting for the rest to vote. It decides when everyone has voted or at ${formatDeadline(until, now)}.` : "Waiting for the rest to vote.";
+  return until ? `Waiting for the rest to vote. It decides when everyone has voted, or ${deadlineAt(until, now)}.` : "Waiting for the rest to vote.";
 }
 
 /** Only going-out places are offered to pitch, never everyday ones. */

@@ -18,13 +18,14 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from discovery.cli import DEFAULT_DB, DEFAULT_OPTOUT
-from discovery.db import connect_postgres, database_url
+from discovery.cli import DEFAULT_OPTOUT, live_store
+from discovery.db import database_url
 from discovery.fetch import fixture_transport, urllib_transport
 from discovery.optout import OptOutList
 from discovery.store import Store
 
 from .config import DEFAULT_CONFIG, load_sites
+from .gate import config_gate
 from .job import run_job
 
 
@@ -51,13 +52,13 @@ def cmd_run(args) -> int:
         config = Path(args.config) if args.config else DEFAULT_CONFIG
         transport = urllib_transport
         optout = OptOutList.load(args.optout or DEFAULT_OPTOUT)
-        url = database_url(args.database_url)
-        db_path = args.db or str(DEFAULT_DB)
-        if args.dry_run and not url and not Path(db_path).exists():
-            db_path = ":memory:"  # a dry run never creates a database
-        store = Store(conn=connect_postgres(url)) if url else Store(db_path)
+        store = None
         sleep = time.sleep
     sites = load_sites(config)
+    if store is None:  # a site that is switched off or not permitted is asked nothing, so that needs no database
+        asks = any(not config_gate(s, purged=set(), stopped=set(), optout=optout) for s in sites
+                   if args.site in (None, "all", s.name, s.source_id))
+        store = live_store(args, database_url(args.database_url), args.db, asks)
     if args.site and not any(args.site in (s.name, s.source_id) for s in sites):
         print(f"no site {args.site!r} in {config}", file=sys.stderr)
         return 2
@@ -96,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--dry-run", action="store_true", help="save nothing")
     r.add_argument("--fixtures", help="offline: serve made-up pages from this folder (uses its sites.toml)")
     r.add_argument("--config", help=f"sites file (default {DEFAULT_CONFIG})")
-    r.add_argument("--db", help=f"SQLite store shared with discovery (default {DEFAULT_DB})")
+    r.add_argument("--db", help="a SQLite store of your own, on a machine without the shared database")
     r.add_argument("--database-url", help="Postgres store (or DISCOVERY_DATABASE_URL)")
     r.add_argument("--optout", help=f"opt-out list (default {DEFAULT_OPTOUT})")
     r.add_argument("--now", help="ISO time to run as (tests and fixtures)")

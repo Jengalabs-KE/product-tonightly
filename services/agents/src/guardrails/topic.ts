@@ -33,6 +33,7 @@ export const COPY = {
   liveLimitReached: 'You have used today’s live web searches, so these come from what we already know.',
   deepLimitReached: 'Deep search (social pages) is not available for this request, so these come from our database and the web.',
   sourcesSlow: 'Some sources were slow; showing what we have.',
+  readRecently: 'Some pages were asked for less than an hour ago, so we did not look again. Each option shows when it was last checked.',
   feedback: 'Wrong or missing? Tell us',
   vague: 'What are you in the mood for?',
   rulesOnly: 'Tilly is answering from our listings only right now, so this may be less exact than usual.',

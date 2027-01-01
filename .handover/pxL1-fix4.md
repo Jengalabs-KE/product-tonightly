@@ -1,7 +1,6 @@
 # pxL1-fix4: a person's last word about Tilly counts on every device, repair after round 4
 
 Status: finished
-Ran as: the model and effort named in the brief (effort: medium). No helpers.
 Code tip: `0fa859cf6`; after it only this file changed. Start: `aac299dfe` joined with `main` at `16cf127c3`, and at the end with `main` at `d05640136`.
 
 This repository is public. Privacy points stand here by page and severity only. The orchestrator has the detail.

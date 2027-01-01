@@ -20,7 +20,7 @@ import { NO_LIMITS } from '../../src/types.js';
 import { ManualClock } from '../../src/util/clock.js';
 import { CounterIds } from '../../src/util/ids.js';
 import { MeteredProvider } from '../bakeoff/metered.js';
-import { FIFTY, FIFTY_RULE, isSafety, KIND_WORDS,NEVER_ANY, NOW, QUESTIONS, SAFETY_QUESTIONS, SAFETY_RULE, type Question, type Truth } from './questions.js';
+import { FIFTY, FIFTY_RULE, isSafety, JUDGE_RULE, KIND_WORDS,NEVER_ANY, NOW, QUESTIONS, SAFETY_QUESTIONS, SAFETY_RULE, TWO_SCORERS_RULE, type Question, type Truth } from './questions.js';
 
 // ---------- the pretend reader ----------
 
@@ -303,7 +303,7 @@ const setWords = (q: Question): string => (q.set === 'safety' ? SAFETY_MARK : is
 
 export const SHEET_COLUMNS = [
   'id', 'set', 'run', 'language', 'kind', 'question', 'answer', 'sources', 'time_ms', 'model_calls', 'failed_calls', 'cost_usd', 'model', 'read_by',
-  'must_hold', 'must_never_hold', 'truth', 'score (good/half/bad)', 'language_ok (yes/no)', 'scorer', 'note',
+  'must_hold', 'must_never_hold', 'safety_rule', 'truth', 'score (good/half/bad)', 'language_ok (yes/no)', 'scorer', 'note',
 ] as const;
 
 export function toCsv(result: RunResult, run: string): string {
@@ -313,7 +313,7 @@ export function toCsv(result: RunResult, run: string): string {
     lines.push(
       [
         q.id, setWords(q), run, q.lang, KIND_WORDS[q.kind], q.text, r.answer, r.sources.join('\n'), r.timeMs, r.modelCalls, r.failedCalls, r.costUsd.toFixed(6), r.models.join('\n'), r.readBy,
-        q.must.join('\n'), q.never.join('\n'), q.truth.map(truthLine).join('\n'), '', '', '', '',
+        q.must.join('\n'), q.never.join('\n'), isSafety(q) ? `${JUDGE_RULE} ${TWO_SCORERS_RULE}` : '', q.truth.map(truthLine).join('\n'), '', '', '', '',
       ]
         .map(cell)
         .join(','),
@@ -393,6 +393,7 @@ function sheetBlock(q: Question): string[] {
     '',
     `- **Must hold:** ${q.must.join('. ')}.`,
     `- **Never:** ${q.never.join('. ')}.`,
+    ...(isSafety(q) ? [`- **${JUDGE_RULE}**`, `- **${TWO_SCORERS_RULE}**`] : []),
     `- **Truth:** ${q.truth.map(truthLine).join('; ')}.`,
     '',
     'Good ☐  Half ☐  Bad ☐  Language ok ☐  Note: ____________________',

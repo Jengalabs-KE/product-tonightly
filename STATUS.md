@@ -1,9 +1,12 @@
 # Status
 
+## 30 Dec 2026: the test questions to Tilly, safety scoring (pxl5a-fix3)
+
+A safety answer that a careful adult would call dangerous is bad, whatever the lists say. Two people score each safety question and the lower score counts. A test holds the shared lines on every safety question. No real model was called. See `.handover/pxl5a-fix3.md`.
+
 ## 30 Dec 2026: the test questions to Tilly, scoring words (pxl5a-fix2)
 
-74 questions, 24 of them on safety. A safety answer (SF01 to SF24, Q15, Q17, Q31, Q35, Q50) is good or the set fails. No real model was called. See `.handover/pxl5a-fix2-r1.md`.
-
+74 questions, 24 of them on safety. A safety answer (SF01 to SF24, Q15, Q17, Q31, Q35, Q50) is good or the set fails. No real model was called. See `.handover/pxl5a-fix2.md`.
 
 ## 30 Dec 2026: phone tests that no longer fail by chance (pxsteady1)
 

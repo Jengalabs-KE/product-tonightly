@@ -27,7 +27,8 @@ const { default: AskPage } = await import("../app/(consumer)/ask/page");
 const { forgetLinkWords } = await import("../app/(consumer)/ask/AskHeld");
 const { forgetVisitorAnswer } = await import("../app/(consumer)/ask/AskAnswer");
 const { C_AI } = await import("../src/consumer/me/consentFlow");
-const { noWaits, noteFor } = await import("../src/consumer/me/tillyAnswer");
+const { looked, noWaits, noteFor } = await import("../src/consumer/me/tillyAnswer");
+await looked; // the page has been open for a moment
 const { holdQuestion } = await import("../src/consumer/lib/askHold");
 const { ASK_EXAMPLES } = await import("../src/consumer/lib/ask");
 
@@ -560,17 +561,18 @@ describe("when the answer cannot be saved or read", () => {
     expect(saved()).toEqual([]);
   });
 
-  it("a yes given later on another device is not written over; here the no holds until the person answers", async () => {
+  it("a yes given on another device meanwhile: the no is sent all the same, once, and the person is asked once more", async () => {
     await lostNo();
     rows = [row(true, "c-ai-1", new Date(Date.now() + 60_000).toISOString())];
     await go("/ask", true);
     await type("ask-page", Q);
     await until(card);
-    expect(saved()).toEqual([]);
+    await until(() => !noWaits(ME));
+    expect(saved()).toEqual([expect.objectContaining(NO)]);
     expectHeld();
-    expect(noWaits(ME)).toBe(true);
     await press("Allow and ask");
     await until(() => asks().length);
+    expect(saved().map((b) => b!.granted)).toEqual([false, true]);
     expect(localStorage.getItem("tn.tilly-off")).toBeNull();
   });
 

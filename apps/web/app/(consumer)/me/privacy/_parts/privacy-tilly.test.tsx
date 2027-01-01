@@ -164,20 +164,35 @@ describe("a no that could not be saved", () => {
     expect(host.textContent).not.toContain(CONFIRM);
   });
 
-  it("a yes given on another device after it: a line of its own, nothing is called unsaved, and an answer here ends it", async () => {
+  const SINCE = "There is also a yes from another device. Answer here if you want to change it.";
+  /** The page is opened again, and the account holds a yes from another device that this browser had not heard of. */
+  async function yesElsewhere() {
     await turnOff();
-    failing.clear();
     rows = [{ ...body(true), surface: "ios.settings", at: "2026-12-03T10:00:00Z" }];
     await act(async () => root.unmount());
     root = createRoot(host);
     await mount();
     await settle();
-    const SINCE = "You answered on another device after this. Answer here if you want to change it.";
-    expect(host.textContent).toContain(SINCE);
-    expect(host.textContent).toContain("Off now. Asks Groq"); // never "On now", though the account says yes
-    expect(host.textContent).not.toContain(LINE);
+  }
+
+  it("a yes from another device beside it: off and not saved yet, and a sentence about that yes; once it is saved both go", async () => {
+    await yesElsewhere();
+    expect(host.textContent).toContain(`${LINE} No AI service gets your questions from this browser. Your other devices may not know yet. ${SINCE}`);
+    expect(host.textContent).not.toContain("On now. Asks Groq"); // though the account says yes
     expect(on()).toBe(false);
-    expect(rows[0]!.granted).toBe(true); // not written over
+    failing.clear();
+    await act(async () => { await saveNoAgain(api as never, "u1", () => true); });
+    await settle();
+    expect(rows[0]!.granted).toBe(false);
+    expect(host.textContent).toContain("Off now. Asks Groq");
+    expect(host.textContent).not.toContain(LINE);
+    expect(host.textContent).not.toContain(SINCE);
+  });
+
+  it("and an answer here ends it", async () => {
+    await yesElsewhere();
+    expect(host.textContent).toContain(SINCE);
+    failing.clear();
     await act(async () => sw().click());
     await button("Allow and ask");
     expect(on()).toBe(true);

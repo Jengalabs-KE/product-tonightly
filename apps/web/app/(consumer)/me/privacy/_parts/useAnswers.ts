@@ -11,7 +11,7 @@ export type Answers = {
   status: "loading" | "failed" | "ready";
   rows: ConsentRow[];
   /** The no to Tilly that holds in this browser, whatever the rows say. `unsaved`: the account does not have it yet.
-   * `since`: nor will it, as a yes was given on another device after it. */
+   * `since`: the same, and the account holds a yes from another device that was not known here. */
   no: "unsaved" | "since" | "saved" | null;
   /** A yes to Tilly went out from here, and nobody knows yet whether it was saved. */
   unsure: boolean;

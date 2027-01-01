@@ -10,6 +10,7 @@ const session = vi.hoisted(() => ({ state: { status: "signed-in", me: { id: "u-m
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined }) }));
 vi.mock("@/src/consumer/session/SessionProvider", () => ({ useSession: () => ({ ...session, api }), deviceId: () => "web-made-up", errorText: () => "", hadSession: false }));
 const { AskAnswer } = await import("./AskAnswer");
+await (await import("@/src/consumer/me/tillyAnswer")).looked; // the page has been open for a moment
 
 let lines: object[];
 let sent = 0;
@@ -42,6 +43,24 @@ it("a no at the API: the card comes back with no error, and only a yes sends the
   expect(api.call.mock.calls.filter((c) => c[0] === "recordConsent").map((c) => c[1].body)).toEqual([{ type: "ai_assistant", granted: true, wordingVersion: "c-ai-1", surface: "web.ask", lastKnownAt: "2026-12-01T08:00:00.000Z" }]);
   expect(sent).toBe(2);
   expect(box.textContent).toContain("Which area?");
+});
+
+it("the account's answer is read before the card comes back: the next yes rests on that no, so one tap is enough", async () => {
+  const no = { type: "ai_assistant", granted: false, wordingVersion: "c-ai-1", at: "2026-12-02T08:00:00.000Z" };
+  const before = api.call.getMockImplementation()!;
+  let read: (() => void) | undefined;
+  // Said on another device after this page had read the yes.
+  api.call.mockImplementation((name: string) => name === "listConsents" && sent ? new Promise((r) => { read = () => r({ consents: [no] }); }) : before(name));
+  lines = [{ type: "error", message: "You turned Tilly off.", code: "consent_needed" }, { type: "answer", answer: { runId: "r", kind: "clarify", question: "Which area?", buttons: [] } }];
+  await open();
+  expect([sent, !!read]).toEqual([1, true]);
+  expect(box.querySelector('[data-testid="ask-ai_assistant"]')).toBeNull();
+  await act(async () => read!());
+  await settle();
+  await act(async () => [...box.querySelectorAll("button")].find((b) => b.textContent === "Allow and ask")!.click());
+  await settle();
+  expect(api.call.mock.calls.filter((c) => c[0] === "recordConsent").map((c) => c[1].body.lastKnownAt)).toEqual([no.at]);
+  expect(sent).toBe(2);
 });
 
 it("another error is said, without the card", async () => {

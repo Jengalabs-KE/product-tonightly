@@ -18,7 +18,7 @@ import { API_URL } from "@/src/consumer/lib/config";
 import { TillyLimitPanel } from "@/src/consumer/plus/Plus";
 import { dropQuestion, holdQuestion, type HeldQuestion } from "@/src/consumer/lib/askHold";
 import { onAnswer } from "@/src/consumer/me/consentFlow";
-import { accountAnswer, forgetUnkeptAnswer, keepVisitorAnswer, noUnsaved, noWaits, notSaved, onNoted, recordTilly, saidNoElsewhere, saveNoAgain, visitorAnswer, visitorSaidSince, watchNo, type GaveUp, type Noted, type TillyAnswer } from "@/src/consumer/me/tillyAnswer";
+import { accountAnswer, forgetUnkeptAnswer, keepVisitorAnswer, looked, noUnsaved, noWaits, notSaved, onNoted, recordTilly, saidNoElsewhere, saveNoAgain, visitorAnswer, visitorSaidSince, watchNo, type GaveUp, type Noted, type TillyAnswer } from "@/src/consumer/me/tillyAnswer";
 import { keepSignInEnded, signInEnded } from "@/src/consumer/session/ended";
 import { deviceId as browserId, errorText, useSession } from "@/src/consumer/session/SessionProvider";
 import { AskCard } from "./AskCard";
@@ -230,6 +230,9 @@ export function AskAnswer({ text, held, avatar, onOwner, onOver, onDelete, onDro
         allowed.current = null;
         return true;
       }
+      // A page just opened first hears what the other tabs hold.
+      await looked;
+      if (stop.signal.aborted) return false;
       if (!userId) {
         // A visitor's question only if a visitor asks it. After a sign-in that ended, that is the person's to choose.
         if (!visitorChosen.current && (owner.current || (signInEnded() && !visitorSaidSince()))) waitAt("signed-out");
@@ -282,7 +285,12 @@ export function AskAnswer({ text, held, avatar, onOwner, onOver, onDelete, onDro
         if (stop.signal.aborted) return null;
         // Never on as a visitor's by itself: the person's own no would not be seen.
         if (result.status === "signed_out") return waitAt("signed-out"), null;
-        if (result.status === "failed" && result.saidNo) return waitAt("ask"), null;
+        if (result.status === "failed" && result.saidNo) {
+          // Read before the card comes, so the next yes rests on that no and counts at the first tap.
+          await accountAnswer(api, userId!).catch(() => undefined);
+          if (!stop.signal.aborted) waitAt("ask");
+          return null;
+        }
         return done(result);
       }
       const ended = wasSignedIn.current || signInEnded();

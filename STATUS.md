@@ -2,7 +2,7 @@
 
 ## 30 Dec 2026: Today on the website after midnight (pxu3-fix2)
 
-Between midnight and 5am, "Tomorrow" on the website now starts at 5am of the coming day, so that day's events in "Our picks" are under a button. When the chosen day leaves events out, one line names them and links to the week's events. No server code, no database step, no new package. See `.handover/pxu3-fix2-r1.md`.
+Between midnight and 5am, "Tomorrow" on the website now starts at 5am of the coming day, so that day's events in "Our picks" are under a button. When the chosen day leaves events out, one line names them, each with its day, and links to the week's events. No server code, no database step, no new package. See `.handover/pxU3-fix2.md`.
 
 ## 30 Dec 2026: phone tests that no longer fail by chance (pxsteady1)
 

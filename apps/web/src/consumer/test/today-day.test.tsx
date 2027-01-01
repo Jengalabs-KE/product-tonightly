@@ -129,11 +129,26 @@ describe("Our picks between midnight and 5am: no event goes without a word", () 
 
   it("the line names what was left out, with its warning, and links to the week", () => {
     const html = draw("tonight", "2026-12-14T12:00:00+03:00");
-    expect(line(html)).toContain("Echo, Sold out");
+    expect(line(html)).toContain("Echo, Wed 16 Dec, Sold out");
     expect(line(html)).not.toContain("Bravo");
     expect(line(html)).toContain('href="/events?when=week"');
     // With nothing left out there is no line.
     expect(draw("tonight", "2026-12-14T12:00:00+03:00", [picks[1]])).not.toContain("today-other-days");
+  });
+
+  it("two events with one name are told apart by their day", () => {
+    const html = draw("tonight", "2026-12-14T12:00:00+03:00", [named("Foxtrot", "2026-12-16T19:00:00+03:00"), named("Foxtrot", "2026-12-17T19:00:00+03:00", { id: "Foxtrot again" })]);
+    expect(line(html)).toContain("Foxtrot, Wed 16 Dec · Foxtrot, Thu 17 Dec.");
+  });
+
+  it.each(CHIPS)("%s, an area whose only events are on days no button covers: they are named above the sentence, and no other button is promised", (chip) => {
+    const at = "2026-12-14T12:00:00+03:00";
+    const reply = { ...data(chip, [row("picks", [named("Golf", "2026-12-16T18:30:00+03:00")])]), at: new Date(at).toISOString() } as TodayData;
+    const html = renderToStaticMarkup(<TodayRows now={new Date(at)} data={reply} areaId="karen" areaName="Karen" />);
+    expect(line(html)).toContain("Golf");
+    expect(html).toContain("The events on other days are named above. You can also ask Tilly.");
+    expect(html).not.toContain("Pick another day");
+    expect(html.indexOf("today-other-days")).toBeLessThan(html.indexOf("today-quiet"));
   });
 
   it("an event sent in two rows is named once", () => {
@@ -149,7 +164,7 @@ describe("nothing left to draw", () => {
     const html = draw([row("picks", [TONIGHT])]);
     expect(html).not.toContain("Quiet");
     expect(html).toContain("Nothing listed for tomorrow.");
-    expect(html).toContain("There are events on other days. Pick another day or ask Tilly.");
+    expect(html).toContain("The events on other days are named above. You can also ask Tilly.");
   });
 
   it("an event with no time listed is not lost", () => {

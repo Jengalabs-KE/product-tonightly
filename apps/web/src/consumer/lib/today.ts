@@ -67,7 +67,7 @@ export function leftOut(sent: TodayData, drawn: TodayData): TodayCardData[] {
   });
 }
 
-const TIME =/\b([01]\d|2[0-3]):([0-5]\d)\b/g;
+const TIME = /\b([01]\d|2[0-3]):([0-5]\d)\b/g;
 /** "usually open at 18:30" → "usually open at 6:30pm": one clock style on the page. */
 export const pageClock = (words: string): string => words.replace(TIME, (_, hh: string, mm: string) => clock(Date.UTC(2026, 0, 1, Number(hh), Number(mm)), "UTC"));
 
@@ -96,6 +96,6 @@ export function failedLine(data: TodayData, banner: string): string {
 /** Nothing at all to draw for the day. With events sent for other days it is not quiet here, and the page says so. */
 export function quietWords(chip: Chip, otherDays = false): { title: string; body: string; action: string } {
   const when = chip === "tomorrow" ? "tomorrow" : chip === "weekend" ? "this weekend" : "right now";
-  if (otherDays) return { title: `Nothing listed for ${when === "right now" ? "tonight" : when}.`, body: "There are events on other days. Pick another day or ask Tilly.", action: "Ask Tilly" };
+  if (otherDays) return { title: `Nothing listed for ${when === "right now" ? "tonight" : when}.`, body: "The events on other days are named above. You can also ask Tilly.", action: "Ask Tilly" };
   return { title: `Quiet around here ${when}.`, body: "Try another area or ask Tilly.", action: "Ask Tilly" };
 }

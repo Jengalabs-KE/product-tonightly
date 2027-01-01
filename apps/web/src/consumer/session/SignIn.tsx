@@ -254,7 +254,8 @@ function SignInForm() {
       else if (to === "done") setStep("done");
       else router.replace(next);
     } catch (e) {
-      setCodeWrong(true);
+      // Only the server can say that of a code: with no answer about it, nobody looked at it.
+      setCodeWrong(e instanceof ApiCallError && e.code.startsWith("code_"));
       // For a wrong code the page's own words say what the API's would, so only one of them shows.
       setError(!invite && e instanceof ApiCallError && e.code === "code_wrong" ? "" : errorText(e));
     } finally {

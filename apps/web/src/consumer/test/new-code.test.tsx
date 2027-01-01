@@ -9,7 +9,8 @@ vi.mock("next/navigation", () => {
   const router = { push: vi.fn(), replace: vi.fn() };
   return { useRouter: () => router, useSearchParams: () => new URLSearchParams(""), usePathname: () => "/sign-in" };
 });
-const { SessionProvider } = await import("../session/SessionProvider");
+const { ApiCallError } = await import("@tonightly/contracts");
+const { errorText, SessionProvider } = await import("../session/SessionProvider");
 const { SignIn } = await import("../session/SignIn");
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -20,8 +21,14 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 const sentCode = () => json(202, { sent: true, expiresInSeconds: 300, resendAfterSeconds: 0, codeKind: "sms" });
 const tooMany = () => json(429, { error: { code: "rate_limited", message: MANY } });
 const offline = (): Response => { throw new TypeError("Failed to fetch"); };
+const BROKE = "That didn't work on our side. Try again in a moment.";
+const wrongCode = () => json(400, { error: { code: "code_wrong", message: "That code isn't right." } });
+const failed = () => json(500, { error: { code: "internal", message: BROKE } });
+const gateway = () => new Response("<html>Bad gateway</html>", { status: 502 });
+const noWords = () => json(503, {});
 
 let start: () => Response;
+let check: () => Response;
 let root: Root;
 const settle = () => act(async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); });
 const button = (words: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === words)!;
@@ -43,7 +50,8 @@ beforeEach(async () => {
   vi.stubEnv("NODE_ENV", "production"); // these stubs are smaller than the contract
   localStorage.clear();
   start = sentCode;
-  vi.stubGlobal("fetch", vi.fn(async (url: string) => (new URL(url, "http://web.test").pathname.endsWith("/auth/otp/start") ? start() : json(400, { error: { code: "code_wrong", message: "That code isn't right." } }))));
+  check = wrongCode;
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => (new URL(url, "http://web.test").pathname.endsWith("/auth/otp/start") ? start() : check())));
   root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(async () => root.render(<SessionProvider><SignIn /></SessionProvider>));
   await settle();
@@ -86,4 +94,55 @@ it("a wrong code still says so, and a new code that is sent takes that away", as
   await resend();
   expect(under()).toBe("");
   expect(input("code").getAttribute("aria-invalid")).toBeNull();
+});
+
+const notOfTheCode = [
+  ["no connection", offline, OFFLINE],
+  ["too many tries", tooMany, MANY],
+  ["a server that fails", failed, BROKE],
+  ["a gateway's own page", gateway, BROKE],
+] as const;
+
+it.each(notOfTheCode)("\"Sign in\" with %s: only the reason stands there", async (_why, answer, words) => {
+  check = answer;
+  await type("code", "123456");
+  await tap("Sign in");
+  expect(under()).toBe(words);
+  expect(document.activeElement).toBe(input("code"));
+  expect(document.body.textContent).not.toContain(WRONG);
+});
+
+it.each(notOfTheCode)("\"Sign in\" with %s after a wrong code: the code is not called wrong again", async (_why, answer, words) => {
+  await type("code", "123456");
+  await tap("Sign in");
+  expect(under()).toContain(WRONG);
+  check = answer;
+  await tap("Sign in");
+  expect(under()).toBe(words);
+  expect(document.body.textContent).not.toContain(WRONG);
+});
+
+it.each(["code_used_up", "code_expired"])("no connection, then the server's other word on the code (%s): only that says it did not work", async (code) => {
+  check = offline;
+  await type("code", "123456");
+  await tap("Sign in");
+  expect(under()).toBe(OFFLINE);
+  check = () => json(400, { error: { code, message: "Ask for a new one." } });
+  await tap("Sign in");
+  expect(under()).toContain(`${WRONG} Ask for a new one.`);
+});
+
+it.each([
+  ["a gateway's own page", gateway], ["an answer with no words", noWords],
+])("a new code answered with %s shows the general sentence", async (_why, answer) => {
+  start = answer;
+  await resend();
+  expect(under()).toBe(BROKE);
+});
+
+it.each(["HTTP 502", "HTTP 502: not a JSON answer", "HTTP 200: not a JSON answer", ""])("errorText shows the general sentence for the client's note %j", (note) => {
+  expect(errorText(new ApiCallError(502, "unavailable", note))).toBe(BROKE);
+  // Words that an answer came with stay, also when they begin the same way.
+  const words = "HTTP links are not allowed here.";
+  expect(errorText(new ApiCallError(400, "bad_request", words))).toBe(words);
 });

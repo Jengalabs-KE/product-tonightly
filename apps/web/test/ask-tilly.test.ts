@@ -184,7 +184,7 @@ describe("toCard", () => {
     const code = readFileSync(new URL("../../api/src/modules/ask/catalog.ts", import.meta.url), "utf8");
     const named = [...code.slice(code.indexOf("const SOURCE_LABELS"), code.indexOf("};", code.indexOf("const SOURCE_LABELS"))).matchAll(/^ {2}\w+: "(.+)",$/gm)].map((m) => m[1]!);
     const others = [...code.matchAll(/(?:\?\? |label: )"([^"]+)"/g)].map((m) => m[1]!).filter((l) => /^[A-Z]/.test(l) && code.includes(`"${l}"`));
-    expect([...new Set([...named, ...others])].sort()).toEqual(["Checked by Plansy", "Data partner", "Listing", "OpenStreetMap", "Overture Maps", "Partner", "Plansy listing", "Plansy members", "Their website", "Ticket page", "Venue"]);
+    expect([...new Set([...named, ...others])].sort()).toEqual(["Checked by Plansy", "Data partner", "Foursquare", "Listing", "OpenStreetMap", "Overture Maps", "Partner", "Plansy listing", "Plansy members", "Their website", "Ticket page", "Venue"]);
   });
 
   it("says each fact once, in the words the rest of the app has", () => {
@@ -199,6 +199,11 @@ describe("toCard", () => {
     // A whole sentence is kept as it is, also when it names the area.
     expect(toCard({ ...ROOFTOP, why: "Westlands is left out for now. Try Kilimani. · Westlands" }, NOW)!.why).toBe("Westlands is left out for now. Try Kilimani.");
     expect(ksh("Here are 2 picks under KES 2,000. KES is a currency.")).toBe("Here are 2 picks under KSh 2,000. KES is a currency.");
+  });
+
+  it("a find on a news page is not said to be from the news", () => {
+    const news = { ...LIVE_FIND, sources: [{ ...LIVE_FIND.sources[0]!, label: "News" }] };
+    expect(toCard(news, NOW)!.proof.text).toBe("Found on a news page, 3h ago");
   });
 
   it("a find on the web says so, and never that it was checked", () => {

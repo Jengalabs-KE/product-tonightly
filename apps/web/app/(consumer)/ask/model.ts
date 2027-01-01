@@ -59,6 +59,7 @@ const OUR_LABELS = new Map([
   ["Checked by Plansy", "the Plansy team"],
   ["Data partner", "a data partner"],
   ["Listing", "a listing"],
+  ["News", "a news page"],
 ]);
 
 /** "Their website" reads "their website"; "Venue page" reads "the venue page"; a name keeps its capital. */

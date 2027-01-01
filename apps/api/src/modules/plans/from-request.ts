@@ -32,6 +32,7 @@ const VERIFIED_FOR_MS = 180 * 86_400_000;
 const SOURCE_LABELS: Record<string, string> = {
   overture: "Overture Maps",
   osm: "OpenStreetMap",
+  fsq: "Foursquare",
   venue: "Venue",
   partner: "Partner",
   user: "Plansy members",

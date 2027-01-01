@@ -237,7 +237,11 @@ builds is a `PeopleGateway` (which hands everything that is not a plan message t
     `closeOpen`). A venue may have moved to another number since. No reminder and no closing words go any more, nor what was
     held back, also after a START. A STOP from a number the venue has left ends what is open there; the venue stays on at its
     new number. While a no still waits, nothing goes to the old number either (`runtime.ts`, `venuesOn`; `waits.ts`,
-    `stopWaitsElsewhere`). Without a no, an open request goes on at the number it was sent to.
+    `stopWaitsElsewhere`). That holds also when the worker has started anew and the venue writes to us before the page's off
+    is carried out (`jobs.ts`, `pageFirst`), and for a STOP from the number the venue is moving to while the code from there
+    waits for another try: the page says "stopped" at once (`waits.ts`, `stoppedWhileMoving`). Such a STOP counts until the
+    move is carried out, the page says something new, or the code runs out (7 days). Without a no, an open request goes on at
+    the number it was sent to. One that was never sent goes to the number the venue has when it is sent (`sendQueued`).
 44. **A new owner is a change of owner also when the old owner's account is gone** (`adapters.ts`, `verifyClaim`): it counts
     that somebody else had the venue before. The console's own step in SQL does not do this yet (row in `docs/OPEN-ITEMS.md`).
 

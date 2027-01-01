@@ -271,8 +271,9 @@ async function pageFirst(db: Deps["db"], gw: Gateway, hash: string): Promise<voi
      where channel = 'whatsapp' and (opted_out_at is null or off_reason in ('page', 'handover'))
        and (phone_hash = ${hash} or place_id::text = any(${here}::text[])) order by opted_out_at nulls last, place_id`);
   for (const r of rows) {
-    // One that is as its page says is left alone: which venue speaks for a shared number stays as it was.
-    const as = r.on ? onAlready(gw, r.placeId, r.phoneHash ?? hash, r.evidenceRef === "none" ? undefined : r.evidenceRef) && !gw.ctx.optOut.has((r.phoneHash ?? hash) as never) : gw.venueState(r.placeId)?.revokedBy === "page";
+    // One that is as its page says is left alone: which venue speaks for a shared number stays as it was. Off is as the page
+    // says only when no request is open any more: after a start the gateway has the off from the row, and its job still waits.
+    const as = r.on ? onAlready(gw, r.placeId, r.phoneHash ?? hash, r.evidenceRef === "none" ? undefined : r.evidenceRef) && !gw.ctx.optOut.has((r.phoneHash ?? hash) as never) : gw.venueState(r.placeId)?.revokedBy === "page" && !gw.ctx.bookings.open().some((b) => b.venueId === r.placeId);
     if (!as) await followPage(db, gw, r.placeId);
   }
 }

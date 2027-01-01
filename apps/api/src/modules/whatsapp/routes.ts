@@ -12,7 +12,7 @@ import type { whatsappRoutes } from "./contract";
 import { whatsappAnswer } from "./held";
 import { tellWhatsapp } from "./enqueue";
 import { enqueueWhatsapp } from "./jobs";
-import { stopWaits } from "./waits";
+import { stoppedWhileMoving, stopWaits } from "./waits";
 import { PEOPLE_KIND } from "./people";
 import { summarySession, type Session } from "../../../../../services/whatsapp/src/people/index";
 import { PhoneHasher, TEMPLATES, type TemplateName, templateSubmission } from "./lib";
@@ -74,8 +74,9 @@ async function venueWhatsapp(tx: Tx, placeId: string) {
     select o.phone_hash, o.whatsapp_number as number, o.opted_in_at, o.opted_out_at, o.paused, o.how,
            exists (select 1 from public.whatsapp_optouts x where x.phone_hash = o.phone_hash) as stopped
       from public.venue_messaging_optins o where o.place_id = ${placeId} and o.channel = 'whatsapp'`;
-  // A STOP counts from the moment it came in, also while it is still to be handled.
-  const stopped = o && (o.stopped || (o.phoneHash !== null && (await stopWaits(tx, o.phoneHash)) !== null));
+  // A STOP counts from the moment it came in, also while it is still to be handled, and also from the number the venue is
+  // moving to while that move waits.
+  const stopped = o && (o.stopped || (o.phoneHash !== null && (await stopWaits(tx, o.phoneHash)) !== null) || (await stoppedWhileMoving(tx, [placeId])));
   const [pending] = await tx<{ n: number }[]>`
     select count(*)::int as n from public.whatsapp_claim_codes where place_id = ${placeId} and purpose = 'optin' and used_at is null and expires_at > now()`;
   const state: "off" | "pending" | "on" | "paused" | "stopped" = !o

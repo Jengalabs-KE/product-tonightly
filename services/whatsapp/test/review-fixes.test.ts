@@ -247,6 +247,17 @@ describe('review: sending hours for venues (plan 03, 8.1)', () => {
     await d.gw.tick();
     expect(toVenue().filter((m) => m.body.type === 'template')).toHaveLength(0);
   });
+  it('a queued request goes to the number the venue has when it is sent', async () => {
+    d.clock.set('2026-12-04T04:00:00Z');
+    expect(await d.gw.requestBooking(booking())).toMatchObject({ route: 'queued' });
+    const next = '15550107701';
+    d.gw.registerVenueOptIn({ venueId: booking().venueId, name: 'Saffron Yard', phone: next, method: 'venue_claim_flow', recordedBy: 'demo', evidenceRef: 'demo:moved' });
+    d.clock.set('2026-12-04T06:00:00Z');
+    await d.gw.tick();
+    await d.gw.tick();
+    const asked = (phone: string) => d.graph.to(phone).filter((m) => m.body.type === 'template').length;
+    expect([asked(V), asked(next), d.gw.ctx.bookings.get('bk_1')!.state]).toEqual([0, 1, 'sent']);
+  });
   it('no follow-up template goes out after 21:00', async () => {
     d.clock.set('2026-12-04T17:45:00Z'); // 8:45pm; slot next day 1pm
     const slot = new Date('2026-12-05T10:00:00Z');

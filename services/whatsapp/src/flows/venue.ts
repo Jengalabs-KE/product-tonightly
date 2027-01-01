@@ -324,6 +324,8 @@ async function sendQueued(ctx: FlowContext, b: BookingRequest, now: Date): Promi
   }
   if (!b.sendAt || now < b.sendAt || !inSendingHours(now, ctx.cfg.timeZone)) return;
   const venue = ctx.venues.get(b.venueId);
+  // Nobody has it yet, so it goes to the number the venue has now.
+  if (venue) b.venueHash = venue.phoneHash;
   if (!venue || !ctx.venues.isOptedIn(b.venueId) || ctx.optOut.has(b.venueHash)) {
     b.state = 'closed';
     b.lastActivityAt = now;

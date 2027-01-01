@@ -393,10 +393,11 @@ function dice(seed: number): <T>(of: readonly T[]) => T {
 }
 /**
  * `digits`: the number in its row. `next`: the one it is moving to, while the code from there is not handled: a STOP from
- * that one is the venue's at once. `no`: said since the last yes. `asks`: its requests, and
+ * that one is the venue's at once. `leaving`: its no is a STOP from the number it is leaving, after the code from the new
+ * one: nothing goes until it has arrived, and there it is on. `no`: said since the last yes. `asks`: its requests, and
  * whether a STOP ended them for good.
  */
-interface Room extends Venue { next: string | null; no: boolean; asks: { id: string; at: string; ended: boolean; seen: number }[] }
+interface Room extends Venue { next: string | null; no: boolean; leaving: boolean; asks: { id: string; at: string; ended: boolean; seen: number }[] }
 interface Line { rooms: Room[]; numbers: string[]; stopped: Set<string>; story: string[] }
 const WORDS = ["moves", "moves", "moves", "moves back", "page off", "page on", "STOP", "STOP", "STOP to the people number", "STOP from an old number", "START", "START from an old number", "an old code", "new owner", "talk", "off, and START, at one moment", "the other time"] as const;
 const WEATHER = ["runs", "runs", "stands still", "dies", "fails", "messages wait", "the pages wait", "WhatsApp is down", "can not save"] as const;
@@ -409,6 +410,8 @@ async function arrivals(l: Line): Promise<void> {
     r.digits = o!.number.slice(1);
     if (r.next !== r.digits) continue;
     r.next = null;
+    if (r.leaving) r.no = false;
+    r.leaving = false;
     if (l.stopped.has(r.digits)) r.no = true;
   }
 }
@@ -421,6 +424,8 @@ async function speaks(l: Line, r: Room, word: (typeof WORDS)[number], roll: Retu
     await comesIn(digits, "STOP", people);
     l.stopped.add(digits);
     for (const x of l.rooms) {
+      if (x.next === digits || (x.digits === digits && x.next === null)) x.leaving = false;
+      else if (x.digits === digits && !x.no) x.leaving = true;
       if (x.digits === digits || x.next === digits) x.no = true;
       for (const a of x.asks) if (a.at === digits || x.digits === digits) a.ended = true;
     }
@@ -433,6 +438,7 @@ async function speaks(l: Line, r: Room, word: (typeof WORDS)[number], roll: Retu
   const leaves = async (x: Room) => {
     await arrivals(l);
     x.next = null;
+    x.leaving = false;
   };
   switch (word) {
     case "moves":
@@ -444,6 +450,7 @@ async function speaks(l: Line, r: Room, word: (typeof WORDS)[number], roll: Retu
       if (confirm) await comesIn(to, `CLAIM ${confirm.code}`);
       else expect(["on", "stopped"]).toContain(now); // it had confirmed this number before; a STOP from it may still wait
       r.next = to;
+      r.leaving = false;
       if (!l.stopped.has(to)) r.no = false;
       return true;
     }
@@ -518,7 +525,7 @@ for (let seed = from; seed <= to; seed++) for (const clock of ["noon", "the true
     const lines: Line[] = [];
     for (const rooms of [1, 1, 2]) {
       const l: Line = { rooms: [], numbers: [], stopped: new Set(), story: [] };
-      for (let i = 0; i < rooms; i++) l.rooms.push({ ...(await on()), next: null, no: false, asks: [] });
+      for (let i = 0; i < rooms; i++) l.rooms.push({ ...(await on()), next: null, no: false, leaving: false, asks: [] });
       if (rooms === 2) {
         await moves(l.rooms[1]!, l.rooms[0]!.digits); // two on one number
         await e.drain();
@@ -550,7 +557,7 @@ for (let seed = from; seed <= to; seed++) for (const clock of ["noon", "the true
       for (const l of lines) await arrivals(l);
       await goesBy(roll([1, 16, 31]));
       look(when);
-      for (const l of lines) for (const r of l.rooms) if (r.no && (await says(r)) === "on") wrong.push(`the page says on after a no, ${when}: ${l.story.join(" > ")}`);
+      for (const l of lines) for (const r of l.rooms) if (r.no && (await says(r)) === "on") wrong.push(`the page of venue ${l.rooms.indexOf(r) + 1} says on after a no, ${when}: ${l.story.join(" > ")}`);
     };
     const ticks = async (w: Worker, times: number) => {
       for (let i = 0; i < times; i++) {

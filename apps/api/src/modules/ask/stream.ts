@@ -23,7 +23,8 @@ import { callerIp, type AuthInfo } from "../../lib/http";
 import { CLASS_LIMITS, ipKey } from "../../lib/limits";
 import { guardAnswer } from "../../lib/venue-guard";
 import { latestConsent, readConsent } from "../consents/switch";
-import { COPY, MAX_VOICE_SECONDS, audioSeconds, freshnessLabel, redactPII, sttCost, type FinderAnswer, type FinderOption, type FinderEvent, type StructuredQuery, type UserContext } from "./agents";
+import { COPY, GOOD_TO_KNOW, MAX_VOICE_SECONDS, audioSeconds, freshnessLabel, redactPII, sttCost, type FinderAnswer, type FinderOption, type FinderEvent, type StructuredQuery, type UserContext } from "./agents";
+import { heldFrom, type Held } from "../../../../../services/agents/src/guardrails/said";
 import { callerAuth, jsonBody } from "./binder";
 import { AskBody, type AskQuota, type AskStreamEvent } from "./contract";
 import { askLevel1 } from "./level1";
@@ -76,6 +77,12 @@ export async function askerOf(deps: Deps, auth: AuthInfo | null, ip: string, dev
 /** The IDs of the options that come from our records (a live find has no record). */
 const recordIds = (opts: FinderOption[]) => opts.filter((o) => o.origin === "database" && /^[0-9a-f-]{36}$/i.test(o.refId)).map((o) => o.refId);
 
+/** The lines under a list that still speak of something in it. */
+function stillApplies(lines: string[] | undefined, options: FinderOption[]): string[] {
+  const about = [...(options.some((o) => o.grownUps) ? Object.values(GOOD_TO_KNOW.grownUps) : []), ...(options.some((o) => o.eats) ? Object.values(GOOD_TO_KNOW.eats) : [])] as string[];
+  return (lines ?? []).filter((l) => about.includes(l));
+}
+
 /**
  * The early "options" events go out before the answer, so they are checked here too: Tilly draws no
  * everyday place (shops, offices, clinics). The search and the finder leave them out; this is the last
@@ -88,7 +95,10 @@ export async function showableEvent(deps: Deps, e: FinderEvent): Promise<FinderE
   const rows = await deps.db.service(null, (tx) => tx<{ id: string }[]>`
     select id from public.places where id = any(${ids}::uuid[]) and not private.is_going_out(category, subcategory)`);
   const everyday = new Set(rows.map((r) => r.id));
-  return everyday.size ? { ...e, options: e.options.filter((o) => !everyday.has(o.refId)) } : e;
+  if (!everyday.size) return e;
+  const options = e.options.filter((o) => !everyday.has(o.refId));
+  // A line about a kind that is no longer in the list goes with it.
+  return { ...e, options, goodToKnow: stillApplies(e.goodToKnow, options) };
 }
 
 /**
@@ -136,10 +146,10 @@ export async function stillShowable(deps: Deps, a: FinderAnswer): Promise<Finder
   if (a.kind === "no_results") {
     // Each card stays in the list it came in: what fits, or what is to be checked with the place.
     const toCheck = new Set((a.toCheck ?? []).map((o) => o.refId));
-    return { ...a, closest: keep.filter((o) => !toCheck.has(o.refId)), ...(a.toCheck ? { toCheck: keep.filter((o) => toCheck.has(o.refId)) } : {}) };
+    return { ...a, goodToKnow: stillApplies(a.goodToKnow, keep), closest: keep.filter((o) => !toCheck.has(o.refId)), ...(a.toCheck ? { toCheck: keep.filter((o) => toCheck.has(o.refId)) } : {}) };
   }
   if (keep.length === opts.length) return { ...a, options: keep };
-  if (keep.length) return { ...a, options: keep };
+  if (keep.length) return { ...a, options: keep, goodToKnow: stillApplies(a.goodToKnow, keep) };
   return {
     requestId: a.requestId, cost: a.cost, levelReached: a.levelReached, cached: a.cached, intent: a.intent, meta: a.meta,
     kind: "no_results", message: "What I found earlier isn't listed any more. Try again in a moment.", closest: [], notes: a.notes,
@@ -155,10 +165,34 @@ export function publicAnswer(a: FinderAnswer): Record<string, unknown> {
   return out;
 }
 
-async function previousQuery(deps: Deps, userId: string, runId: string): Promise<StructuredQuery | undefined> {
-  const [row] = await deps.db.service(userId, (tx) => tx<{ parsedIntent: StructuredQuery | null }[]>`
-    select parsed_intent from public.agent_runs where id = ${runId} and user_id = ${userId} and agent = 'finder'`);
-  return row?.parsedIntent ?? undefined;
+/** How many questions back a talk is read. */
+const TALK_TURNS = 10;
+/** A voice note does not say whether it follows on: it counts as the same talk when it came this soon after the one before. */
+const TALK_GAP_MS = 60 * 60_000;
+
+/**
+ * The question this one follows, and what the talk so far said about an age, an allergy or a drink.
+ * It is worked out from what each question already keeps, so nothing is written a second time.
+ */
+async function talkBefore(deps: Deps, userId: string, runId: string): Promise<{ previous?: StructuredQuery; held?: Held }> {
+  const rows = await deps.db.service(userId, (tx) => tx<{ id: string; parsedIntent: StructuredQuery | null; body: string | null; trigger: string; startedAt: Date }[]>`
+    select r.id, r.parsed_intent, t.body, r.trigger, r.started_at
+      from public.agent_runs r left join public.ask_texts t on t.run_id = r.id
+     where r.user_id = ${userId} and r.agent = 'finder'
+       and r.started_at <= (select started_at from public.agent_runs where id = ${runId} and user_id = ${userId} and agent = 'finder')
+     order by r.started_at desc, (r.id = ${runId}) desc limit ${TALK_TURNS}`);
+  if (rows[0]?.id !== runId) return {};
+  const talk = [rows[0]];
+  for (const [i, r] of rows.slice(1).entries()) {
+    const after = rows[i]!;
+    const follows = after.trigger === "ask_follow_up" || (after.trigger === "ask_voice" && new Date(after.startedAt).getTime() - new Date(r.startedAt).getTime() < TALK_GAP_MS);
+    if (!follows) break;
+    talk.push(r);
+  }
+  return {
+    previous: rows[0].parsedIntent ?? undefined,
+    held: heldFrom(talk.reverse().map((r) => ({ text: r.body ?? undefined, read: r.parsedIntent ?? undefined }))),
+  };
 }
 
 /**
@@ -216,7 +250,7 @@ export function mountAskStream(app: Hono, deps: Deps): void {
     };
     const refused = await refusal();
     if (refused && body.voicePath) await rt.voice?.remove(body.voicePath).catch(() => undefined);
-    const previous = !refused && body.followUpOf && asker.user.signedIn ? await previousQuery(deps, asker.user.userId, body.followUpOf) : undefined;
+    const { previous, held } = !refused && body.followUpOf && asker.user.signedIn ? await talkBefore(deps, asker.user.userId, body.followUpOf) : {};
     const runId = randomUUID();
     const signal = c.req.raw.signal;
 
@@ -264,6 +298,7 @@ export function mountAskStream(app: Hono, deps: Deps): void {
           rulesOnly: !yes,
           requestId: runId,
           previous,
+          held,
           signal,
           // Reading web pages is the extraction agent's work, with its own switch.
           webOff: await agentOff(deps, "extraction", ASK_CITY),

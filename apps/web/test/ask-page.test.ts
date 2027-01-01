@@ -90,6 +90,24 @@ describe("the page shows Tilly's cards, each with its source", () => {
     expect(cards[0]).toContain("Checked 2h ago");
   });
 
+  it("the quiet lines stand once under the whole list, also a long one, and are never cut", async () => {
+    const lines = ["18 and over. If you've been drinking, get a ride home. Use a made-up ride app, a taxi, or a lift.", "Allergic to something? Tell the place before you order."];
+    const many = Array.from({ length: 12 }, (_, i) => ({ ...GRILL, refId: `22222222-2222-4222-8222-${String(i).padStart(12, "0")}` }));
+    answering({ ...answerOf([ROOFTOP, ...many]), goodToKnow: lines });
+    const html = await ask("rooftop tonight");
+    const under = html.slice(html.lastIndexOf("</article>"));
+    expect(cardsOf(html)).toHaveLength(8); // the page draws at most eight
+    for (const l of lines) {
+      const drawn = l.replaceAll("'", "&#x27;");
+      expect(html.split(drawn)).toHaveLength(2);
+      expect(under).toContain(drawn);
+    }
+    const block = under.slice(under.indexOf("good-to-know"), under.indexOf("</div>", under.indexOf("good-to-know")));
+    expect(block).not.toMatch(/truncate|clamp|ellipsis|nowrap|overflow|height|<details|hidden/i);
+    answering(answerOf([ROOFTOP]));
+    expect(await ask("rooftop tonight")).not.toContain("good-to-know");
+  });
+
   it("a card with no check time says Not checked", async () => {
     answering(answerOf([{ ...ROOFTOP, freshness: undefined }]));
     const [c] = cardsOf(await ask("rooftop tonight"));

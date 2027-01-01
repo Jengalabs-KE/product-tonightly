@@ -128,8 +128,8 @@ interface AnswerBase {
 }
 
 export type AskAnswer =
-  | (AnswerBase & { kind: "options"; intro: string; options: AskOption[]; notes: string[]; searched?: string; leftOut?: string; followUps: string[] })
-  | (AnswerBase & { kind: "no_results"; message: string; closest: AskOption[]; notes: string[]; searched?: string; followUps: string[];
+  | (AnswerBase & { kind: "options"; intro: string; options: AskOption[]; notes: string[]; /** Quiet lines under the list, from the API. */ goodToKnow?: string[]; searched?: string; leftOut?: string; followUps: string[] })
+  | (AnswerBase & { kind: "no_results"; message: string; closest: AskOption[]; notes: string[]; /** Quiet lines under the list, from the API. */ goodToKnow?: string[]; searched?: string; followUps: string[];
       /** This person's own saved food needs, when they are why nothing is left. Shown to them alone. */
       savedNeeds?: string[];
       /** Places that may fit but do not list a diet asked for. Never shown as a fit. */
@@ -244,9 +244,9 @@ export function readAnswer(v: unknown): AskAnswer | null {
   const runId = a.runId;
   switch (a.kind) {
     case "options":
-      return { runId, kind: "options", intro: isStr(a.intro) ? a.intro : "", options: options(a.options), notes: strs(a.notes), searched: isStr(a.searched) ? a.searched : undefined, leftOut: isStr(a.leftOut) ? a.leftOut : undefined, followUps: strs(a.followUps) };
+      return { runId, kind: "options", intro: isStr(a.intro) ? a.intro : "", options: options(a.options), notes: strs(a.notes), goodToKnow: strs(a.goodToKnow), searched: isStr(a.searched) ? a.searched : undefined, leftOut: isStr(a.leftOut) ? a.leftOut : undefined, followUps: strs(a.followUps) };
     case "no_results":
-      return { runId, kind: "no_results", message: isStr(a.message) ? a.message : "", closest: options(a.closest), notes: strs(a.notes), searched: isStr(a.searched) ? a.searched : undefined, followUps: strs(a.followUps), ...(strs(a.savedNeeds).length ? { savedNeeds: strs(a.savedNeeds) } : {}), ...(options(a.toCheck).length ? { toCheck: options(a.toCheck) } : {}) };
+      return { runId, kind: "no_results", message: isStr(a.message) ? a.message : "", closest: options(a.closest), notes: strs(a.notes), goodToKnow: strs(a.goodToKnow), searched: isStr(a.searched) ? a.searched : undefined, followUps: strs(a.followUps), ...(strs(a.savedNeeds).length ? { savedNeeds: strs(a.savedNeeds) } : {}), ...(options(a.toCheck).length ? { toCheck: options(a.toCheck) } : {}) };
     case "clarify":
       return isStr(a.question) ? { runId, kind: "clarify", question: a.question, buttons: strs(a.buttons) } : null;
     case "off_topic":

@@ -48,16 +48,20 @@ function wellFormed(e: AskStreamEvent): boolean {
   }
 }
 
+const lines = (v: unknown): string[] => (Array.isArray(v) ? v.filter((l): l is string => typeof l === "string") : []);
+
 /**
  * B04's finder answer calls its ID `requestId` and may leave out the lists the screens read. Fill
  * those in, so an answer passed through as B04 builds it is shown, not dropped or crashed on.
  */
 function normalise(e: AskStreamEvent): AskStreamEvent {
+  if (e.type === "options") return { ...e, goodToKnow: lines(e.goodToKnow) };
   if (e.type !== "answer" || !e.answer || typeof e.answer !== "object") return e;
   const a = { ...(e.answer as unknown as Record<string, unknown>) };
   if (typeof a.runId !== "string" && typeof a.requestId === "string") a.runId = a.requestId;
   if (a.kind === "options" || a.kind === "no_results") {
     if (!Array.isArray(a.notes)) a.notes = [];
+    a.goodToKnow = lines(a.goodToKnow);
     if (typeof a.feedback !== "string") a.feedback = COPY.feedback;
     if (!Array.isArray(a.followUps)) a.followUps = [];
   }

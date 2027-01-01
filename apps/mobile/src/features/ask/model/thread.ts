@@ -20,6 +20,8 @@ export interface Turn {
   /** Whether a live web search ran (for the "Searching the web" row and the caps line). */
   usedWeb: boolean;
   options: AskOption[];
+  /** The quiet lines under the list, also when the answer was cut short. */
+  goodToKnow?: string[];
   answer?: AskAnswer;
   error?: string;
   /** Why it failed, so each failure has its own state (offline, error, slow, cut). */
@@ -105,7 +107,7 @@ export function threadReducer(t: Thread, a: ThreadAction): Thread {
         // The final answer is the record: its options replace what streamed (same records, final order).
         const final = answer.kind === "options" ? answer.options : answer.kind === "no_results" ? [...(answer.toCheck ?? []), ...answer.closest] : null;
         if (t.turns.find((x) => x.id === a.id)?.status !== "streaming") return t;
-        return { ...patch(t, a.id, (x) => ({ ...x, status: "done", searching: null, answer: final ? { ...answer, followUps: (answer as { followUps?: string[] }).followUps ?? [] } as AskAnswer : answer, options: final ? merge([], final) : x.options })), quota: goodQuota(e.quota) ? e.quota : t.quota };
+        return { ...patch(t, a.id, (x) => ({ ...x, status: "done", searching: null, answer: final ? { ...answer, followUps: (answer as { followUps?: string[] }).followUps ?? [] } as AskAnswer : answer, options: final ? merge([], final) : x.options, goodToKnow: (answer as { goodToKnow?: string[] }).goodToKnow })), quota: goodQuota(e.quota) ? e.quota : t.quota };
       }
       return patch(t, a.id, (x) => {
         if (x.status !== "streaming") return x;
@@ -113,7 +115,7 @@ export function threadReducer(t: Thread, a: ThreadAction): Thread {
           case "heard": return { ...x, text: e.text };
           case "understood": return { ...x, understood: e.summary };
           case "searching": return { ...x, searching: { step: e.step, detail: e.detail }, usedWeb: x.usedWeb || e.step === "web" };
-          case "options": return { ...x, options: merge(x.options, e.options) };
+          case "options": return { ...x, options: merge(x.options, e.options), goodToKnow: [...new Set([...(x.goodToKnow ?? []), ...(e.goodToKnow ?? [])])] };
           case "error": return { ...x, status: "failed", searching: null, error: e.message, failure: "error" };
         }
       });

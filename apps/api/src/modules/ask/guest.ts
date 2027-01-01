@@ -14,11 +14,14 @@ import { ruleTopic } from "../../../../../services/agents/src/finder/level1";
 import { searchable } from "../../../../../services/agents/src/finder/rules";
 import type { Deps } from "../../deps";
 import {
+  COPY,
   DEFAULT_TAGS,
   Finder,
   AuditLog,
   NAIROBI,
   ruleParse,
+  asksInSwahili,
+  goodToKnow,
   type FinderAnswer, type FinderOption,
   type ModelProvider,
   type StructuredQuery,
@@ -63,8 +66,8 @@ const pickOf = (o: FinderOption) => ({
   cautions: o.cautions,
 });
 
-const hubOnly = (os: FinderOption[]) =>
-  os.filter((o) => o.origin === "database" && /^[0-9a-f-]{36}$/i.test(o.refId)).slice(0, 5).map(pickOf);
+const hubOptions = (os: FinderOption[]) => os.filter((o) => o.origin === "database" && /^[0-9a-f-]{36}$/i.test(o.refId)).slice(0, 5);
+const hubOnly = (os: FinderOption[]) => hubOptions(os).map(pickOf);
 
 /** Nothing fits the guest's question: the closest, or the places to check for a food need, never "there is none". */
 export function guestNothing(answer: FinderAnswer, where: string): { message: string; picks: ReturnType<typeof pickOf>[] } {
@@ -133,9 +136,16 @@ export async function askForPlan(deps: Deps, setting: PlanSetting, question: str
     ),
   );
 
+  // The way home is said also when it was asked for together with a place.
+  /** The lines under the picks, from the picks that are shown. */
+  const under = (shown: FinderOption[]) => {
+    const lines = goodToKnow(shown, "notes" in answer ? answer.notes : [], asksInSwahili(question));
+    return lines.length ? { goodToKnow: lines } : {};
+  };
+  const ride = "notes" in answer && answer.notes.includes(COPY.goingHome) ? ` ${COPY.goingHome}` : "";
   if (answer.kind === "options") {
     const picks = hubOnly(answer.options);
-    if (picks.length > 0) return { kind: "picks", message: answer.intro, picks };
+    if (picks.length > 0) return { kind: "picks", message: `${answer.intro}${ride}`, picks, ...under(hubOptions(answer.options)) };
   }
   if (answer.kind === "options" || answer.kind === "no_results") {
     const where = area ? ` around ${area}` : "";
@@ -143,7 +153,7 @@ export async function askForPlan(deps: Deps, setting: PlanSetting, question: str
     const from = setting.start ?? (setting.date ? new Date(`${setting.date}T18:00:00+03:00`) : now);
     const hidden = area ? await rt.catalog.hiddenArea([area], { from, to: setting.end ?? from }) : undefined;
     const none = guestNothing(answer, where);
-    return { kind: "nothing", message: hidden ? hidden.sentence : none.message, picks: none.picks };
+    return { kind: "nothing", message: `${hidden ? hidden.sentence : none.message}${ride}`, picks: none.picks, ...under(answer.kind === "no_results" ? [...(answer.toCheck ?? []), ...answer.closest].filter((o) => none.picks.some((p) => p.refId === o.refId)) : []) };
   }
   if (answer.kind === "off_topic" || answer.kind === "refused") return { kind: "refused", message: answer.message, picks: [] };
   return { kind: "unsure", message: UNSURE, picks: [] };

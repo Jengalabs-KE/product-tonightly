@@ -78,6 +78,8 @@ export type AskAnswer =
       options: AskOption[];
       /** Honest notes: "You have used today's live web searches, so these come from what we already know." */
       notes: string[];
+      /** The quiet lines under the list, from the server: 18 and over with a ride home, and an allergy. Shown whole. */
+      goodToKnow?: string[];
       feedback: string;
       /** "Searched our places and 2 venue sites · 4s". Proposed addition. */
       searched?: string;
@@ -87,7 +89,7 @@ export type AskAnswer =
       followUps: string[];
       followUp?: { via: "push" | "whatsapp"; notice: string };
     })
-  | (Base & { kind: "no_results"; message: string; closest: AskOption[]; notes: string[]; offerAlert: true; feedback: string; followUps: string[];
+  | (Base & { kind: "no_results"; message: string; closest: AskOption[]; notes: string[]; goodToKnow?: string[]; offerAlert: true; feedback: string; followUps: string[];
       /** This person's own saved food needs, when they are why nothing is left. Shown to them alone. */
       savedNeeds?: string[];
       /** Places that may fit but do not list a diet asked for. Never shown as a fit. */
@@ -125,7 +127,7 @@ export type AskStreamEvent =
   | { type: "heard"; text: string }
   | { type: "understood"; summary: string[] }
   | { type: "searching"; step: "ours" | "web"; detail?: string }
-  | { type: "options"; level: 1 | 2 | 3; options: AskOption[] }
+  | { type: "options"; level: 1 | 2 | 3; options: AskOption[]; goodToKnow?: string[] }
   | { type: "answer"; answer: AskAnswer; quota: AskQuota }
   /** `consent_needed`: the server has a no to Tilly from this person. The page asks again; nothing broke. */
   | { type: "error"; message: string; code?: "consent_needed" };

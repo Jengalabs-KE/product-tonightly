@@ -19,7 +19,7 @@ import { SessionStore } from "@/src/shell/session";
 import { ShellProvider, type ShellDeps } from "@/src/shell/Shell";
 import { fakeApi } from "@/src/shell/__tests__/fakeApi";
 import type { AskOption } from "../model/contract";
-import type { Turn } from "../model/thread";
+import { EMPTY_THREAD, threadReducer, type Turn } from "../model/thread";
 import type { PosterPort } from "../poster/posterPort";
 
 process.env.EXPO_PUBLIC_TILLY_FAST = "1";
@@ -200,5 +200,29 @@ describe("M8-08: turns arrive and the header cross-fades", () => {
     await waitFor(() => expect(screen.queryByTestId("ask-question")).toBeNull());
     expect(screen.getByText("Your going-out concierge")).toBeTruthy();
     expect(document.querySelectorAll('[data-appear="turn"]')).toHaveLength(2);
+  });
+});
+
+describe("the quiet lines under a list", () => {
+  const lines = ["18 and over. If you've been drinking, get a ride home. Use a made-up ride app, a taxi, or a lift.", "Allergic to something? Tell the place before you order."];
+  const many = Array.from({ length: 9 }, (_, i) => ({ ...option, refId: `r${i}`, title: `Made-up Terrace ${i}` }));
+  it.each([["a results page", { first: true }], ["a chat, with the rest behind Show more", { first: false, chat: true }]])("stand once, whole, after the last card: %s", (_n, o) => {
+    render(view(turn({ status: "done", options: many, goodToKnow: lines, answer: { kind: "options", runId: "r", levelReached: 1, cached: false, intro: "Here.", options: many, notes: [], goodToKnow: lines, feedback: "Wrong?", followUps: [] } }), o));
+    const cards = screen.getAllByText(/^Made-up Terrace/);
+    for (const l of lines) {
+      const el = screen.getByText(l);
+      expect(cards.at(-1)!.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // No limit on its lines, so large letters or a small screen make it longer, never shorter.
+      const css = getComputedStyle(el);
+      expect(css.getPropertyValue("-webkit-line-clamp")).toBe("");
+      expect([css.whiteSpace, css.textOverflow, css.overflow, css.maxHeight].join(" ")).not.toMatch(/nowrap|ellipsis|hidden/);
+    }
+  });
+  it("stay when the answer is cut short, and come from the early cards", () => {
+    let t = threadReducer(EMPTY_THREAD, { type: "start", id: "t1", text: "bar", mode: "text" });
+    t = threadReducer(t, { type: "event", id: "t1", event: { type: "options", level: 1, options: [{ ...option, category: "drinks" }], goodToKnow: lines } });
+    t = threadReducer(t, { type: "stop", id: "t1" });
+    render(view(t.turns[0]!));
+    expect(screen.getByText(lines[0]!)).toBeTruthy();
   });
 });

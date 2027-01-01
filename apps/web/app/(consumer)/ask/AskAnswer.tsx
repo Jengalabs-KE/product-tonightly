@@ -29,16 +29,17 @@ function shape(answer: Answer, now: Date) {
         check: [],
         closest: false,
         notes: answer.notes,
+        under: answer.goodToKnow ?? [],
         searched: answer.searched ?? null,
         leftOut: answer.leftOut ?? null,
       };
     }
     case "no_results":
-      return { words: answer.message, cards: toCards(answer.closest, now), check: toCards(answer.toCheck ?? [], now), closest: true, notes: answer.notes, searched: answer.searched ?? null, leftOut: null };
+      return { words: answer.message, cards: toCards(answer.closest, now), check: toCards(answer.toCheck ?? [], now), closest: true, notes: answer.notes, under: answer.goodToKnow ?? [], searched: answer.searched ?? null, leftOut: null };
     case "clarify":
-      return { words: answer.question, cards: [], check: [], closest: false, notes: [], searched: null, leftOut: null };
+      return { words: answer.question, cards: [], check: [], closest: false, notes: [], under: [], searched: null, leftOut: null };
     default:
-      return { words: answer.message, cards: [], check: [], closest: false, notes: [], searched: null, leftOut: null };
+      return { words: answer.message, cards: [], check: [], closest: false, notes: [], under: [], searched: null, leftOut: null };
   }
 }
 
@@ -113,6 +114,13 @@ export function AskAnswerView({ result, now, who, ended = false, avatar, onSignI
             {rest.map((c) => <AskCard key={c.id} card={c} />)}
           </div>
         </section>
+      ) : null}
+
+      {/* Once per answer, whole, right under the list: 18 and over with a ride home, and an allergy. */}
+      {view && view.under.length && (pick || check.length) ? (
+        <div className="c-narrow" style={{ marginTop: "1.5rem" }} data-testid="good-to-know">
+          {view.under.map((l) => <Text key={l} variant="caption" color="muted" as="p">{l}</Text>)}
+        </div>
       ) : null}
 
       {view && (view.searched || view.leftOut) ? (

@@ -38,7 +38,7 @@ WhatsApp service builds now and did not before; the file left out of the build i
 
 ## Findings
 
-1. **Minor, main too**, `CLAUDE.md:27` (rule 11). The short command that sessions run before a push does not pick the
+1. **Minor, main too**, the repository's rules file, rule 11 (line 27). The short command that sessions run before a push does not pick the
    tests package. Trigger: put the old name in one phone screen; the command picks only the phone app and the notify
    service, so `tests/unit` does not run. Root `pnpm test` does show it. The hand-over says the same of `check.yml`
    (its row 1), but not of this command.
@@ -118,7 +118,7 @@ Verdict: yes, it may land.
 | --- | --- | --- | --- |
 | pxunit1 round 1, #4 (main too) | `.review/pxunit1-r1.md`; packages/ranking/src/engine/nightlife.ts:67 | The drinks-offer rule goes by a list of words. An offer that names a cocktail or a beer brand, or one from a bar filed under food, is not seen. Fix before "Infrequent" is chosen: add the names, and read the subcategory too. | minor |
 | pxunit1 round 1, #5 (main too) | `.review/pxunit1-r1.md`; apps/web/app/(consumer)/events/page.tsx:40; apps/mobile/src/features/explore/TomorrowScreen.tsx:35 | The two plain event lists look only at the main category, so a club night filed under "events" shows by default. Fix: use the shared `isNightlife` rule in these two lists when nothing is asked for. | minor |
-| pxunit1 round 1, #1 (main too) | `.review/pxunit1-r1.md`; CLAUDE.md:27 | The short command before a push does not run tests/unit when a screen changes. Fix: add "and always `pnpm test:unit`" to rule 11. | minor |
+| pxunit1 round 1, #1 (main too) | `.review/pxunit1-r1.md`; the repository's rules file, rule 11 (line 27) | The short command before a push does not run tests/unit when a screen changes. Fix: add "and always `pnpm test:unit`" to rule 11. | minor |
 | pxunit1 round 1, #3 (main too) | `.review/pxunit1-r1.md`; tests/unit/store-age-rating.test.ts:13 | The word list misses "drink", "alcohol", "pub" and "bars", and the shared screen packages are not read. Fix: add the words, then the files they find. | minor |
 | pxunit1 round 1, #2 | `.review/pxunit1-r1.md`; .handover/pxunit1.md | The list of test files that no run takes misses seven shell tests in infra and six page scripts. Fix: add them. | minor |
 | pxunit1 round 1, #6 (main too) | `.review/pxunit1-r1.md`; docs/product/27-store-age-rating.md:115, :125 | Three small wordings: the test for the third list, events at a bar a person often goes to, and no row for New plan. | minor |

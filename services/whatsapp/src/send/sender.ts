@@ -1,5 +1,5 @@
 import type { CostMeter, BillingCategory } from '../cost/meter.js';
-import type { ConsentLog } from '../privacy/consent.js';
+import type { ConsentKind, ConsentLog } from '../privacy/consent.js';
 import type { PhoneHash } from '../privacy/hash.js';
 import type { OptOutList } from '../privacy/optout.js';
 import type { ContactVault } from '../privacy/vault.js';
@@ -33,6 +33,8 @@ export interface SendOptions {
 }
 
 export type SendFailure =
+  /** Another venue on this number switched off and that is still to be carried out. It may go after that. */
+  | 'later'
   | 'opted_out'
   | 'no_contact'
   | 'window_closed'
@@ -123,6 +125,9 @@ export class MemorySendKeys implements SendKeyStore {
   }
 }
 
+/** What a message to a person needs their yes for. Venue talk and poster questions have consents of their own. */
+export type PersonKind = Extract<ConsentKind, 'wa_plan_updates' | 'wa_marketing'>;
+
 export interface SenderDeps {
   transport: GraphTransport;
   /** The people number. */
@@ -144,6 +149,19 @@ export interface SenderDeps {
   vault: ContactVault;
   optOut: OptOutList;
   consent: ConsentLog;
+  /**
+   * Does the person behind this number say no in their own settings, now? Asked before every try, because a no given
+   * in the app reaches `consent` later, by a job. `plain`: a message with no template, which may be the answer to
+   * something they just wrote. When it can not be asked, it throws and nothing is sent. Missing: `consent` decides alone.
+   */
+  personSaysNo?: (to: PhoneHash, kind: PersonKind, plain: boolean) => Promise<boolean>;
+  /**
+   * Is there a no that was given but not carried out yet: a STOP that came in and is still to be handled, an account
+   * that is gone, a venue that switched off on its page? Asked before every try of every message, on both lines, but
+   * for the one answer to STOP. `plain`: as above. When it can not be asked, it throws and nothing is sent.
+   * 'later': the no is another venue's on this number, so the message is only held until it is carried out.
+   */
+  noWaits?: (to: PhoneHash, line: Line, plain: boolean) => Promise<boolean | 'later'>;
   logger: Logger;
   maxAttempts?: number;
   baseBackoffMs?: number;
@@ -155,7 +173,7 @@ export interface SenderDeps {
 /**
  * The only way a message leaves this service. Before every send it checks, in order:
  * opt-out, contact, message shape, 24-hour window (free-form) or consent (templates),
- * daily budget, rate limits. Then it sends with retry on temporary errors and tracks status.
+ * daily budget, rate limits, a no that still waits (`noWaits`) and the person's own setting (`personSaysNo`). Then it sends with retry on temporary errors and tracks status.
  */
 export class Sender {
   private readonly maxAttempts: number;
@@ -256,10 +274,16 @@ export class Sender {
     let lastDetail = '';
     while (attempts < this.maxAttempts) {
       // A STOP or a consent withdrawal can land while we wait for the limiter or a retry: check again.
-      const stillAllowed = this.stillAllowed(to, message, opts);
-      if (stillAllowed) {
+      let refused: SendFailure | null;
+      try {
+        refused = await this.refusedNow(to, message, opts);
+      } catch (e) {
         this.d.meter.release(spend.reservation);
-        return fail(stillAllowed, 'recipient opted out while the message was waiting', attempts);
+        throw e;
+      }
+      if (refused) {
+        this.d.meter.release(spend.reservation);
+        return fail(refused, 'the recipient says no, or opted out while the message was waiting', attempts);
       }
       attempts++;
       let status = 0;
@@ -317,10 +341,24 @@ export class Sender {
     return fail('api_error', lastDetail, attempts, lastCode);
   }
 
-  private stillAllowed(to: PhoneHash, message: OutboundMessage, opts: SendOptions): SendFailure | null {
+  private async refusedNow(to: PhoneHash, message: OutboundMessage, opts: SendOptions): Promise<SendFailure | null> {
+    const plain = message.type !== 'template';
+    const waits = !opts.allowOptedOut && this.d.noWaits ? await this.d.noWaits(to, opts.line ?? 'people', plain) : false;
+    if (waits) return waits === 'later' ? 'later' : 'opted_out';
+    const kind = this.personKind(message, opts);
+    if (kind && this.d.personSaysNo && (await this.d.personSaysNo(to, kind, plain))) return 'no_consent';
+    // After the wait for that answer, so nothing that came in meanwhile is missed.
     if (this.d.optOut.has(to) && !opts.allowOptedOut) return 'opted_out';
     if (message.type === 'template' && !this.d.consent.has(to, TEMPLATES[message.name].needs)) return 'no_consent';
     return null;
+  }
+
+  /** The yes this message needs from the person. None for venue talk, and for the answers STOP and a claim code always get. */
+  private personKind(message: OutboundMessage, opts: SendOptions): PersonKind | null {
+    if (opts.line === 'venue' || opts.allowOptedOut) return null;
+    if (message.type !== 'template') return 'wa_plan_updates';
+    const { needs } = TEMPLATES[message.name];
+    return needs === 'wa_plan_updates' || needs === 'wa_marketing' ? needs : null;
   }
 
   /** Link variables may point only to our own sites (and maps for directions). */

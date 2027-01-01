@@ -1,7 +1,7 @@
 import type { ConsentType } from "@tonightly/contracts";
 import type { z } from "zod";
 import type { Tx } from "../../lib/db";
-import { enqueueWhatsapp } from "../whatsapp/enqueue";
+import { tellWhatsapp } from "../whatsapp/enqueue";
 
 type ConsentTypeT = z.infer<typeof ConsentType>;
 
@@ -53,11 +53,11 @@ export async function clearAfterNo(tx: Tx, userId: string, type: ConsentTypeT, n
       return;
     case "microphone":
       return dropVoiceNotes(tx, userId);
-    // The gateway keeps the number and its own yes, so it is told in this same transaction.
+    // The gateway keeps the number and its own yes, so it is told in this same transaction (where WhatsApp was ever on).
     case "whatsapp_reminders":
-      return enqueueWhatsapp(tx, { name: "contact_off", userId, noticeVersion });
+      return tellWhatsapp(tx, { name: "contact_off", userId, noticeVersion });
     case "marketing":
-      return enqueueWhatsapp(tx, { name: "marketing_off", userId, noticeVersion });
+      return tellWhatsapp(tx, { name: "marketing_off", userId, noticeVersion });
     default:
   }
 }

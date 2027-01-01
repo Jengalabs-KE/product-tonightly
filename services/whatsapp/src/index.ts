@@ -1,5 +1,5 @@
 /** What the API (apps/api/src/modules/whatsapp) uses from the gateway. */
-export { Gateway, type GatewayDeps, type WebhookResult } from './gateway.js';
+export { type Forget, Gateway, type GatewayDeps, type WebhookResult } from './gateway.js';
 export { type GatewayConfig, loadConfig, testConfig } from './config.js';
 export type { ClaimCheck, ClaimClient } from './clients/claims.js';
 export type { DiscoveryQueueClient, PosterCandidate } from './clients/discovery.js';
@@ -9,7 +9,7 @@ export type { BookingRequestInput, BookingRequestResult, VenueOptInInput } from 
 export { RefusedError } from './flows/venue.js';
 export type { MemberNotice, NotifyResult } from './flows/notify.js';
 export type { Vote } from './flows/payloads.js';
-export { classify } from './flows/scope-guard.js';
+export { asksToStop, classify } from './flows/scope-guard.js';
 export type { ConsentKind } from './privacy/consent.js';
 export { memberRefFor, type PhoneHash, PhoneHasher } from './privacy/hash.js';
 export { sentNoEarlier } from './privacy/optout.js';
@@ -19,6 +19,7 @@ export { FakeGraph, FetchTransport, type GraphTransport } from './send/transport
 export type { Line } from './send/windows.js';
 export type { MediaStore } from './store/media.js';
 export { type Change, diffSnapshots, emptySnapshot, SNAPSHOT_KINDS, type Snapshot, type SnapshotKind } from './store/snapshot.js';
+export { NOTICE_VERSIONS } from './templates/copy.js';
 export { TEMPLATES, type TemplateName, templateSubmission } from './templates/catalogue.js';
 export { parseWebhook, PayloadError, type InboundEvent } from './webhook/parse.js';
 export { signBody, verifySignature, verifySubscription } from './webhook/verify.js';
@@ -28,5 +29,5 @@ export type { Logger } from './util/logger.js';
 export { encodePayload, type Payload } from './flows/payloads.js';
 export { FakeClock } from './util/clock.js';
 export { checkParam } from './templates/catalogue.js';
-export { isRetryableGraphCode, sentMessageId } from './send/sender.js';
+export { isRetryableGraphCode, type PersonKind, sentMessageId } from './send/sender.js';
 export { KES_PER_USD } from './cost/rates.js';

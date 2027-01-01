@@ -3,7 +3,8 @@
  *
  * Deletion: the request marks the account (`users.deleted_at`, DELETION_GRACE_DAYS ahead), records a
  * `data_requests` row and signs the person out on every other device; the asking session can undo for
- * UNDO_MINUTES, and signing in again works for the rest of the grace days. The nightly `system.retention_sweep` job then runs `private.delete_account` (B08), which
+ * UNDO_MINUTES, and signing in again works for the rest of the grace days. Asking is also a no to WhatsApp
+ * (consents/deletion.ts): it stays off if the person keeps the account, until they turn it on again. The nightly `system.retention_sweep` job then runs `private.delete_account` (B08), which
  * removes the account and everything that names it, keeps Takes only as "former user" if the person
  * asked, and leaves no raw identifier behind.
  *
@@ -18,6 +19,7 @@ import { ApiError } from "../../lib/errors";
 import { DELETION_GRACE_DAYS, type DeletionStatus, type PrivacyRouteName } from "./contract";
 import type { PrivacyCtx } from "./binder";
 import { lockAnsweredParties, sendHeldPartyNews } from "../parties/jobs";
+import { noByDeletion } from "../consents/deletion";
 import { retrying } from "../consents/retry";
 import { queueOrganiserGone } from "../plans/organiser-gone";
 import { buildZip } from "./zip";
@@ -163,7 +165,9 @@ export const privacyHandlers: PrivacyHandlers = {
 
   requestAccountDeletion: async ({ deps, user, body }) => {
     const { keepTakes } = body as { confirm: "DELETE"; keepTakes: boolean };
-    return deps.db.service(user.userId, async (tx) => {
+    return retrying(() => deps.db.service(user.userId, async (tx) => {
+      // It is a no to WhatsApp too, from now on. Its lock comes before the account's.
+      await noByDeletion(tx, user.userId);
       const [u] = await tx<{ deletedAt: Date | null }[]>`select deleted_at from public.users where id = ${user.userId} for update`;
       if (!u) throw new ApiError(401, "session_ended", "This account no longer exists.");
       // Asked twice: the first date stands (the database refuses to push a deletion back).
@@ -188,12 +192,18 @@ export const privacyHandlers: PrivacyHandlers = {
       await queueOrganiserGone(tx);
       await tx`select private.log('account_deletion_requested', 'users', ${user.userId}, ${tx.json({ keep_takes: keepTakes })})`;
       return readStatus(tx, user.userId);
-    });
+    }));
   },
 
   cancelAccountDeletion: async ({ deps, user }) =>
     // Again when the database broke a deadlock with somebody at one of their parties. Nothing was written.
     retrying(() => deps.db.service(user.userId, async (tx) => {
+      // WhatsApp stays off after a deletion that is taken back. The no was saved with the request; one made before
+      // that was so gets it now.
+      const [asked] = await tx<{ at: Date }[]>`
+        select created_at as at from public.data_requests
+         where user_id = ${user.userId} and type = 'delete' and status in ('received', 'in_progress') order by created_at desc limit 1`;
+      if (asked) await noByDeletion(tx, user.userId, asked.at);
       // Before the account row, as whoever answers or decides at a party does.
       await lockAnsweredParties(tx, user.userId);
       const [u] = await tx<{ deletedAt: Date | null; due: boolean; askedAt: Date | null }[]>`

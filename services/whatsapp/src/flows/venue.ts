@@ -131,7 +131,7 @@ function offSince(stopSentAt: Date | undefined, now: Date): Date {
  * requests and plan messages alike, and no consent is recorded. The venue is kept as one that said
  * STOP, so its START turns booking requests on.
  */
-export function registerStoppedVenue(ctx: FlowContext, input: VenueOptInInput): VenueRecord {
+export async function registerStoppedVenue(ctx: FlowContext, input: VenueOptInInput): Promise<VenueRecord> {
   const now = ctx.clock.now();
   const paused = ctx.venues.get(input.venueId)?.paused;
   const phoneHash = ctx.hasher.hash(input.phone);
@@ -149,6 +149,8 @@ export function registerStoppedVenue(ctx: FlowContext, input: VenueOptInInput): 
     ...(paused ? { paused: true } : {}),
   };
   ctx.venues.upsert(rec);
+  // It is off from here on, so a request that is still open at the number it leaves ends, too.
+  await tellClosed(ctx, closeOpen(ctx, (b) => b.venueId === rec.venueId));
   return rec;
 }
 
@@ -256,6 +258,14 @@ async function requestBookingOnce(ctx: FlowContext, input: BookingRequestInput):
     await ctx.tilly.bookingEvent({ type: 'needs_human', bookingId: b.bookingId, at: now, reason: 'request may have gone out before a restart; check with the venue' });
     return { route: 'refused', reason: 'already_open' };
   }
+  if (!r.ok && r.reason === 'later') {
+    // Another venue on this number just switched off. This one is still on: the request goes as soon as that is done.
+    b.state = 'queued';
+    b.sendAt = now;
+    ctx.bookings.put(b);
+    await ctx.tilly.bookingEvent({ type: 'request_queued', bookingId: b.bookingId, at: now, sendAt: now });
+    return { route: 'queued', bookingId: b.bookingId, sendAt: now };
+  }
   if (!sentId) {
     ctx.logger.warn('booking.request_failed', { bookingId: input.bookingId, reason: r.ok ? 'unknown' : r.reason });
     const link = fallback();
@@ -328,6 +338,10 @@ async function sendQueued(ctx: FlowContext, b: BookingRequest, now: Date): Promi
     await handOver(ctx, b, 'queued request may have gone out before a restart; check with the venue');
     return;
   }
+  if (!r.ok && r.reason === 'later') {
+    b.state = 'queued'; // held for another venue's off on this number: the next tick tries again
+    return;
+  }
   if (!sentId) {
     b.state = 'closed';
     b.lastActivityAt = now;
@@ -370,9 +384,15 @@ export function deepLink(input: Pick<BookingRequestInput, 'venuePublicPhone' | '
  * `closing` is the one thank-you that ends a booking (confirmed, declined, closed): it may go
  * out even at the cap, so the venue always gets the booking code.
  */
-async function sendToVenue(ctx: FlowContext, b: BookingRequest, msg: OutboundMessage, purpose: string, closing = false, asks?: Date): Promise<SendResult | null> {
+async function sendToVenue(ctx: FlowContext, b: BookingRequest, msg: OutboundMessage, purpose: string, closing = false, asks?: Date, again = false): Promise<SendResult | null> {
   if (!closing && b.messagesToVenue >= BOOKING_RULES.maxMessagesPerBooking) {
     await handOver(ctx, b, 'message cap per booking reached');
+    return null;
+  }
+  // What already waits goes first.
+  const wait = () => void (b.later ??= []).push({ msg, purpose, closing, ...(asks ? { asks: asks.getTime() } : {}) });
+  if (b.later?.length && !again) {
+    wait();
     return null;
   }
   const r = await ctx.sender.send(b.venueHash, msg, { purpose, bookingId: b.bookingId, planId: b.planId, essential: true, idempotencyKey: `bk:${b.bookingId}:${purpose}:${b.messagesToVenue}`, line: 'venue' });
@@ -384,7 +404,24 @@ async function sendToVenue(ctx: FlowContext, b: BookingRequest, msg: OutboundMes
     // A message already sent by a unit of work that was retried counts as sent.
     if (!r.ok) return { ok: true, messageId: sentId, costUsd: 0, attempts: 0 };
   }
+  // Held for another venue's off on this number: kept with the booking. The follow-up has a timer that tries again.
+  if (!again && !r.ok && r.reason === 'later' && purpose !== 'booking_followup') wait();
   return r;
+}
+
+/** Sends what waited for another venue's off, in its order. Nothing goes to a venue that is off itself, or after the night. */
+async function sendWaiting(ctx: FlowContext, b: BookingRequest, now: Date): Promise<void> {
+  while (b.later?.length) {
+    const { msg, purpose, closing, asks } = b.later[0]!;
+    const over = b.slot < now || !ctx.venues.get(b.venueId)?.optedIn || ctx.optOut.has(b.venueHash);
+    if (!over && msg.type === 'template' && !inSendingHours(now, ctx.cfg.timeZone)) return;
+    if (!over && (closing || !isFinal(b))) {
+      const r = await sendToVenue(ctx, b, msg, purpose, closing, asks !== undefined ? new Date(asks) : undefined, true);
+      if (r && !r.ok && r.reason === 'later') return;
+    }
+    b.later.shift();
+  }
+  delete b.later;
 }
 
 async function handOver(ctx: FlowContext, b: BookingRequest, reason: string): Promise<void> {
@@ -607,6 +644,29 @@ function laterStop(venue: VenueRecord, at: Date): Date {
   return venue.revokedBy === 'stop' && venue.revokedAt && venue.revokedAt > at ? venue.revokedAt : at;
 }
 
+/** Ends the open requests a no is about: no reminder and no closing words go for them any more, nor what was held back, also after a START. */
+function closeOpen(ctx: FlowContext, about: (b: BookingRequest) => boolean): BookingRequest[] {
+  for (const b of ctx.bookings.all().filter(about)) delete b.later;
+  const closed = ctx.bookings.open().filter(about);
+  for (const b of closed) {
+    b.state = 'closed';
+    b.lastActivityAt = ctx.clock.now();
+  }
+  return closed;
+}
+
+/** Tilly hears of requests that ended although their venue was off, or has left the number. */
+async function tellClosed(ctx: FlowContext, closed: BookingRequest[]): Promise<void> {
+  for (const venueId of new Set(closed.map((b) => b.venueId))) {
+    await ctx.tilly.bookingEvent({ type: 'venue_opted_out', venueId, at: ctx.clock.now(), closedBookings: closed.filter((b) => b.venueId === venueId).map((b) => b.bookingId) });
+  }
+}
+
+/** A STOP ends every request that is open at the number it came from, also one of a venue that has left the number. */
+export async function closeAtNumber(ctx: FlowContext, who: PhoneHash): Promise<void> {
+  await tellClosed(ctx, closeOpen(ctx, (b) => b.venueHash === who));
+}
+
 async function venueStop(ctx: FlowContext, venue: VenueRecord, sentAt: Date, reply: (body: string) => Promise<SendResult>): Promise<void> {
   const now = ctx.clock.now();
   venue.optedIn = false;
@@ -618,40 +678,48 @@ async function venueStop(ctx: FlowContext, venue: VenueRecord, sentAt: Date, rep
   ctx.venues.upsert(venue);
   ctx.optOut.add(venue.phoneHash, sentAt);
   ctx.consent.record({ subject: venue.phoneHash, kind: 'venue_booking_requests', granted: false, source: 'whatsapp_reply', noticeVersion: NOTICE_VERSIONS.stop, at: now });
-  const closed: string[] = [];
-  for (const b of ctx.bookings.open().filter((x) => x.venueHash === venue.phoneHash)) {
-    b.state = 'closed';
-    b.lastActivityAt = now;
-    closed.push(b.bookingId);
-  }
+  // The venue's own requests as well as the number's: one may be open at a number the venue has left since.
+  const closed = closeOpen(ctx, (b) => b.venueId === venue.venueId || b.venueHash === venue.phoneHash).map((b) => b.bookingId);
+  await stopOthers(ctx, venue, sentAt);
   await reply(copy.venueStopped);
   await ctx.tilly.bookingEvent({ type: 'venue_opted_out', venueId: venue.venueId, at: now, closedBookings: closed });
+}
+
+/** A STOP is the number's: every other venue on it is marked as stopped, too. */
+async function stopOthers(ctx: FlowContext, venue: VenueRecord, sentAt: Date): Promise<void> {
+  for (const v of ctx.venues.all()) if (v.phoneHash === venue.phoneHash && v.venueId !== venue.venueId) await venueOptOut(ctx, v, 'whatsapp_stop', sentAt);
+  ctx.venues.upsert(ctx.venues.get(venue.venueId) ?? venue); // it still speaks for the number
+}
+
+/** The number sent STOP, and not in a venue's booking talk: `venue`, which speaks for it, and every other venue on it stop. */
+export async function stopVenues(ctx: FlowContext, venue: VenueRecord, sentAt: Date): Promise<void> {
+  await venueOptOut(ctx, venue, 'whatsapp_stop', sentAt);
+  await stopOthers(ctx, venue, sentAt);
 }
 
 /**
  * The venue turned booking requests off on the venue page (not a WhatsApp STOP: other messages to
  * the number are not blocked). Its open requests close and Tilly is told, as for a STOP.
+ * Another venue may use the same number: the page's off is only this venue's, a STOP is the number's.
  */
 export async function venueOptOut(ctx: FlowContext, venue: VenueRecord, how: 'venue_page' | 'whatsapp_stop' = 'venue_page', sentAt?: Date): Promise<void> {
   const now = ctx.clock.now();
   const by = how === 'venue_page' ? 'page' : 'stop';
+  const closed = closeOpen(ctx, (b) => b.venueId === venue.venueId || (by === 'stop' && b.venueHash === venue.phoneHash));
   if (!venue.optedIn && venue.revokedAt) {
     // Already off: the page's word still replaces a STOP's, so the venue's START cannot undo it.
     if (by === 'page' && venue.revokedBy !== 'page') ctx.venues.upsert({ ...venue, revokedBy: 'page' });
     if (by === 'stop' && venue.revokedBy === 'stop') ctx.venues.upsert({ ...venue, revokedAt: laterStop(venue, offSince(sentAt, now)) });
+    await tellClosed(ctx, closed);
     return;
   }
   ctx.venues.upsert({ ...venue, optedIn: false, revokedAt: offSince(sentAt, now), revokedBy: by });
-  if (how === 'venue_page' || ctx.consent.has(venue.phoneHash, 'venue_booking_requests')) {
+  // The yes in the log is the number's. While another venue on it is on, it stays; this venue's off is in its own record.
+  const shared = by === 'page' && ctx.venues.all().some((v) => v.venueId !== venue.venueId && v.phoneHash === venue.phoneHash && v.optedIn);
+  if (!shared && (how === 'venue_page' || ctx.consent.has(venue.phoneHash, 'venue_booking_requests'))) {
     ctx.consent.record({ subject: venue.phoneHash, kind: 'venue_booking_requests', granted: false, source: how === 'venue_page' ? 'venue_claim_flow' : 'whatsapp_reply', noticeVersion: how === 'venue_page' ? NOTICE_VERSIONS.venueOptIn : NOTICE_VERSIONS.stop, at: now });
   }
-  const closed: string[] = [];
-  for (const b of ctx.bookings.open().filter((x) => x.venueHash === venue.phoneHash)) {
-    b.state = 'closed';
-    b.lastActivityAt = now;
-    closed.push(b.bookingId);
-  }
-  await ctx.tilly.bookingEvent({ type: 'venue_opted_out', venueId: venue.venueId, at: now, closedBookings: closed });
+  await ctx.tilly.bookingEvent({ type: 'venue_opted_out', venueId: venue.venueId, at: now, closedBookings: closed.map((b) => b.bookingId) });
 }
 
 export type CounterDecisionResult = 'accepted' | 'declined' | 'not_organiser' | 'gone' | 'stale';
@@ -705,6 +773,7 @@ export async function handleCounterDecision(ctx: FlowContext, who: PhoneHash, bo
 export async function bookingTick(ctx: FlowContext): Promise<void> {
   const now = ctx.clock.now();
   const tz = ctx.cfg.timeZone;
+  for (const b of ctx.bookings.all()) if (b.later) await sendWaiting(ctx, b, now);
   for (const b of ctx.bookings.open()) {
     if (b.state === 'queued') {
       await sendQueued(ctx, b, now);

@@ -10,6 +10,10 @@ export const NOTICE_VERSIONS = {
   poster: 'wa-poster-v1',
   stop: 'wa-stop-v1',
   venueOptIn: 'venue-optin-v1',
+  /** Not words anybody saw: why a yes ended when its number was forgotten. */
+  accountDeleted: 'account-deleted-v1',
+  silent: 'silent-12-months-v1',
+  numberRemoved: 'number-removed-v1',
 } as const;
 
 const AI = "Tilly (Plansy's AI booking assistant)";

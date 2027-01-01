@@ -86,15 +86,15 @@ async function start(): Promise<{ s: ListScreen; gate: Gate }> {
 }
 
 describe("Takes in any order", () => {
-  it.each([0, 1, 2, 3])("the open tab is true after every step of 18 orders (%i)", async (part) => {
+  it("the open tab is true after every step of 72 orders", async () => {
     let late = 0;
-    for (let n = 0; n < 18; n++) {
+    for (let n = 0; n < 72; n++) {
       const { s, gate } = await start();
-      late += (await anyOrder(2000 + part * 18 + n, s, gate, 20)).late;
+      late += (await anyOrder(2000 + n, s, gate, 20)).late;
       cleanup();
       vi.unstubAllGlobals();
       onFocus.clear();
     }
-    expect(late).toBeGreaterThan(5);
-  }, 120_000);
+    expect(late).toBeGreaterThan(40);
+  }, 240_000);
 });

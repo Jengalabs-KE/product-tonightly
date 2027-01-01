@@ -43,8 +43,10 @@ export interface ListScreen {
   again?: () => void;
 }
 
+/** Enough turns for an answer to be read and drawn, and for what it drew to ask for more. */
 const settled = () => act(async () => {
-  for (let i = 0; i < 3; i++) await new Promise((r) => setTimeout(r, 0));
+  await new Promise((r) => setTimeout(r, 0));
+  for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
 });
 
 export async function anyOrder(seed: number, s: ListScreen, gate: Gate, steps = 24): Promise<{ late: number }> {
@@ -97,12 +99,22 @@ export async function anyOrder(seed: number, s: ListScreen, gate: Gate, steps = 
   for (let i = 0; i < steps; i++) {
     const firsts = gate.waiting.filter((h) => !h.page);
     const later = gate.waiting.filter((h) => h.page);
+    const held = check()?.held ?? 0;
     const n = r();
-    if (n < 0.35) await readOn();
+    // Restless, half of the time: a list read past its second page is left while a page is still on its way, whether
+    // that page is its own or the other list's.
+    if (held > 1 && later.length && r() < 0.5) await step("change", () => s.change(r));
+    else if (!held && firsts.length && r() < 0.5) await letGo(firsts.find((h) => h.list === s.open()) ?? firsts[0]!, true);
+    else if (n < 0.35) await readOn();
     else if (n < 0.55) await step("change", () => s.change(r));
     else if (n < 0.6 && s.again) await step("again", s.again);
     else if (n < 0.8 && firsts.length) await letGo(pick(r, firsts), true);
-    else if (later.length) await letGo(pick(r, later), r() < 0.7);
+    else if (later.length) {
+      // Mostly once its own list is open again: a page that comes in while another list is open is the easy case.
+      const own = later.filter((h) => h.list === s.open());
+      if (own.length || r() < 0.3) await letGo(pick(r, own.length ? own : later), r() < 0.7);
+      else await readOn();
+    }
     else if (firsts.length) await letGo(pick(r, firsts), true);
     check();
   }

@@ -103,14 +103,14 @@ async function start(): Promise<{ s: ListScreen; gate: Gate }> {
 }
 
 describe("Explore's results in any order", () => {
-  it.each([0, 1, 2])("the open list is true after every step of 20 orders (%i)", async (part) => {
+  it("the open list is true after every step of 60 orders", async () => {
     let late = 0;
-    for (let n = 0; n < 20; n++) {
+    for (let n = 0; n < 60; n++) {
       const { s, gate } = await start();
-      late += (await anyOrder(3000 + part * 20 + n, s, gate)).late;
+      late += (await anyOrder(3000 + n, s, gate)).late;
       cleanup();
       restore?.();
     }
-    expect(late).toBeGreaterThan(5);
-  }, 120_000);
+    expect(late).toBeGreaterThan(40);
+  }, 240_000);
 });

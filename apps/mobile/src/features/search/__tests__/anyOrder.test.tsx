@@ -18,7 +18,8 @@ import type { SearchQueryIn } from "../model";
 afterEach(() => cleanup());
 
 const CHIPS = { rooftop: "Rooftop", outdoor: "Outdoor" } as const;
-const LISTS = ["", "rooftop", "outdoor", "rooftop,outdoor"];
+/** By the tags in the order they were picked: to the screen, the other order is another search. */
+const LISTS = ["", "rooftop", "outdoor", "rooftop,outdoor", "outdoor,rooftop"];
 /** Five pages a list; the server leaves most rows out of each page after it has cut it. */
 const TOTAL = 90;
 const kept = (i: number) => i % 9 === 0;
@@ -29,9 +30,8 @@ const pagesOf = (list: number) => Array.from({ length: Math.ceil(TOTAL / PAGE) }
 function start(): { s: ListScreen; gate: Gate } {
   const gate = new Gate();
   const on = new Set<keyof typeof CHIPS>();
-  const nameOf = (tags: readonly string[]) => LISTS.find((l) => l === ["rooftop", "outdoor"].filter((t) => tags.includes(t)).join(","))!;
   const load = async (q: SearchQueryIn) => {
-    const list = nameOf(String(q.tags ?? "").split(","));
+    const list = String(q.tags ?? "");
     if (!(await gate.hold(list, Number(q.offset ?? 0) / PAGE))) throw new Error("down");
     const r = toResponse(Array.from({ length: TOTAL }, (_, i) => ({ ...ROWS[0]!, id: rowId(LISTS.indexOf(list), i) })), q);
     return { ...r, results: r.results.filter((x) => kept(Number(x.id.slice(-11)))) };
@@ -46,7 +46,7 @@ function start(): { s: ListScreen; gate: Gate } {
     gate,
     s: {
       pages: Object.fromEntries(LISTS.map((l, n) => [l, pagesOf(n)])),
-      open: () => nameOf([...on]),
+      open: () => [...on].join(","),
       look: () => {
         const count = /^(\d+)(\+?) results$/.exec(screen.queryByTestId("search-count")?.textContent ?? "");
         // "Searching…", with the last list still there, faint.
@@ -69,13 +69,13 @@ function start(): { s: ListScreen; gate: Gate } {
 }
 
 describe("Search in any order", () => {
-  it.each([0, 1, 2, 3])("the open list is true after every step of 20 orders (%i)", async (part) => {
+  it("the open list is true after every step of 80 orders", async () => {
     let late = 0;
-    for (let n = 0; n < 20; n++) {
+    for (let n = 0; n < 80; n++) {
       const { s, gate } = start();
-      late += (await anyOrder(1000 + part * 20 + n, s, gate)).late;
+      late += (await anyOrder(1000 + n, s, gate)).late;
       cleanup();
     }
-    expect(late).toBeGreaterThan(5);
-  }, 120_000);
+    expect(late).toBeGreaterThan(40);
+  }, 240_000);
 });

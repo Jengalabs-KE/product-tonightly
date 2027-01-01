@@ -103,6 +103,8 @@ describe("the guest page of a happened plan", () => {
   });
 
   it("an open plan's page and a locked plan's page are unchanged: no album, no Plan your own night", async () => {
+    // Before the plan's own day (the made-up plans are for 4 December 2026).
+    vi.setSystemTime(new Date("2026-12-03T12:00:00Z"));
     for (const status of [null, "locked"] as const) {
       resetMock();
       const t = page(await mockCard(status));
@@ -111,6 +113,7 @@ describe("the guest page of a happened plan", () => {
     }
     resetMock();
     expect(page(await mockCard("locked"))).toContain("It's on.");
+    vi.useRealTimers();
   });
 });
 

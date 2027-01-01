@@ -1,6 +1,6 @@
 // A guest's decided card says why it won once (journey fault F9), also for results already stored with
 // the line as both the summary and the only reason. All data is made up.
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PITCH_A, makeData, makeResult } from "@/src/consumer/plan/_tests/world";
 import { ItsOn } from "../_components/plan/ItsOn";
@@ -19,6 +19,9 @@ describe("why it won", () => {
 
 // The card carries no word on how the plan locked, and the timer or a co-organiser may have done it.
 describe("the link page on a locked plan", () => {
+  // Before its day.
+  beforeAll(() => { vi.setSystemTime(new Date("2026-12-04T12:00:00Z")); });
+  afterAll(() => { vi.useRealTimers(); });
   const page = (organiser: string | null) => {
     const card: GuestCard = {
       planId: "p", status: "locked", mode: "open", shape: "pick_place", title: "Dinner", area: "Westlands", date: "2026-12-25", window: null, cutoff: null,

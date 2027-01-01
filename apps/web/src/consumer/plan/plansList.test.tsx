@@ -30,9 +30,10 @@ describe("the Plans list that cannot load", () => {
     const text = await draw(new ApiCallError(0, "network", "We can't reach Plansy."));
     expect(text).toContain("You're offline");
     expect(text).not.toContain("on our side");
+    expect(text).not.toContain("couldn't load");
   });
 
-  it("a fault of ours: says so", async () => {
-    expect(await draw(new ApiCallError(500, "internal", "Something broke."))).toContain("That didn't work on our side.");
+  it("a fault of ours: says what could not be loaded, and what is safe", async () => {
+    expect(await draw(new ApiCallError(500, "internal", "Something broke."))).toContain("We couldn't load your plansYour votes and plans are safe.");
   });
 });

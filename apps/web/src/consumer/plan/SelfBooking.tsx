@@ -183,7 +183,7 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
       </div>
     );
   }
-  if (failed && !plan) return <div className="plw-page plw-narrow"><ErrorState kind="broke" onAction={() => location.reload()} /></div>;
+  if (failed && !plan) return <div className="plw-page plw-narrow"><ErrorState kind="broke" what="this plan" onAction={() => location.reload()} /></div>;
   if (!plan) return <PageShape label="Loading" blocks={[64, 420]} className="plw-page plw-narrow" />;
 
   const venue = place.name ?? "the venue";

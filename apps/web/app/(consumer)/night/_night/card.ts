@@ -7,7 +7,7 @@
 // private needs, no location.
 import { comingGuests, comingOf, placeShutWord, type ResponseOf } from "@tonightly/contracts";
 import { CITY_TZ, clock, dayLabel } from "@/src/consumer/lib/format";
-import { cityDate, wallToIso } from "@/src/consumer/lib/time";
+import { DEFAULT_LENGTH_MIN, endsInTheDay, morningAfter, nightStage, nightTimes, SOON_MS, type NightOf } from "@/src/consumer/lib/night";
 
 export type Plan = ResponseOf<"getPlan">["plan"];
 export type Pitch = ResponseOf<"listPitches">["pitches"][number];
@@ -15,10 +15,7 @@ export type Result = ResponseOf<"getResult">["result"];
 export type Place = ResponseOf<"getPlace">["place"];
 export type PersonState = "in" | "maybe" | "out" | "invited";
 
-/** How long the night lasts when nothing says otherwise. */
-export const DEFAULT_LENGTH_MIN = 180;
-/** From this long before the start the card says when to leave. */
-export const SOON_MS = 2 * 3600_000;
+export { DEFAULT_LENGTH_MIN };
 
 export interface CardPerson {
   id: string;
@@ -75,6 +72,8 @@ export interface NightCard {
   myRole: Plan["myRole"];
   organiserName: string | null;
   organiserId: string | null;
+  /** The place was not read this time: its address and numbers are those of an earlier look, or missing. It is asked for again. */
+  placeLate?: true;
 }
 
 export const isDecidedStatus = (s: Plan["status"]) => s === "locked" || s === "booking" || s === "booked" || s === "happened";
@@ -98,39 +97,46 @@ function comingCard(plan: Plan): NonNullable<NightCard["coming"]> {
   return { count: c.count, maybe: c.maybe, guests: comingGuests(c) };
 }
 
-export function buildCard(input: { plan: Plan; winner: Pitch | null; place: Place | null; bookingNote?: string | null; myId: string }): NightCard {
+/** What the place's own page adds to the card. */
+const placeFacts = (place: Place | null) => ({
+  address: place?.address ?? null,
+  lat: place?.location.lat ?? null,
+  lng: place?.location.lng ?? null,
+  phone: place?.phone ?? null,
+  whatsapp: place?.whatsapp ?? null,
+  credits: (place?.credits ?? []).map((c) => c.attribution ?? c.source).filter((c, i, a) => !!c && a.indexOf(c) === i),
+});
+
+/** The place could not be read: what an earlier look at the same place said stays. Never another place's numbers. */
+export function keepVenue(card: NightCard, was: NightCard | null): NightCard {
+  const [v, old] = [card.venue, was?.venue];
+  if (!card.placeLate || !v?.placeId || old?.placeId !== v.placeId) return card;
+  return { ...card, placeStatus: card.placeStatus ?? was?.placeStatus ?? null, venue: { ...old, name: v.name, eventId: v.eventId } };
+}
+
+/** The place has come after all. */
+export function withPlace(card: NightCard, place: Place): NightCard {
+  if (!card.venue || card.venue.placeId !== place.id) return card;
+  const { placeId, eventId, name } = card.venue;
+  return {
+    ...card, placeLate: undefined, placeStatus: card.placeStatus ?? place.status ?? null,
+    venue: { name, placeId, eventId, ...placeFacts(place), ...(place.bookingNote ? { bookingNote: place.bookingNote } : {}) },
+  };
+}
+
+export function buildCard(input: { plan: Plan; winner: Pitch | null; place: Place | null; placeLate?: boolean; bookingNote?: string | null; myId: string }): NightCard {
   const { plan, winner, place, bookingNote, myId } = input;
   const window = plan.agreedWindow ?? plan.proposedWindow;
-  const eventStart = winner?.target?.startsAt ? Date.parse(winner.target.startsAt) : NaN;
-  let startMs: number | null = null;
-  let endMs: number | null = null;
-  let timeFrom: NightCard["timeFrom"] = null;
-  if (Number.isFinite(eventStart)) {
-    startMs = eventStart;
-    timeFrom = "event";
-  } else if (window) {
-    startMs = Date.parse(window.start);
-    timeFrom = plan.status === "booked" ? "booking" : "window";
-  }
-  if (startMs !== null && Number.isNaN(startMs)) startMs = null;
-  let endKnown = false;
-  if (startMs !== null) {
-    const wEnd = window ? Date.parse(window.end) : NaN;
-    endKnown = Number.isFinite(wEnd) && wEnd > startMs;
-    endMs = endKnown ? wEnd : startMs + DEFAULT_LENGTH_MIN * 60_000;
-  }
+  const startsAt = winner?.target?.startsAt ?? null;
+  const times = nightTimes({ agreedWindow: window, startsAt });
+  const timeFrom: NightCard["timeFrom"] = Number.isFinite(Date.parse(startsAt ?? "")) ? "event" : window ? (plan.status === "booked" ? "booking" : "window") : null;
   const venue: CardVenue | null = winner
     ? {
         name: winner.target?.name ?? "The place you picked",
         placeId: winner.placeId,
         eventId: winner.eventId,
-        address: place?.address ?? null,
-        lat: place?.location.lat ?? null,
-        lng: place?.location.lng ?? null,
-        phone: place?.phone ?? null,
-        whatsapp: place?.whatsapp ?? null,
+        ...placeFacts(place),
         ...(bookingNote ? { bookingNote } : {}),
-        credits: (place?.credits ?? []).map((c) => c.attribution ?? c.source).filter((c, i, a) => !!c && a.indexOf(c) === i),
       }
     : null;
   const organiser = plan.members.find((m) => m.role === "organiser");
@@ -140,9 +146,9 @@ export function buildCard(input: { plan: Plan; winner: Pitch | null; place: Plac
     kind: plan.kind,
     status: plan.status,
     tz: CITY_TZ,
-    startMs,
-    endMs,
-    endKnown,
+    startMs: times?.startMs ?? null,
+    endMs: times?.endMs ?? null,
+    endKnown: times?.endKnown ?? false,
     timeFrom,
     venue,
     people: plan.members.filter((m) => m.joinApproved).map((m) => ({ id: m.userId, name: nameOf(m), state: m.state, organiser: m.role === "organiser", me: m.userId === myId, guest: m.kind === "guest" })),
@@ -154,36 +160,43 @@ export function buildCard(input: { plan: Plan; winner: Pitch | null; place: Plac
     organiserId: plan.organiserId ?? organiser?.userId ?? null,
     eventStatus: winner?.eventId ? winner.target?.eventStatus ?? null : null,
     placeStatus: winner?.placeId ? winner.target?.placeStatus ?? place?.status ?? null : null,
+    ...(input.placeLate ? { placeLate: true as const } : {}),
   };
 }
 
 /**
  * Where the night is, seen from `now`:
  * `not_decided` still voting; `called_off` cancelled or expired; `no_time` decided with no time yet;
- * `ahead` a day or more away; `today` later today; `soon` within 2 hours of the start; `on` between
- * start and end; `after` from the end until 6am; `morning` the morning after (6am to midnight);
+ * `ahead` a day or more away; `today` later today; `soon` within 2 hours of the start; `on` from the
+ * start, or the first "We're here", to the planned end; `after` from there until 6am: the night is still on;
+ * `ended` the same for a plan that ends in the day: words speak of the past, and the ways home stay;
+ * `morning` the morning after (6am to midnight);
  * `past` later than that.
  */
-export type NightPhase = "not_decided" | "called_off" | "no_time" | "ahead" | "today" | "soon" | "on" | "after" | "morning" | "past";
+export type NightPhase = "not_decided" | "called_off" | "no_time" | "ahead" | "today" | "soon" | "on" | "after" | "ended" | "morning" | "past";
 
-/** 6am after the night ends, and midnight after that (both in the city's time). */
-export function morningAfter(endMs: number, tz = CITY_TZ): { morning: number; morningEnd: number } {
-  const endDay = cityDate(new Date(endMs));
-  const endIso = wallToIso(endDay, 6 * 60, tz);
-  // A night that ends before 6am has its morning after the same day; otherwise the next one.
-  const day = endMs < Date.parse(endIso) ? endDay : cityDate(new Date(endMs), 1);
-  return { morning: Date.parse(wallToIso(day, 6 * 60, tz)), morningEnd: Date.parse(wallToIso(day, 24 * 60, tz)) };
-}
+export { morningAfter };
 
-export function phaseOf(card: Pick<NightCard, "status" | "startMs" | "endMs" | "tz">, now: number): NightPhase {
+type Times = Pick<NightCard, "startMs" | "endMs" | "endKnown">;
+/** The card's hours as the one rule reads them. An end that is a guess is left out, so the rule makes the same guess. */
+const windowOf = (c: Times): NightOf["agreedWindow"] =>
+  c.startMs === null || c.endMs === null ? null : { start: new Date(c.startMs).toISOString(), end: c.endKnown === false ? "" : new Date(c.endMs).toISOString() };
+
+/** A lunch, or a night that ran until the morning: never "tonight". */
+export const isDayPlan = (c: Times): boolean => endsInTheDay({ agreedWindow: windowOf(c) });
+
+export function phaseOf(card: Pick<NightCard, "status" | "tz"> & Times, now: number): NightPhase {
   if (card.status === "cancelled" || card.status === "expired") return "called_off";
   if (!isDecidedStatus(card.status)) return "not_decided";
   if (card.startMs === null || card.endMs === null) return "no_time";
-  const { morning, morningEnd } = morningAfter(card.endMs, card.tz);
-  if (now >= card.startMs && now < card.endMs) return "on";
-  if (now >= card.endMs) return now < morning ? "after" : now < morningEnd ? "morning" : "past";
-  if (card.startMs - now <= SOON_MS) return "soon";
-  return cityDate(new Date(now)) === cityDate(new Date(card.startMs)) ? "today" : "ahead";
+  // The one rule for every page (lib/night.ts); this page only cuts it finer.
+  const stage = nightStage({ status: card.status, agreedWindow: windowOf(card) }, now);
+  if (stage === "on") return "on";
+  if (stage === "late") return "after";
+  if (stage === "ended") return "ended";
+  if (stage === "over") return now < morningAfter(card.endMs, card.tz).morningEnd ? "morning" : "past";
+  if (stage === "before") return "ahead";
+  return card.startMs - now <= SOON_MS ? "soon" : "today";
 }
 
 // Leave now ------------------------------------------------------------------------------------------
@@ -269,8 +282,14 @@ export function whenText(ms: number, tz = CITY_TZ): string {
   return `${dayLabel(ms, tz)} · ${clock(ms, tz)}`;
 }
 
-/** The night has been: whether the place is open now no longer matters. */
-export const isOver = (phase: NightPhase) => phase === "after" || phase === "morning" || phase === "past";
+/** The night is over: from 6am the next morning. */
+export const isOver = (phase: NightPhase) => phase === "morning" || phase === "past";
+/** In words it is past. */
+export const isPastPhase = (phase: NightPhase) => phase === "ended" || isOver(phase);
+/** Its planned end has passed: whether the place is open now no longer matters. */
+export const hasEnded = (phase: NightPhase) => phase === "after" || isPastPhase(phase);
+/** People may still be out or on their way home: from the start until 6am, for every plan. */
+export const isOut = (phase: NightPhase) => phase === "on" || phase === "after" || phase === "ended";
 
 /** An event that is off: telling someone to leave for it would send them out for nothing. */
 export const eventIsOff = (status: string | null | undefined) => status === "cancelled" || status === "postponed";
@@ -280,7 +299,7 @@ export const isOff = (card: Pick<NightCard, "eventStatus" | "placeStatus">) => e
 
 /** The one line that changes with the clock. */
 export function phaseLine(card: NightCard, phase: NightPhase, now: number, travelMin: number | null): { text: string; leaveNow?: boolean } | null {
-  if (phase !== "called_off" && isOff(card) && !(placeShutWord(card.placeStatus) && isOver(phase))) return null;
+  if (phase !== "called_off" && isOff(card) && !(placeShutWord(card.placeStatus) && hasEnded(phase))) return null;
   switch (phase) {
     case "called_off":
       return { text: "This plan was called off." };
@@ -294,8 +313,12 @@ export function phaseLine(card: NightCard, phase: NightPhase, now: number, trave
       return { text: `Leave now. Starts in ${minutesText(l.startsInMs)}.`, leaveNow: true };
     }
     case "on":
-      return { text: "It's on now. Have a good one." };
+      // A friend is there already and this person may still be on the way.
+      return (card.startMs !== null && now < card.startMs && phaseLine(card, "soon", now, travelMin)) || { text: "It's on now. Have a good one." };
     case "after":
+      return { text: card.endKnown ? "The planned end has passed. Get home safe." : "It's on now. Have a good one." };
+    case "ended":
+      return { text: "The planned end has passed. Get home safe." };
     case "morning":
     case "past":
       return { text: "That's a wrap." };

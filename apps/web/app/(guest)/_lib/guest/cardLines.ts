@@ -1,10 +1,14 @@
 /**
- * The two lines about an opened plan link that the Plans and Activity pages also show. They stand apart from
- * present.ts because that file takes a line from a schema file of @tonightly/contracts, which brings every plan
- * schema into a page's first load. guest-card-lines.test.ts holds them to the ones in present.ts.
+ * What the Plans and Activity pages also say about an opened plan link. It stands apart from present.ts because that
+ * file takes a line from a schema file of @tonightly/contracts, which brings every plan schema into a page's first load.
  */
-import { formatDeadline, formatPlanDate, formatTime, DEFAULT_TIME_ZONE } from "../format";
+import { deadlineAt, formatPlanDate, formatTime, DEFAULT_TIME_ZONE } from "../format";
+import { nightStage } from "../../../../src/consumer/lib/night";
 import type { GuestCard } from "./contract";
+
+/** Where the night is, from what the card has. "started": somebody was there, and with no day on the card nothing says if it is over. */
+export const guestStage = (c: Pick<GuestCard, "status" | "date" | "window">, now?: number) =>
+  c.status === "happened" && !c.date && !c.window ? "started" : nightStage({ status: c.status, planDate: c.date, agreedWindow: c.window }, now);
 
 const weekdayLong = (iso: string): string =>
   new Intl.DateTimeFormat("en-GB", { timeZone: DEFAULT_TIME_ZONE, weekday: "long" }).format(new Date(iso));
@@ -20,7 +24,7 @@ export function heroTitle(c: Pick<GuestCard, "title" | "window" | "date" | "orga
   return what ?? "A plan";
 }
 
-/** "Picks close 6pm" (or "tomorrow 6pm"). Null when there is no cutoff, or it has passed. */
+/** "Picks close at 6pm" (or "tomorrow at 6pm"). Null when there is no cutoff, or it has passed. */
 export function closesLine(c: Pick<GuestCard, "cutoff">, now: number = Date.now()): string | null {
-  return c.cutoff && Date.parse(c.cutoff) > now ? `Picks close ${formatDeadline(c.cutoff, now)}` : null;
+  return c.cutoff && Date.parse(c.cutoff) > now ? `Picks close ${deadlineAt(c.cutoff, now)}` : null;
 }

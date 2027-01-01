@@ -3,10 +3,15 @@
 // Its own file, not kit.tsx: Me and Privacy load kit.tsx and have no room to spare (first-screen budget).
 import { Skeleton } from "@tonightly/ui-web/v2";
 
-export function PageShape({ label, blocks, className }: { label: string; blocks: number[]; className: string }) {
+export function PageShape({ label, blocks, className }: { label: string; /** A height, or the widths of a row of chips. */
+  blocks: Array<number | number[]>; className: string }) {
   return (
     <div className={className} role="progressbar" aria-label={label} aria-busy>
-      {blocks.map((height, i) => <div key={i} className="plw-pad"><Skeleton height={height} radius={16} /></div>)}
+      {blocks.map((b, i) => (
+        <div key={i} className={typeof b === "number" ? "plw-pad" : "plw-pad plw-row"}>
+          {typeof b === "number" ? <Skeleton height={b} radius={16} /> : b.map((width, j) => <Skeleton key={j} width={width} height={44} radius={22} />)}
+        </div>
+      ))}
     </div>
   );
 }

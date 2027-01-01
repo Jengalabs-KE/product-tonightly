@@ -2,7 +2,7 @@
 
 The source line on an Ask card, and a new sign-in code that is refused.
 
-Reviewed commit: 5b8743b0f (`claude/pxu5-fix1-aqp7u6`), against 5797a2fa5 (the piece before the repair) and 14a90f3ab (main, looked up again at the end; it is in the reviewed commit). The checker did not write the code. Made-up data only.
+Reviewed commit: 5b8743b0f (`pxu5-fix1-aqp7u6`), against 5797a2fa5 (the piece before the repair) and 14a90f3ab (main, looked up again at the end; it is in the reviewed commit). The checker did not write the code. Made-up data only.
 
 Blockers: 0
 Majors: 1 (on main too, not made or made worse by this change; it does not hold the landing)

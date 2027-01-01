@@ -164,4 +164,35 @@ describe("Explore: a slow page of the old words", () => {
     await s.letGo();
     expect(s.asked.filter((a) => a.startsWith("made"))).toEqual(["made 0", `made ${PAGE}`]);
   });
+
+  it("does not hold up its own list either, once that is opened again from its first page", async () => {
+    const asked: string[] = [];
+    let go: (() => void) | null = null;
+    const s = await setup(100, () => false, (u) => {
+      const at = `${u.searchParams.get("q")} ${u.searchParams.get("offset") ?? 0}`;
+      asked.push(at);
+      return at === `made ${2 * PAGE}` && !go ? new Promise<void>((r) => (go = r)) : undefined;
+    });
+    await waitFor(() => expect(rows()).toHaveLength(PAGE));
+    end();
+    await calm();
+    end();
+    await waitFor(() => expect(go).not.toBeNull());
+    type("other");
+    await waitFor(() => expect(asked).toContain("other 0"));
+    await waitFor(() => expect(rows()).toHaveLength(PAGE));
+    end();
+    await waitFor(() => expect(rows().length).toBeGreaterThan(PAGE));
+    await calm();
+    asked.length = 0;
+    type("made");
+    await waitFor(() => expect(asked).toContain("made 0"));
+    await waitFor(() => expect(rows()).toHaveLength(PAGE));
+    end();
+    await waitFor(() => expect(asked).toContain(`made ${PAGE}`));
+    go!();
+    await calm();
+    await readToEnd(s.offsets);
+    expect(names()).toEqual(s.kept);
+  });
 });

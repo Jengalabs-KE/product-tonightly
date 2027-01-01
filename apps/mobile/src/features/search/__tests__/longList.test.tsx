@@ -14,7 +14,7 @@ vi.mock("expo-router", async () => {
 
 const { SearchView } = await import("../SearchScreen");
 const { ROWS, THINGS, fakeLoader, toResponse } = await import("./fakeSearch");
-const { CUT_WORDS, MAX_OFFSET, PAGE, THINGS_LIMIT } = await import("../model");
+const { CUT_WORDS, MAX_OFFSET, PAGE, THINGS_FAILED, THINGS_LIMIT } = await import("../model");
 import type { SearchQueryIn } from "../model";
 
 const wrap = (ui: ReactNode) => (
@@ -111,6 +111,50 @@ describe("Search: where a list ends", () => {
     expect(screen.getByTestId("search-count").textContent).toBe(`${THINGS_LIMIT}+ results`);
   });
 
+  const says = (n: number, hasMore: boolean, places = false) => render(wrap(
+    <SearchView load={async (q) => toResponse(places ? ROWS.slice(0, 2) : [], q)} loadThings={async () => ({ ...(await things(n)()), hasMore })}
+      initial={places ? { q: "test" } : { kinds: ["activity"] }} onOpen={() => {}} />));
+  const count = () => screen.getByTestId("search-count").textContent;
+
+  it("the server says that there were more, also when it left rows out after its cut", async () => {
+    says(THINGS_LIMIT - 1, true);
+    expect((await screen.findByTestId("search-things-cut")).textContent).toBe(CUT_WORDS);
+    expect(count()).toBe(`${THINGS_LIMIT - 1}+ results`);
+    cleanup();
+    says(THINGS_LIMIT - 1, true, true);
+    await screen.findByTestId("search-things-cut");
+    expect(count()).toBe(`${THINGS_LIMIT + 1}+ results`);
+  });
+
+  it("the server says that a full answer was all of them", async () => {
+    says(THINGS_LIMIT, false);
+    await screen.findByTestId("search-things");
+    expect(count()).toBe(`${THINGS_LIMIT} results`);
+    expect(screen.queryByTestId("search-things-cut")).toBeNull();
+  });
+
+  it("with every row left out and more behind them, it does not say that nothing matches", async () => {
+    says(0, true);
+    await screen.findByTestId("search-things-cut");
+    expect(count()).toBe("Nothing to show yet. There may be more.");
+    expect(screen.queryByText("Nothing matches yet")).toBeNull();
+  });
+
+  it("things to do that could not be read beside places are said to be missing, and only then", async () => {
+    const beside = (loadThings: () => ReturnType<ReturnType<typeof things>>, rows = 2) => render(wrap(
+      <SearchView load={async (q) => toResponse(ROWS.slice(0, rows), q)} loadThings={loadThings} initial={{ q: "test" }} onOpen={() => {}} />));
+    beside(async () => { throw new Error("down"); });
+    expect((await screen.findByTestId("search-things-failed")).textContent).toBe(THINGS_FAILED);
+    expect(count()).toBe("2 results");
+    cleanup();
+    beside(async () => { throw new Error("down"); }, 0);
+    expect(await screen.findByTestId("search-things-failed")).toBeTruthy();
+    cleanup();
+    beside(things(0));
+    await waitFor(() => expect(count()).toBe("2 results"));
+    expect(screen.queryByTestId("search-things-failed")).toBeNull();
+  });
+
   it("one short of a full answer is the whole list", async () => {
     onlyThings(THINGS_LIMIT - 1);
     await screen.findByTestId("search-things");
@@ -181,5 +225,35 @@ describe("Search: Show more belongs to its search", () => {
     await waitFor(() => expect(shown()).toHaveLength(40));
     await s.answer(true);
     expect(shown()).toHaveLength(40);
+  });
+
+  it("a page that lands after the list was opened again is added only as the next one: no row is lost", async () => {
+    const s = server(90, () => false);
+    const waiting: Array<() => void> = [];
+    let slow = false;
+    open(async (q) => {
+      if (slow && Number(q.offset) === 2 * PAGE && !q.tags) await new Promise<void>((r) => waiting.push(r));
+      return s.load({ ...q, tags: undefined });
+    });
+    await waitFor(() => expect(button()).not.toBeNull());
+    fireEvent.click(button()!);
+    await waitFor(() => expect(shown()).toHaveLength(2 * PAGE));
+    slow = true;
+    fireEvent.click(button()!);
+    await waitFor(() => expect(waiting).toHaveLength(1));
+    await changeList();
+    fireEvent.click(button()!);
+    await waitFor(() => expect(shown()).toHaveLength(2 * PAGE));
+    chip("Rooftop");
+    await waitFor(() => expect(screen.getByTestId("search-count").textContent).toBe("20+ results"));
+    // The page still out is not one of this list as it stands: it does not hold up its button.
+    expect(button()!.getAttribute("aria-busy")).not.toBe("true");
+    slow = false;
+    await act(async () => waiting.shift()!());
+    await calm();
+    expect(shown()).toEqual(s.kept.slice(0, PAGE));
+    await readToEnd(s.offsets);
+    expect(shown()).toEqual(s.kept);
+    expect(screen.getByTestId("search-count").textContent).toBe("90 results");
   });
 });

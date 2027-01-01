@@ -20,6 +20,7 @@ from discovery.fetch import (
     Blocked,
     FetchError,
     PoliteFetcher,
+    ReadRecently,
     Response,
     SourceBlocked,
     Transport,
@@ -106,6 +107,8 @@ class SiteFetcher:
             raise SiteStopped(f"{url}: {why}")
         try:
             return self.polite.get(url, headers=headers)
+        except ReadRecently:
+            raise  # another job read this page within the hour: this page is left out, the site did not say no
         except SourceBlocked as e:
             self.stop(str(e))
             raise SiteStopped(str(e)) from e

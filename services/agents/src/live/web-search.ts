@@ -22,7 +22,7 @@ export class LiveToolError extends Error implements ToolFailure {
   constructor(
     message: string,
     readonly temporary: boolean,
-    readonly code: 'config' | 'rate_limited' | 'http' | 'network' | 'timeout' | 'blocked' | 'not_allowed' | 'too_big' | 'not_text',
+    readonly code: 'config' | 'rate_limited' | 'http' | 'network' | 'timeout' | 'blocked' | 'not_allowed' | 'too_big' | 'not_text' | 'read_recently',
   ) {
     super(message);
     this.name = 'LiveToolError';

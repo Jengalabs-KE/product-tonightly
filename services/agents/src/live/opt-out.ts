@@ -25,14 +25,14 @@ const SCHEME = /^(?:[a-z][a-z0-9+-]*:(?=[\\/]))?[\\/]+/i;
 const EDGE = /^[ \v\f\u0085\u00a0\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+|[ \v\f\u0085\u00a0\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+$/g;
 const HIDDEN = /[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/g;
 /** A blank or such a mark in the value of an "id" never makes it another one. */
-const BLANK = /[\s\u0085\u00a0\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/g;
+export const BLANK = /[\s\u0085\u00a0\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/g;
 /** `ref` says where a visitor came from. It is on the list so that no opt-out typed with it does nothing.
  *  A name counts whole (`si` is not `site`), but for `utm_`, `gad_` and `_ga`, which begin many. One that is missing makes an opt-out too narrow. */
 const TRACKING = /^(?:utm_[^=]*|gad_[^=]*|igsh|igshid|fbclid|mibextid|_rdc|_rdr|gclid|gbraid|wbraid|srsltid|msclkid|ttclid|mc_cid|mc_eid|si|aff|ref|_gl|_ga[^=]*|_hsenc|_hsmi|gclsrc|dclid|twclid|yclid)(?:=|$)/;
 /** The same page in another language. Not read on a social site, where NAMES_IT decides. */
 const LANGUAGE = /^(?:lang|language|locale|hl)=/;
 /** Only these make an opt-out narrower: each names one thing, so another value is another page. An empty one names nothing. */
-const ONE_THING = /^(id|fbid|story_fbid|gid|eid|pid)=./;
+export const ONE_THING = /^(id|fbid|story_fbid|gid|eid|pid)=./;
 /** On a social site (NO_ACCOUNT below) it is the other way round: only these name a page, post, photo or search. */
 const NAMES_IT = /^(?:id|fbid|story_fbid|gid|set|v|q|u)=/;
 /** On the old event.php?eid=7 only. */

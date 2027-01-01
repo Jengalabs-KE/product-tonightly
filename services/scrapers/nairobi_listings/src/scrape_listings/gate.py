@@ -48,7 +48,10 @@ def network_gate(site: SiteConfig, fetcher: SiteFetcher, now: datetime) -> list[
     """Condition 5, after 1 to 4 passed: a resting host, then robots.txt. Reads robots.txt only."""
     why: list[str] = []
     for url in site.start_urls:
-        until = fetcher.polite.cooldowns.get(host_of(url))
+        if fetcher.polite.optout.url_blocked(url):  # a no that came after the run began
+            why.append(f"opted out: {url}")
+            continue
+        until = fetcher.polite._resting(host_of(url))  # noqa: SLF001 (by this job or any other reader)
         if until is not None and now < until:
             why.append(f"{host_of(url)} pushed back before; resting until {until.isoformat()}")
             continue

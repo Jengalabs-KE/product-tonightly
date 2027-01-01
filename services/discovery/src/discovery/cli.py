@@ -32,7 +32,7 @@ import json
 import os
 import sys
 import textwrap
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .config import CONFIG_DIR, PACKAGE_ROOT, load_city
@@ -58,6 +58,28 @@ def _now(args, tz) -> datetime:
     return datetime.now(tz)
 
 
+def live_store(args, url: str | None, db_path: str | None, asks: bool = True) -> Store:
+    """The database of a run that asks real pages. The hourly limit per page, the resting sites and the opt-outs
+    live in it, so a run with none to share refuses to start: it could ask for a page the schedule has just read.
+    `--db FILE` names a file on purpose (a machine without the shared database): the limit then holds for every
+    run on that file, and for no other. `asks=False`: the job knows already that it will ask for nothing (every site
+    switched off), so a dry run may say why without a database."""
+    if url:
+        return Store(conn=connect_postgres(url))
+    if not asks and getattr(args, "dry_run", False) and not (db_path and Path(db_path).exists()):
+        return Store(":memory:")
+    if not db_path:
+        raise SystemExit("not started: this command reads real pages, and the limit of one read an hour per page is kept "
+                         "in the database. Set DISCOVERY_DATABASE_URL (or pass --database-url where the command has it), "
+                         "or name a file of your own with --db where nothing else reads pages.")
+    if getattr(args, "dry_run", False) and not Path(db_path).exists():
+        raise SystemExit(f"not started: {db_path} does not exist, a dry run creates no database, and without one the limit "
+                         "of one read an hour per page can not be kept.")
+    print(f"The limit of one read an hour per page is kept in {db_path} only: not for a machine where the schedule runs.",
+          file=sys.stderr)
+    return Store(db_path)
+
+
 def _setup(args):
     """City, store, fetcher, opt-outs, data folder and known venues for live or fixture mode."""
     fixtures = Path(args.fixtures).resolve() if getattr(args, "fixtures", None) else None
@@ -77,18 +99,22 @@ def _setup(args):
         optout = OptOutList.load(args.optout or DEFAULT_OPTOUT)
         transport = urllib_transport
         min_interval = args.min_interval
-        db_path = args.db or str(DEFAULT_DB)
+        db_path = args.db
         data_dir = PACKAGE_ROOT
         venues, checks = load_state(Path(args.state) if getattr(args, "state", None) else None)
-    if getattr(args, "dry_run", False) and db_path != ":memory:" and not Path(db_path).exists():
-        db_path = ":memory:"  # a dry run never creates a database
-    url = None if fixtures else database_url(getattr(args, "database_url", None))
-    store = Store(conn=connect_postgres(url)) if url else Store(db_path)
+    if fixtures:
+        if getattr(args, "dry_run", False) and db_path != ":memory:" and not Path(db_path).exists():
+            db_path = ":memory:"  # a dry run never creates a database
+        store = Store(db_path)
+    else:
+        store = live_store(args, database_url(getattr(args, "database_url", None)), db_path)
     if fixtures:
         seed_history(store, checks, now)
     fetcher = PoliteFetcher(transport=transport, optout=optout, min_interval=min_interval,
                             sleep=(lambda s: None) if fixtures else __import__("time").sleep,
                             held_hosts=city.held_hosts(data_dir))
+    if not fixtures:  # a run by hand keeps the same limit, rests and opt-outs as the schedule
+        store.join(fetcher)
     return city, store, fetcher, optout, now, data_dir, venues
 
 
@@ -178,6 +204,8 @@ def render(report: RunReport, verbose: bool = False) -> str:
 
 def cmd_recheck(args) -> int:
     city, store, fetcher, optout, now, data_dir, _ = _setup(args)
+    loader = _writer(store, city)
+    loader.load_optouts(optout) if loader is not None else store.load_optouts_into(optout)
     results = run_rechecks(store, fetcher, optout, now, dry_run=args.dry_run, gate=venue_gate(city, data_dir))
     writer = _writer(store, city)
     if writer is not None and not args.dry_run:
@@ -273,14 +301,21 @@ def cmd_charts(args) -> int:
         transport, min_interval, db_path = fixture_transport(fixtures), 0.0, args.db or ":memory:"
     else:
         optout = OptOutList.load(args.optout or DEFAULT_OPTOUT)
-        transport, min_interval, db_path = urllib_transport, max(args.min_interval, 5.0), args.db or str(DEFAULT_DB)
-    if args.dry_run and db_path != ":memory:" and not Path(db_path).exists():
-        db_path = ":memory:"  # a dry run never creates a database
-    url = None if fixtures else database_url(args.database_url)
-    store = Store(conn=connect_postgres(url)) if url else Store(db_path)
+        transport, min_interval, db_path = urllib_transport, max(args.min_interval, 5.0), args.db
+    if fixtures:
+        if args.dry_run and db_path != ":memory:" and not Path(db_path).exists():
+            db_path = ":memory:"  # a dry run never creates a database
+        store = Store(db_path)
+    else:
+        store = live_store(args, database_url(args.database_url), db_path)
     fetcher = PoliteFetcher(transport=transport, optout=optout, min_interval=min_interval,
-                            sleep=(lambda s: None) if fixtures else __import__("time").sleep,
-                            cooldowns=store.host_blocks(now), on_block=None if args.dry_run else store.block_host)
+                            sleep=(lambda s: None) if fixtures else __import__("time").sleep)
+    if fixtures:
+        store.load_optouts_into(optout)
+        fetcher.cooldowns = store.host_blocks(now)
+        fetcher.on_block = None if args.dry_run else store.block_host
+    else:
+        store.join(fetcher)
     raised: list[tuple[str, str, str]] = []
     results = run_charts(cfg, ChartStore(store.db), fetcher, now, dry_run=args.dry_run,
                          alert=lambda k, s, m: raised.append((k, s, m)), only=args.source)
@@ -517,6 +552,7 @@ def cmd_seed_probe(args) -> int:
     else:
         fetcher = PoliteFetcher(transport=urllib_transport, optout=OptOutList.load(args.optout or DEFAULT_OPTOUT),
                                 min_interval=max(args.min_interval, 5.0))
+        live_store(args, database_url(None), None).join(fetcher)
     now = datetime.fromisoformat(args.now) if args.now else datetime.now().astimezone()
     report = probe_sites(seeds, fetcher, now)
     out = write_proposal(report, Path(args.out))
@@ -629,9 +665,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     def common(sp, fixtures=True):
         sp.add_argument("--city", default="nairobi")
-        sp.add_argument("--db", help=f"SQLite store (default {DEFAULT_DB})")
+        sp.add_argument("--db", help="a SQLite store of your own, on a machine without the shared database")
         sp.add_argument("--now", help="pretend it is this time (ISO 8601), for tests and replays")
-        sp.add_argument("--database-url", help="the real database (default: DISCOVERY_DATABASE_URL; unset: the SQLite file)")
+        sp.add_argument("--database-url", help="the real database (default: DISCOVERY_DATABASE_URL; a run that asks real pages needs it, or a file named with --db)")
         if fixtures:
             sp.add_argument("--fixtures", help="run offline against saved fixtures in this folder")
             sp.add_argument("--config-dir", help="use cities/<city>.toml from this folder instead of config/")

@@ -63,6 +63,23 @@ describe("a place's history (M3)", () => {
   });
 });
 
+describe("a correction on an event's page (pxread1)", () => {
+  it("leaves the time when the facts were read as it is, whatever is corrected, and is still in the log", async () => {
+    const read = "2026-12-03T08:00:00.000Z";
+    for (const checked of [read, null]) {
+      await db.q(`update public.events set last_checked = $2, last_seen = $3, price_from_minor = 7700 where id = $1`, [db.world.event, checked, read]);
+      for (const changes of [{ title: "A clearer title" }, { price_from_minor: 5000 }, { starts_at: "2027-01-23T17:00:00Z", status: "sold_out" }]) {
+        expectOk(await db.act("curator", "event.edit", { eventId: db.world.event, changes }));
+        const e = await db.one<{ last_checked: Date | null; last_seen: Date }>(`select last_checked, last_seen from public.events where id = $1`, [db.world.event]);
+        expect([e.last_checked?.toISOString() ?? null, e.last_seen.toISOString()]).toEqual([checked, read]);
+      }
+    }
+    const e = await db.one<{ title: string; price: string; status: string }>(`select title, price_from_minor as price, status from public.events where id = $1`, [db.world.event]);
+    expect(e).toEqual({ title: "A clearer title", price: "5000", status: "sold_out" });
+    expect(await db.audit("admin.event.edit", db.world.event)).toHaveLength(6);
+  });
+});
+
 describe("moving an event (M4)", () => {
   const times = () => db.one<{ starts_at: Date; ends_at: Date | null }>(`select starts_at, ends_at from public.events where id = $1`, [db.world.event]);
   const set = (from: string | null, to: string | null) => db.q(`update public.events set starts_at = $2, ends_at = $3 where id = $1`, [db.world.event, from, to]);

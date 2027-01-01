@@ -88,13 +88,14 @@ def run_job(
     data_dir: Path | None = None,
     human_only: set[str] | None = None,
     known_venues: list[Any] | None = None,
+    read_clock: Callable[[], datetime] | None = None,
 ) -> JobReport:
+    """`read_clock`: the time for the shared limit of one read an hour per page (default: the wall clock)."""
     register()
     city = city or load_city("nairobi")
     stopped = set(stopped or ())
     store.load_optouts_into(optout)
     purged = store.purged_sources()
-    cooldowns = store.host_blocks(datetime.now(timezone.utc))  # a host's rest runs on the wall clock, as in fetch.py
     chosen = [s for s in sites if only in (None, "all", s.name, s.source_id)]
     results: dict[str, SiteResult] = {}
     fetchers: dict[str, SiteFetcher] = {}
@@ -104,8 +105,8 @@ def run_job(
         res.reasons = config_gate(site, purged=purged, stopped=stopped, optout=optout)
         if res.reasons:
             continue
-        polite = PoliteFetcher(transport=transport, optout=optout, min_interval=site.gap_seconds,
-                               cooldowns=dict(cooldowns), on_block=None if dry_run else store.block_host)
+        polite = PoliteFetcher(transport=transport, optout=optout, min_interval=site.gap_seconds)
+        store.join(polite, read_clock)  # the hourly limit, the resting hosts and the opt-outs of every other reader
         if sleep is not None:
             polite.sleep = sleep
         if clock is not None:
@@ -118,8 +119,9 @@ def run_job(
         return report
 
     def before_source(src: SourceConfig) -> bool:
+        store.load_optouts_into(optout)  # a no given while the sites before it were read
         site = next(s for s in passing if s.source_id == src.id)
-        why = network_gate(site, fetchers[src.id], datetime.now(timezone.utc))
+        why = network_gate(site, fetchers[src.id], (read_clock or (lambda: datetime.now(timezone.utc)))())
         results[src.id].reasons = why
         return not why
 

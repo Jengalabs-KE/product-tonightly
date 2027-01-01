@@ -5,8 +5,10 @@ from __future__ import annotations
 import json
 
 from conftest import FIXTURES, SITES, FakeWeb, NoWeb
+from discovery.store import Store
 
 from venue_crawl import cli
+from venue_crawl.fetching import make_fetcher
 from venue_crawl.text import CREDIT
 
 
@@ -40,6 +42,26 @@ def test_a_broken_list_exits_non_zero(capsys, tmp_path):
 def test_a_real_run_needs_a_database(capsys, tmp_path, monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
     assert cli.main(["--data", str(tmp_path), "run", "--sites", str(SITES)]) == 2
+
+
+def test_a_dry_run_of_real_pages_needs_the_shared_limit_too(capsys, tmp_path, monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setattr(cli, "make_fetcher", lambda *a, **kw: (_ for _ in ()).throw(AssertionError("no fetcher")))
+    assert cli.main(["--data", str(tmp_path), "run", "--dry-run", "--sites", str(SITES)]) == 2
+    err = capsys.readouterr().err
+    assert "Not started" in err and "one read an hour per page" in err
+
+
+def test_no_request_when_the_shared_limit_can_not_be_opened(capsys, tmp_path, monkeypatch):
+    def away(url):
+        raise RuntimeError("no right")
+
+    monkeypatch.setattr(cli, "_connect", lambda url: (lambda: Conn()))
+    monkeypatch.setattr(cli, "make_fetcher", lambda s, **kw: make_fetcher(s, transport=NoWeb(), optout=kw["optout"]))
+    monkeypatch.setattr(cli, "_shared_store", away)
+    argv = ["--data", str(tmp_path), "run", "--dry-run", "--sites", str(SITES), "--database-url", "postgresql://x.invalid/n"]
+    assert cli.main(argv) == 3
+    assert "Not started" in capsys.readouterr().err
 
 
 class Cur:
@@ -118,7 +140,8 @@ def test_takedown_all_clears_the_page_memory(tmp_path, monkeypatch):
     assert not any("admin_add_optout" in s for s, _ in conn.sql)
 
 
-def _live_run(tmp_path, monkeypatch, conn, web, sites=SITES):
+def _live_run(tmp_path, monkeypatch, conn, web, sites=SITES, shared=None):
+    monkeypatch.setattr(cli, "_shared_store", lambda url: shared or Store(":memory:"))
     monkeypatch.setattr(cli, "_connect", lambda url: (lambda: conn))
     monkeypatch.setattr(cli, "make_fetcher", lambda s, **kw: __import__("venue_crawl.fetching", fromlist=["x"]).make_fetcher(
         s, transport=web, sleep=lambda x: None, optout=kw.get("optout")))

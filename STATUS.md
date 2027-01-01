@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: phone tests that no longer fail by chance (pxsteady1)
+
+Tests of the phone app only. Where a test waited up to a second for a page to draw, it now waits for the thing itself: asked, answered, drawn. With every turn 100 ms late 9 of these tests were red before and none is now; where the app itself is late they are as strict as before. No app code, no setting, no saved picture and no new package. See `.handover/pxsteady1-fix2.md` and `.review/pxsteady1-r3.md`.
+
 ## 30 Dec 2026: the phone's Ask, Today, Explore, map and settings, and My account on the web (pxU4)
 
 These pages are calmer: one way to search, one error at a time, one kind of switch. Ask shows the whole agreed text at once, before the first question. An answer found on the web says so. "Your votes and plans are safe." is said only to somebody signed in whose account stays. No change to sign-in, the server or the database, and no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxU4.md` and `.handover/pxU4-fix1.md`.

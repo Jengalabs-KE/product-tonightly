@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AlbumError, liveAlbum, NEEDS_CONSENT, type AlbumPhone, type AlbumPort } from "../data/album";
 import { NightAlbum } from "../ui/Album";
+import { hookedUp, listening } from "@/src/shell/__tests__/listening";
 
 const PLAN = "0b8f2b5e-3c1d-4a2b-9c8d-7e6f5a4b3c2d";
 const P1 = "11111111-2222-4333-8444-555555555555";
@@ -167,6 +168,7 @@ describe("P6 on the album: M3-15 and M9-05", () => {
     render(wrap(<NightAlbum planId={PLAN} port={fakePort(album())} />));
     await waitFor(() => expect(id("album-consent")).toBeTruthy());
     const el = id("album-consent");
+    await listening(el);
     fireEvent.mouseDown(el, { button: 0 });
     await waitFor(() => expect(Number(el.style.opacity || "1")).toBeLessThan(1));
     fireEvent.mouseUp(el, { button: 0 });
@@ -208,6 +210,7 @@ describe("one photo added or removed does not blank the album", () => {
     expect(src(P1)).toBe(`https://storage.test/${P1}?token=1`);
     expect(src(P2)).toBe(`https://storage.test/${P2}?token=1`);
     expect(src(P3)).toBe(`https://storage.test/${P3}?token=2`);
+    await hookedUp();
     fireEvent.click(id(`album-remove-${P2}`));
     await waitFor(() => expect(screen.queryByTestId(`album-photo-${P2}`)).toBeNull());
     expect(src(P1)).toBe(`https://storage.test/${P1}?token=1`);

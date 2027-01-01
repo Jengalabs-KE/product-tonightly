@@ -1,5 +1,9 @@
 # Status
 
+## A test of the website that went red with the new year is right again (pxyear1)
+
+One test of the website read the real date, so it went red on 1 January 2027. Its clock is held now. Only the test changed. See `.handover/pxyear1.md` and `.review/pxyear1-r1.md`.
+
 ## Bookings keep no name of an account that is deleted (pxL2)
 
 When an account is deleted, its name and notes go from bookings too; an approval that is still open keeps what was approved until it is used or has run out. The privacy words say the same. Database step 20261224091000. Three rows for bookings made before the step stand in docs/OPEN-ITEMS.md. See `.handover/pxL2-fix4.md` and `.review/pxL2-r5.md`.

@@ -3,7 +3,7 @@
 // wait at the card, as on the phone, and goes out again only after a new yes. Another error is only said. Made-up words.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ call: vi.fn() }));
 const session = vi.hoisted(() => ({ state: { status: "signed-in", me: { id: "u-made-up", kind: "member" } }, getToken: async () => "made-up", accountId: () => "u-made-up", signOut: async () => undefined }));
@@ -77,4 +77,43 @@ it("another person's question is not sent for whoever is signed in, whatever the
   await settle();
   expect(sent).toBe(0);
   expect(box.textContent).not.toContain("rooftop");
+});
+
+describe("a page that was just opened", () => {
+  const answered = [{ type: "answer", answer: { runId: "r", kind: "clarify", question: "Which area?", buttons: [] } }];
+  const signedIn = session.state;
+  afterEach(() => { session.state = signedIn; localStorage.clear(); sessionStorage.clear(); });
+  /** The page's code as a new tab loads it. */
+  async function fresh() {
+    vi.resetModules();
+    const { AskAnswer: Page } = await import("./AskAnswer");
+    const tilly = await import("@/src/consumer/me/tillyAnswer");
+    await act(async () => root.render(<Page text="rooftop" />));
+    await settle();
+    return tilly;
+  }
+
+  it.each([["signed in", true], ["a visitor", false]])("%s: the question waits for the short look at the other tabs, and then goes by itself", async (_who, member) => {
+    lines = answered;
+    if (!member) session.state = { status: "signed-out" } as never;
+    localStorage.setItem("tonightly.ask.visitor", "yes:c-ai-1");
+    const { looked } = await fresh();
+    expect(sent).toBe(0);
+    await act(async () => looked);
+    await settle();
+    expect(sent).toBe(1);
+  });
+
+  it("another tab holds a no that the browser could not keep and the account does not have: the card, and nothing is sent", async () => {
+    lines = answered;
+    const { noteFor } = await import("@/src/consumer/me/tillyAnswer");
+    const other = new BroadcastChannel("tilly");
+    other.onmessage = ({ data }) => { if (data[0] === "?") other.postMessage(["tn.tilly-off", noteFor("u-made-up", Date.parse("2026-12-01T08:00:00Z")), true]); };
+    const { looked } = await fresh();
+    await act(async () => looked);
+    await settle();
+    other.close();
+    expect(sent).toBe(0);
+    expect(box.querySelector('[data-testid="ask-ai_assistant"]')).not.toBeNull();
+  });
 });

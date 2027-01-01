@@ -52,7 +52,8 @@ class Clock {
 }
 
 type Row = { type: "ai_assistant"; granted: boolean; wordingVersion: string; surface: string; at: string };
-type Said = { yes: boolean; at: number; device: number; landed: number; tab: Tab | null };
+/** `sure`: a page was told that this no is saved. */
+type Said = { yes: boolean; at: number; device: number; landed: number; tab: Tab | null; sure?: boolean };
 /** How long a tab takes at most to hear another. */
 const TOLD_MS = 3;
 
@@ -73,7 +74,7 @@ class Day {
   stopped = 0;
   /** The API said that a no was saved since. */
   refusals = 0;
-  /** A no that was sent again lay over a later yes: how often, for each no. */
+  /** A no that was sent again lay over a later yes: how often, for each no. Twice only when a reply was slow or lost. */
   over = new Map<Said, number>();
   /** No delays and no losses from now on. */
   calm = false;
@@ -101,7 +102,7 @@ class Day {
     this.wrong.push(`question from ${from} after a no on ${last.device}`);
   }
   /** As the API does it (apps/api/src/modules/consents/routes.ts), one answer after the other. */
-  save(body: Omit<Row, "at"> & { lastKnownAt?: string | null }, word: Said | null, from: number): Row {
+  save(body: Omit<Row, "at"> & { lastKnownAt?: string | null }, word: Said | null, from: number, sure?: boolean): Row {
     const before = this.rows[0];
     if (body.granted && body.lastKnownAt !== undefined && before && !before.granted && (body.lastKnownAt === null || Date.parse(body.lastKnownAt) !== Date.parse(before.at))) {
       this.refusals++;
@@ -112,8 +113,11 @@ class Day {
     if (body.granted) { this.held = word; if (word) word.landed = this.clock.now; }
     else {
       // Sent again: which no it is, and whether it lies over a yes that was said after it.
-      const no = !word && this.said.findLast((w) => !w.yes && w.device === from);
-      if (no && this.held && this.said.indexOf(this.held) > this.said.indexOf(no)) this.over.set(no, (this.over.get(no) ?? 0) + 1);
+      const no = !word && this.said.filter((w) => !w.yes && w.device === from).at(-1);
+      if (no && this.held && this.said.indexOf(this.held) > this.said.indexOf(no)) {
+        if (sure && this.over.has(no)) this.wrong.push("a no that was saved lay over one later yes after the other");
+        this.over.set(no, (this.over.get(no) ?? 0) + 1);
+      }
       this.held = null; const last = this.last(); if (last && !last.yes) last.landed ||= this.clock.now;
     }
     this.log.push(`${this.clock.now % 1e9} account: ${body.granted ? "yes" : "no"}`);
@@ -211,15 +215,18 @@ class Tab {
       const slow = () => { if (day.calm) return roll() * 200; const r = roll(); return r < 0.55 ? roll() * 400 : r < 0.85 ? roll() * 9_000 : 9_000 + roll() * 60_000; };
       const word = this.saying;
       this.saying = null;
+      const saidNo = req && !req.body.granted ? word ?? day.said.filter((w) => !w.yes && w.device === this.browser.n).at(-1) : undefined;
+      const sure = saidNo?.sure;
       const [lostThere, lostBack] = [roll() < 0.07 && !day.calm, roll() < 0.07 && !day.calm];
       if (lostThere) return void clock.in(slow(), alive(() => no(new Error("lost"))));
       clock.in(slow(), () => {
         let r: unknown = { consents: day.rows };
         let e: unknown;
-        try { if (req) r = { consent: day.save(req.body, word, this.browser.n) }; } catch (why) { e = why; }
+        try { if (req) r = { consent: day.save(req.body, word, this.browser.n, sure) }; } catch (why) { e = why; }
         clock.in(slow(), alive(() => {
           if (lostBack) return no(new Error("lost"));
           if (e) return no(e as Error);
+          if (saidNo) saidNo.sure = true;
           ok(r);
         }));
       });
@@ -335,8 +342,6 @@ async function play(seed: number, setUp: SetUp) {
   if (last && !last.yes && last.landed && day.rows[0]!.granted) day.wrong.push("the account holds a yes that is older than the no");
   // A no that was lost is sent again, whatever the account holds by then.
   if (last && !last.yes && !last.landed && day.rows[0]?.granted && !browsers[last.device]!.tabs.every((t) => day.unseen(last, t))) day.wrong.push("a lost no was not sent again");
-  // Once: it does not lie over one later yes after the other.
-  if ([...day.over.values()].some((n) => n > 1)) day.wrong.push("one no lay over a later yes more than once");
   day.dayEnd = last?.yes ?? null;
   // Nobody is asked again and again: with a connection that works each browser (each tab, where the browser
   // keeps nothing for all of them) asks once more at most, and then no more.
@@ -356,7 +361,7 @@ async function play(seed: number, setUp: SetUp) {
 const DAYS = 3_000;
 describe.each<SetUp>(["ordinary", "two devices", "full", "refused", "clocks off", "new tabs", "full, new tabs", "refused, new tabs", "full, a tab opened after a no", "a yes on the phone", "full, a yes on the phone"])("%s", (setUp) => {
   it("the last word stands: 3,000 random days, no question after a no, and no yes asked for again and again", async () => {
-    let [out, noes, stopped, refusals, over] = [0, 0, 0, 0, 0];
+    let [out, noes, stopped, refusals, over, twice] = [0, 0, 0, 0, 0, 0];
     const wrong: string[] = [];
     for (let seed = 1; seed <= DAYS; seed++) {
       const day = await play(seed, setUp);
@@ -364,10 +369,11 @@ describe.each<SetUp>(["ordinary", "two devices", "full", "refused", "clocks off"
       stopped += day.stopped;
       refusals += day.refusals;
       over += day.over.size;
+      twice += [...day.over.values()].filter((n) => n > 1).length;
       if (day.dayEnd === false) noes++;
       if (day.wrong.length) wrong.push(`day ${seed}: ${day.wrong.join("; ")}\n  ${day.log.join("\n  ")}`);
     }
-    console.log(`${setUp}: ${DAYS} days, ${noes} end with a no; ${out} questions sent, ${wrong.length} days wrong; ${stopped} stopped by the API's own no, ${refusals} times a yes refused, ${over} noes lay over a later yes once.`);
+    console.log(`${setUp}: ${DAYS} days, ${noes} end with a no; ${out} questions sent, ${wrong.length} days wrong; ${stopped} stopped by the API's own no, ${refusals} times a yes refused, ${over} noes lay over a later yes, ${twice} of them more than once (a slow or lost reply).`);
     expect(wrong.length, wrong.slice(0, 2).join("\n")).toBe(0);
     // The days are not empty ones.
     expect(noes).toBeGreaterThan(1_000);

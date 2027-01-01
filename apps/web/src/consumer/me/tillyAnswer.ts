@@ -27,7 +27,7 @@ import { C_AI, NOT_SAVED, SURFACE, latestConsents, type ConsentRow } from "./con
 export type TillyAnswer = "yes" | "no" | null;
 
 const VISITOR = "tonightly.ask.visitor";
-const OFF = "tn.tilly-off"; // by the API's clock: "salt.code@the last answer known when it was said" (`noteFor`), and "@when it was saved"
+const OFF = "tn.tilly-off"; // by the API's clock: "salt.code@the last answer known when it was said" (`noteFor`), and "@when it was saved", and "@over" when it was sent again over a yes
 const YES = "tn.tilly-yes"; // each yes with no reply yet: "salt.code@when it was said", and "@when it landed" once that is known
 const KNOWN = "tonightly.tilly-known"; // by the API's clock: "salt.code@when@+" for the yes that is sure, "@-" for the last no or late yes, "@=" for the last answer heard of
 /** Nobody knows what the account held (it could not be read): any answer there counts as older than the no. */
@@ -160,11 +160,17 @@ const idOf = (n: string | undefined) => n?.split("@")[0];
 const saidAt = (n: string) => Number(n.split("@")[1]);
 /** When it was saved (a no) or landed (a yes), by the API's clock. */
 const savedAt = (n: string) => Number(n.split("@")[2] ?? NaN);
+/** Has it been sent over a yes that was in the account? Then it does not lie over another. */
+const wentOver = (n: string) => n.split("@").length > 3;
 /** Does a no of this account hold here, whatever the account says? */
 export const noWaits = (userId: string) => !!noteOf(userId);
 /** Is it still to be saved? */
 export const noUnsaved = (userId: string) => noteOf(userId)?.split("@").length === 2;
-const replace = (key: string, userId: string, ...entries: string[]) => put(key, [...notes(get(key)).filter((n) => !isOf(n, userId)), ...entries].join(","));
+function replace(key: string, userId: string, ...entries: string[]) {
+  const v = [...notes(get(key)).filter((n) => !isOf(n, userId)), ...entries].join(",");
+  // Nothing to take away: the other tabs are not told so either, or a no that one of them has just noted would go with it.
+  if (v !== get(key)) put(key, v);
+}
 const note = (userId: string, entry?: string) => replace(OFF, userId, ...(entry ? [entry] : []));
 
 const yeses = (userId: string) => notes(get(YES)).filter((n) => isOf(n, userId));
@@ -308,14 +314,15 @@ const refused = (e: unknown) => { const { status = 0 } = e as { status?: number 
 const when = (r: unknown) => Date.parse((r as { consent?: { at?: string } } | null)?.consent?.at ?? "");
 
 /** The no is in the account. Its note goes, unless a yes landed on top of it since, or one that is out still may. */
-function noSaved(api: Pick<Client, "call">, userId: string, no: string, at: number, still: () => boolean) {
+function noSaved(api: Pick<Client, "call">, userId: string, no: string, at: number, still: () => boolean, over?: boolean) {
   known(userId, "-", at);
   saved(userId, at);
-  if (idOf(noteOf(userId)) !== idOf(no)) return;
+  const now = noteOf(userId);
+  if (!now || idOf(now) !== idOf(no)) return;
   const after = yeses(userId).filter((n) => mayLand(n) || savedAt(n) > (at || 0));
   replace(YES, userId, ...after);
   if (!after.length) return note(userId);
-  note(userId, `${no.split("@").slice(0, 2).join("@")}@${at || 0}`);
+  note(userId, `${no.split("@").slice(0, 2).join("@")}@${at || 0}${over || wentOver(now) ? "@over" : ""}`);
   lookLater(api, userId, still, after.every(isOut) ? LOOK_MS : 0);
 }
 let looking: ReturnType<typeof setTimeout> | undefined;
@@ -426,13 +433,13 @@ export function saveNoAgain(api: Pick<Client, "call">, userId: string, still: ()
     // Already saved: at most the reply was lost, and there is nothing to send. An older no of the account is not this one: a
     // yes that rests on that one may still be on its way.
     if (last?.granted === false && (!noUnsaved(userId) || Date.parse(last.at) > saidAt(no))) return noSaved(api, userId, no, Date.parse(last.at), still);
-    if (!noUnsaved(userId) && yesSince(userId, last)) return note(userId);
+    if (!noUnsaved(userId) && (wentOver(no) || yesSince(userId, last))) return note(userId);
     // Against the words that were agreed to, as any withdrawal (docs/legal/07 rule 7).
     const sent = await api.call("recordConsent", { body: { type: C_AI.type, granted: false, wordingVersion: last?.wordingVersion ?? C_AI.version, surface: SURFACE } });
     // A yes that was out had landed on top of it: that is settled now, and is not looked for again. (Otherwise a yes from
     // another device could be written over more than once.)
-    if (last?.granted) replace(YES, userId);
-    noSaved(api, userId, no, when(sent), still);
+    if (last?.granted && Date.parse(last.at) > savedAt(no)) replace(YES, userId);
+    noSaved(api, userId, no, when(sent), still, last?.granted);
   }).catch(() => {
     if (noWaits(userId)) lookLater(api, userId, still);
   }).finally(() => saving.delete(userId));

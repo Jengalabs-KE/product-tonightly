@@ -665,6 +665,19 @@ describe("a browser that keeps no new note", () => {
     end();
   });
 
+  it("a yes that is saved with no older no here tells the others nothing about a no: one they have just noted would go with it", async () => {
+    const a = await tab();
+    full(false, true);
+    const heard: string[] = [];
+    const other = new BroadcastChannel("tilly");
+    other.onmessage = ({ data }) => void heard.push(data[0]);
+    const { api: strict } = strictApi();
+    await a.recordTilly(strict, ME, body(true), still);
+    await wait(20);
+    expect(heard).toContain("tn.tilly-yes");
+    expect(heard).not.toContain("tn.tilly-off");
+  });
+
   it("a no goes at once, also while a yes is still out: a page load may forget it", async () => {
     const a = await tab();
     full();

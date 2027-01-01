@@ -53,9 +53,15 @@ describe("how many tabs stand side by side", () => {
 
   it("the spend tabs, 390 wide with text at 1.5: a digit counts as wide as Inter draws it, so \"2–4,000\" stays whole", () => {
     phone(390, 1.5);
-    render(<ThemeProvider theme="light"><Segmented label="Usual spend each" value="" onChange={() => undefined} options={BUDGET_BANDS.map((b) => ({ value: b.key as string, label: b.short }))} /></ThemeProvider>);
+    render(<ThemeProvider theme="light"><Segmented label="Usual spend each" value="" onChange={() => undefined} options={["Under 1,000", "1–2,000", "2–4,000", "More"].map((l) => ({ value: l, label: l }))} /></ThemeProvider>);
     const tabs = screen.getAllByRole("tab");
     expect(tabs.map((t) => t.textContent)).toContain("2–4,000");
     for (const t of tabs) expect(t.style.width).toBe("50%");
+  });
+
+  it("the spend tabs of sign-up stand in one row at 393, each with room at its sides", () => {
+    // The widest is 8 letters; the row is 393 less the page's 32.
+    expect(Math.max(...BUDGET_BANDS.map((b) => b.short.length))).toBeLessThanOrEqual(8);
+    expect(tabColumns(BUDGET_BANDS.map((b) => b.short), 361, 1, 15)).toBe(4);
   });
 });

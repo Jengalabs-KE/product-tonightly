@@ -63,7 +63,7 @@ export function CodeCells({ value, onChange, error, disabled, testID = "code-inp
           return (
             <View key={i} testID={`code-cell-${i}`}
               style={{ flex: 1, height: space[12] + space[2], borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: c.fill,
-                borderWidth: error || current ? 2 : 0, borderColor: error ? c.error : c.primary }}>
+                borderWidth: 2, borderColor: error ? c.error : current ? c.primary : c.fill }}>
               <Text variant="title-1" color={error ? "error" : "text"}>{ch ?? ""}</Text>
             </View>
           );

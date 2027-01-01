@@ -24,6 +24,27 @@ import { nav } from "./nav";
 import { PERSONA_LABEL } from "./Profile";
 import { LoadError, Loading, nameOf, OpensSoon, PageHeader, Row, Section, STALE } from "./ui";
 
+/**
+ * Whether you follow someone is known once the list is in. Until then there is no button: it would offer to follow somebody
+ * you follow already. An account without a list (not a member yet) keeps the button: the server answers its tap.
+ */
+function useKnown(follows: ReturnType<typeof useFollows>): boolean {
+  const session = useSession();
+  return session.status !== "signedIn" || session.user.kind !== "member" || !!follows.lists.following.data;
+}
+
+/** The list of who you follow was refused: said in place of the button, with a way to ask again. */
+function FollowsUnread({ follows, words }: { follows: ReturnType<typeof useFollows>; words: string }) {
+  const { error, data, reload } = follows.lists.following;
+  if (!error || data) return null;
+  return (
+    <View style={{ gap: space[2], alignItems: "center", alignSelf: "stretch", marginTop: space[3] }} testID="follows-unread">
+      <Notice tone="error">{words}</Notice>
+      <Button size="sm" variant="secondary" onPress={() => void reload()} testID="follows-again">Try again</Button>
+    </View>
+  );
+}
+
 export function UserProfile({ userId }: { userId: string }) {
   const router = useRouter();
   const api = useApi();
@@ -31,6 +52,7 @@ export function UserProfile({ userId }: { userId: string }) {
   const session = useSession();
   const me = session.status === "signedIn" ? session.user : null;
   const follows = useFollows();
+  const known = useKnown(follows);
   const sendFollow = useFollow();
   const user = useLoad(() => api.call("getUser", { params: { userId } }), `user:${userId}`, !!me, { remember: true });
   const takes = useLoad(() => b17.call("listUserTakes", { params: { userId }, query: { limit: 20 } }), `user-takes:${userId}`, true, { remember: true });
@@ -63,9 +85,10 @@ export function UserProfile({ userId }: { userId: string }) {
               <SharedPhoto kind="thing" id={`person-${userId}`}><Avatar name={name} size={space[16] + space[4]} decorative /></SharedPhoto>
               <Text variant="title-1" heading style={{ marginTop: space[2] }}>{name}</Text>
               <Text variant="caption" color="muted">{[u.handle ? `@${u.handle}` : null, u.persona ? PERSONA_LABEL[u.persona] : null, followsYou ? "Follows you" : null].filter(Boolean).join(" · ")}</Text>
-              {blocked ? null : <Button size="sm" variant={following ? "secondary" : "primary"} haptic="light" onPress={toggleFollow} style={{ marginTop: space[3] }} testID="follow">
+              {blocked || !known ? null : <Button size="sm" variant={following ? "secondary" : "primary"} haptic="light" onPress={toggleFollow} style={{ marginTop: space[3] }} testID="follow">
                 {following ? "Following" : followsYou ? "Follow back" : "Follow"}
               </Button>}
+              {blocked ? null : <FollowsUnread follows={follows} words={`We couldn't check if you follow ${name} already.`} />}
               {!blocked && follows.saving(userId) ? <Text variant="footnote" color="muted" testID="follow-saving">{SAVING}</Text> : null}
             </View>
             {user.error && !blocked ? <View style={{ marginTop: space[3] }}><Notice tone="dusk">{STALE}</Notice></View> : null}
@@ -123,6 +146,7 @@ function PersonComing({ userId }: { userId: string }) {
 export function PeopleList({ list }: { list: "followers" | "following" }) {
   const router = useRouter();
   const follows = useFollows();
+  const known = useKnown(follows);
   const sendFollow = useFollow();
   const data = list === "followers" ? follows.lists.followers : follows.lists.following;
   const people = data.data?.users ?? [];
@@ -133,14 +157,17 @@ export function PeopleList({ list }: { list: "followers" | "following" }) {
       {data.loading ? <Loading /> : data.error && !data.data ? <LoadError message={data.error} onRetry={() => void follows.reload()} /> : people.length === 0 ? (
         <EmptyState kind="quiet-feed" title={list === "followers" ? "No followers yet." : "You don't follow anyone yet."} body="Plan a night with friends: the people in your plans are the easiest to follow." action="Start a plan" onAction={() => router.push("/plans")} />
       ) : (
+        <View style={{ gap: space[3] }}>
+        {list === "followers" ? <FollowsUnread follows={follows} words="We couldn't check who you follow already." /> : null}
         <Card flat style={{ paddingHorizontal: space[4] }}>
           {people.map((p, i) => (
             <Row key={p.id} label={nameOf(p)} detail={p.handle ? `@${p.handle}` : null} last={i === people.length - 1} testID={`person-${p.id}`}
               lead={<SharedPhoto kind="thing" id={`person-${p.id}`}><Avatar name={nameOf(p)} size={space[10]} decorative /></SharedPhoto>}
               onPress={() => { tapPerson({ id: p.id, name: nameOf(p) }); router.push(nav.user(p.id) as never); }}
-              right={follows.saving(p.id) ? <Text variant="caption" color="muted">{SAVING}</Text> : list === "followers" && !follows.follows(p.id) ? <Button size="xs" variant="secondary" haptic="light" onPress={() => void sendFollow({ userId: p.id, name: nameOf(p), user: p }, true)}>Follow back</Button> : undefined} />
+              right={follows.saving(p.id) ? <Text variant="caption" color="muted">{SAVING}</Text> : list === "followers" && known && !follows.follows(p.id) ? <Button size="xs" variant="secondary" haptic="light" onPress={() => void sendFollow({ userId: p.id, name: nameOf(p), user: p }, true)}>Follow back</Button> : undefined} />
           ))}
         </Card>
+        </View>
       )}
     </Screen>
   );

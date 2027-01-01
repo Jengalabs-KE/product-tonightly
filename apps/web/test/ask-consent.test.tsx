@@ -211,6 +211,26 @@ const WAYS: Array<[string, () => Promise<void>]> = [
   }],
 ];
 
+it("letters typed in the bar's field while this page was coming go on in its own field: here the bar's is not to be seen", async () => {
+  await go("/explore");
+  const top = box.querySelector<HTMLInputElement>("#top-ask")!;
+  // As a browser answers for a field that ask.css hides.
+  top.checkVisibility = () => window.location.pathname !== "/ask";
+  const to = nav.go;
+  nav.go = (at) => {
+    // Typed after the question was sent, before the page is there.
+    top.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(top, "brunch in Karen");
+    top.dispatchEvent(new Event("input", { bubbles: true }));
+    to(at);
+  };
+  await type("top-ask", Q);
+  await until(card);
+  const own = box.querySelector<HTMLInputElement>("#ask-again")!;
+  expect(own.value).toBe("brunch in Karen");
+  expect(document.activeElement).toBe(own);
+});
+
 describe.each([["signed in", true], ["a visitor", false]])("%s, no answer yet", (_who, member) => {
   beforeEach(() => { if (member) signedIn(); });
 
@@ -1269,4 +1289,19 @@ it("with no scripts, the line on the home page has the colour of the field's own
   const css = readFileSync(resolve(__dirname, "../src/consumer/consumer.css"), "utf8");
   const colour = (rule: string) => /[;{ ]color: ([^;]+);/.exec(css.slice(css.indexOf(rule)).split("}")[0]!)?.[1];
   expect(colour(".c-ask-off {")).toBe(colour(".c-askform input {"));
+});
+
+it("one of Tilly's own words, tapped under a question near 200 letters, goes with the next question whole", async () => {
+  signedIn();
+  rows = [row(true)];
+  const long = `${"a quiet table ".repeat(14)}tonight`.slice(-198).trim();
+  reply["/ask"] = () => ndjson(streamLines({ runId: "r", kind: "clarify", question: "Which area?", buttons: ["Westlands"] } as unknown as Parameters<typeof streamLines>[0]));
+  await go(holdQuestion(long, "long", ME));
+  await until(() => button("Westlands"));
+  await press("Westlands");
+  await until(() => asks().length === 2);
+  const [first, second] = asks().map((c) => String(c.body!.text));
+  expect(first).toBe(long);
+  expect(second).toMatch(/, Westlands$/);
+  expect(second!.length).toBeLessThanOrEqual(200);
 });

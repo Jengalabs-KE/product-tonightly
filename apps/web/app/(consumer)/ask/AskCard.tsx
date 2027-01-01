@@ -1,34 +1,36 @@
 "use client";
-// One card of Tilly's answer: what it is, when, the price, how sure we are, why it fits, and every source.
-// The sources are not optional here: a card without one never reaches this component (model.ts).
-import { Badge, ExploreSourceLine, Text, TrustLabel } from "@tonightly/ui-web";
+// One card of Tilly's answer, each fact once (F11): the name, the facts, why it fits, any warning, and where it is from.
+// The source is not optional here: a card without one never reaches this component (model.ts).
+import Link from "next/link";
+import { Badge, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { SaveButton } from "@/src/consumer/components/PlaceActions";
 import type { CardView } from "./model";
 import "./ask.css";
 
-export function AskCard({ card }: { card: CardView }) {
+/** `pick`: Tilly's first choice. Its "Plan this" is the one filled button of the answer. */
+export function AskCard({ card, pick }: { card: CardView; pick?: boolean }) {
+  const { proof } = card;
   return (
-    <article className="tn-card" data-card={card.id} data-origin={card.ours ? "ours" : "web"} style={{ padding: "0.875rem 1rem", display: "flex", flexDirection: "column", gap: "0.375rem", height: "100%" }}>
-      <Text variant="overline" color="muted" as="p">{card.kindLine}{card.when ? ` · ${card.when}` : ""}</Text>
-      <Text variant="title-3" as="h3">{card.title}</Text>
-      {card.meta || card.price ? <Text variant="caption" color="muted" as="p">{[card.meta, card.price].filter(Boolean).join(" · ")}</Text> : null}
-      <span className="c-wrap-row" style={{ gap: 6 }}>
-        <TrustLabel kind={card.trust} />
-        {card.cautions.map((c) => <Badge key={c} tone="warning" icon="warning" className="tn-badge-wrap">{c}</Badge>)}
-      </span>
-      <Text variant="caption" color="muted" as="p">{card.checked ?? "Not checked"}</Text>
-      {card.why ?<Text variant="body" color="text-2" as="p">{card.why}</Text> : null}
-      <div data-testid="card-sources" className="c-ask-sources" style={{ display: "flex", flexDirection: "column", gap: "0.125rem" }}>
-        {card.sources.map((s, i) => <ExploreSourceLine key={`${s.name}-${i}`} source={s.name} checked={s.checked} href={s.href} />)}
+    <article className="tn-card c-answer" data-card={card.id} data-origin={card.ours ? "ours" : "web"}>
+      <Text variant="title-3" as="h3">{card.detailHref ? <Link href={card.detailHref} prefetch={false} className="c-ask-name">{card.title}</Link> : card.title}</Text>
+      {card.meta ? <Text variant="caption" color="muted" as="p">{card.meta}</Text> : null}
+      {card.why ? <Text variant="body" color="text-2" as="p">{card.why}</Text> : null}
+      {card.unsure || card.cautions.length ? (
+        <span className="c-wrap-row" style={{ gap: 6 }}>
+          {card.unsure ? <Badge tone="warning" icon="warning">Unconfirmed</Badge> : null}
+          {card.cautions.map((c) => <Badge key={c} tone="warning" icon="warning" className="tn-badge-wrap">{c}</Badge>)}
+        </span>
+      ) : null}
+      <div data-testid="card-sources" className="c-ask-source">
+        {proof.href ? <a href={proof.href} target="_blank" rel="noopener noreferrer nofollow">{proof.text}<span className="tn-sr"> (opens in a new tab)</span></a> : <span>{proof.text}</span>}
       </div>
       <div className="c-card-actions">
-        {card.planHref ? <ButtonLink href={card.planHref} variant="secondary" size="xs" icon="users-three">Plan this</ButtonLink> : null}
-        {card.ticketsHref ? <ButtonLink href={card.ticketsHref} variant="ghost" size="xs" icon="ticket" external>Get tickets</ButtonLink> : null}
-        {card.detailHref ? <ButtonLink href={card.detailHref} variant="ghost" size="xs" icon="fork-knife" prefetch={false}>{card.detailLabel}</ButtonLink> : null}
-        {card.messageHref ? <ButtonLink href={card.messageHref} variant="ghost" size="xs" icon="whatsapp-logo" external>Message the venue</ButtonLink> : null}
-        {card.save ? <SaveButton target={card.save} name={card.title} size="xs" /> : null}
-        {card.directionsHref ? <ButtonLink href={card.directionsHref} variant="ghost" size="xs" icon="navigation-arrow" external>Directions</ButtonLink> : null}
+        {card.planHref ? <ButtonLink href={card.planHref} variant={pick ? undefined : "secondary"} size="sm" icon="users-three">Plan this</ButtonLink> : null}
+        {card.ticketsHref ? <ButtonLink href={card.ticketsHref} variant="ghost" size="sm" icon="ticket" external>Get tickets</ButtonLink> : null}
+        {card.messageHref ? <ButtonLink href={card.messageHref} variant="ghost" size="sm" icon="whatsapp-logo" external>Message the venue</ButtonLink> : null}
+        {card.save ? <SaveButton target={card.save} name={card.title} size="sm" /> : null}
+        {card.directionsHref ? <ButtonLink href={card.directionsHref} variant="ghost" size="sm" icon="navigation-arrow" external>Directions</ButtonLink> : null}
       </div>
     </article>
   );

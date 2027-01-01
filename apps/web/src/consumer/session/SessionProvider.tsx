@@ -323,10 +323,13 @@ export function useSession(): Ctx {
 
 /** Plain-English message for an API error, safe to show. */
 export function errorText(e: unknown): string {
+  const general = "That didn't work on our side. Try again in a moment.";
   if (e instanceof ApiCallError) {
     if (e.code === "network") return "We can't reach Plansy right now. Check your connection and try again.";
+    // An answer with no words of its own, as a gateway gives: the client's note is not for people.
+    if (!e.message || /^HTTP \d+(: not a JSON answer)?$/.test(e.message)) return general;
     if (e.code === "rate_limited") return e.retryAfterSeconds ? `${e.message} Try again in ${Math.ceil(e.retryAfterSeconds / 60)} min.` : e.message;
     return e.message;
   }
-  return "That didn't work on our side. Try again in a moment.";
+  return general;
 }

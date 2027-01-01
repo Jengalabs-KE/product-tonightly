@@ -14,11 +14,11 @@ describe("nobody checked it", () => {
     const answer = readAnswer({ kind: "options", runId: "r", message: "", options: [option({ checkedAt: "2026-12-03T09:00:00Z", label: "not checked yet, seen in a source 3 Dec", seenOnly: true })] });
     if (answer?.kind !== "options") throw new Error("no options");
     const card = toCard(answer.options[0]!, NOW)!;
-    expect(card.checked).toBe("Not checked yet, seen in a source 3 Dec");
-    expect(card.sources.every((s) => s.checked === undefined)).toBe(true);
+    expect(card.proof.text).toBe("Not checked yet, seen in a source 3 Dec · OpenStreetMap");
+    expect(card.proof.text).not.toMatch(/Checked|just now|ago/);
   });
   it("a checked place still says when", () => {
     const card = toCard(option({ checkedAt: "2026-12-10T09:00:00Z", label: "checked 3h ago" }) as never, NOW)!;
-    expect(card.checked).toMatch(/^Checked /);
+    expect(card.proof.text).toMatch(/^Checked 3h ago · /);
   });
 });

@@ -5,7 +5,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { API_URL } from "../src/consumer/lib/config";
-import { GRILL, RUN_ID, answerOf, ndjson, streamLines } from "./ask-fixture";
+import { GRILL, ROOFTOP, RUN_ID, answerOf, ndjson, streamLines } from "./ask-fixture";
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => {
@@ -195,7 +195,67 @@ describe("signed in", () => {
     replyAsk = () => ndjson(streamLines(nothing));
     await open("dinner in Westlands");
     expect(box.querySelector('[data-testid="change-food-needs"]')).toBeNull();
-    expect(box.textContent).toContain("Nothing matches all of that");
+    // Tilly's own words say what to do. They are said once, and nothing stands in for them.
+    expect(box.textContent!.split(message)).toHaveLength(2);
+    expect(box.textContent).not.toContain("Nothing matches all of that");
+  });
+
+  const chips = () => [...box.querySelectorAll<HTMLAnchorElement>('[aria-label="Questions to try"] a')].map((a) => a.getAttribute("href"));
+
+  it("a question back: says that more is needed, and one of her words asks again with it, never in the address", async () => {
+    replyAsk = () => ndjson(streamLines({ runId: RUN_ID, kind: "clarify", question: "What are you in the mood for?", buttons: ["Food", "Live music"] }));
+    await open("somewhere");
+    expect(box.textContent).toContain("I need a bit more to go on. What are you in the mood for?");
+    expect(chips()).toEqual([]);
+    push.mockClear();
+    await press("Live music");
+    const to = push.mock.lastCall![0] as string;
+    expect(to).toMatch(/^\/ask\?h=\w+$/);
+    expect(JSON.parse(sessionStorage.getItem("tonightly.ask.held")!).find((q: { id: string }) => to.endsWith(q.id))).toMatchObject({ text: "somewhere, Live music", owner: "u-made-up" });
+  });
+
+  it("no answer came: Try again asks once more, and the answer takes its place", async () => {
+    let n = 0;
+    replyAsk = () => (n++ ? ndjson(streamLines(answerOf([GRILL]))) : new Response("nope", { status: 500 }));
+    await open();
+    expect(box.textContent).toContain("Tilly can't answer right now. Try again in a moment.");
+    expect(asks).toHaveLength(1);
+    await press("Try again");
+    await until(() => box.textContent!.includes("Test Grill"));
+    expect(asks).toHaveLength(2);
+    expect(box.textContent).not.toContain("can't answer right now");
+  });
+
+  it.each([429, 403])("%i: no Try again, for it will not help", async (status) => {
+    replyAsk = () => json(status, {});
+    await open();
+    expect([...box.querySelectorAll("button")].map((b) => b.textContent)).not.toContain("Try again");
+  });
+
+  it("nothing to choose from: four questions to try, with no words in an address", async () => {
+    for (const answer of [
+      { runId: RUN_ID, kind: "no_results", message: "I found nothing for that. Try another area or day.", closest: [], notes: [], followUps: [] },
+      { runId: RUN_ID, kind: "off_topic", message: "I help with going out." },
+    ]) {
+      replyAsk = () => ndjson(streamLines(answer));
+      await open("made-up question");
+      expect(box.textContent).toContain(answer.message);
+      expect(chips()).toEqual([0, 1, 2, 3].map((i) => `/ask?eg=${i}`));
+      await close();
+    }
+  });
+
+  it("puts what is in another area under a heading that says so", async () => {
+    const lines = streamLines(answerOf([ROOFTOP, GRILL])).map((l) => l.replace('"summary":["Rooftop","Tonight"]', '"summary":["Rooftop","Near Westlands"]'));
+    replyAsk = () => ndjson(lines);
+    await open("rooftop near westlands");
+    const further = box.querySelector('[aria-labelledby="further-h"]')!;
+    expect(further.querySelector("h2")!.textContent).toBe("A little further away");
+    expect([...further.querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["Test Grill"]);
+    expect(box.querySelector('[aria-labelledby="pick-h"]')!.textContent).toContain("Test Rooftop");
+    expect(box.querySelector('[aria-labelledby="more-h"]')).toBeNull();
+    // One filled button in the answer: the first choice's.
+    expect([...box.querySelectorAll("article a.tn-btn, article button.tn-btn")].filter((b) => !/tn-btn-(secondary|ghost)/.test(b.className)).map((b) => b.textContent)).toEqual(["Plan this"]);
   });
 
   it("shows the places to check for a food need under their own heading, never as the closest we have", async () => {

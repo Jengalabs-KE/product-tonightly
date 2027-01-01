@@ -1,5 +1,15 @@
 # Status
 
+## The Ask page on the website, sign-in on web and phone, and the phone's first visit (pxU5)
+
+A card on the Ask page says a date only beside the source that was looked at then. The sign-in pages say "That code didn't work." only when the server says so of the code; with no connection, too many tries or a server that fails they give that reason, and a new code that is refused is said. Nothing says whether an account exists. No database step. See `.handover/pxU5-fix2.md` and `.review/pxU5-r3.md`.
+
+## 30 Dec 2026: Ask on the web, sign-in on both, and the phone's first visit (pxU5)
+
+Ask on the web says each fact once, has one main button, starts with four questions to try and offers a way on when nothing came. Sign-in has one main thing to do on each page, and an error stands under its field. The phone's first visit has the brand's letter and nothing on it moves as it loads. "Follow back" waits until the app knows whom you follow. Ages, consent words and the order of the steps are as they were; the two answers about food needs on the web are now equal, as the rule says. No server code, no database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxU5.md`.
+
+First repair after its check (pxU5-fix1, 2 Jan 2027): an Ask card puts our check date only beside the source that was checked. A new sign-in code that does not come is said under the field. See `.handover/pxU5-fix1.md`.
+
 ## Venue pages are read by the program, and the date beside an event is true (pxread1)
 
 The nightly job can read a venue's own page for events; no source job is switched on. "Last checked" beside an event is the time when the facts shown there were read: a correction by staff does not make it newer, and the program's own short text follows the facts. Two database steps (20261224090800 and 20261224090900): they go to a server in the same update as 20261224091000. What stays open stands in docs/OPEN-ITEMS.md. See `.handover/pxread1-fix6.md` and `.review/pxread1-r7.md`.

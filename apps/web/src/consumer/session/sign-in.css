@@ -1,0 +1,6 @@
+/* Sign-in with large letters: a long chip takes a second line, and what gets the focus is not under the bar at the top. */
+.c-signin .tn-chip { height: auto; max-width: 100%; white-space: normal; }
+.c-signin input { scroll-margin-top: 7rem; }
+.c-signin .c-ask-card { grid-template-columns: minmax(0, 1fr); }
+/* Three beside each other, fewer when the words need the room. */
+.c-signin .c-grid-3 { grid-template-columns: repeat(auto-fit, minmax(max(30%, 5.25rem), 1fr)); }

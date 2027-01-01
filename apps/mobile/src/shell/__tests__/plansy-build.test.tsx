@@ -86,7 +86,7 @@ describe("the name people see is Plansy", () => {
         <FirstOpenScreen holdMs={60_000} />
       </SafeAreaProvider>,
     );
-    expect(screen.getByTestId("first-open").getAttribute("aria-label")).toBe("Plansy. Tonight, sorted. Tap to start.");
+    expect(screen.getByTestId("first-open").getAttribute("aria-label")).toBe("Plansy. Everyone's in. Tap to start.");
     expect(screen.getByRole("img", { name: "Plansy" })).toBeTruthy();
     expect(screen.queryByRole("img", { name: OLD })).toBeNull();
     expect(document.body.textContent).not.toMatch(OLD);

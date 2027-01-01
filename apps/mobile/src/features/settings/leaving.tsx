@@ -2,11 +2,11 @@
  * Signing out clears the night from this phone, and with it an "I'm home" that has not reached the crew. So every
  * button that signs out tries that message once more first, and if it still does not go, asks before losing it.
  */
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { View } from "react-native";
 import { useShell } from "@/src/shell/Shell";
 import { signedInAs } from "@/src/shell/session";
-import { crewNotToldYet, homeSafeRefusal, homeSafeWaiting, onHomeSafeTold, waitingPlans } from "../night/data/homeSafeTell";
+import { crewNotToldYet, homeSafeRefusal, homeSafeWaiting, onHomeSafeTold, untoldHomes, waitingPlans } from "../night/data/homeSafeTell";
 import { dropNotTold, getNotTold, subscribeNotTold } from "../night/data/notTold";
 import { Button, Notice, space } from "../me/kit";
 
@@ -14,10 +14,13 @@ export function useLeaving(go: () => Promise<void>): { leave: () => Promise<void
   const { api, kv, session } = useShell();
   const [checking, setChecking] = useState(false);
   const [asking, setAsking] = useState(false);
+  /** The plans the question is about: their "I'm home" had not gone when the button was tapped. */
+  const about = useRef<string[]>([]);
   const leave = async () => {
     const s = session.getState();
     if (!asking && s.status === "signedIn") {
       setChecking(true);
+      about.current = await waitingPlans(kv, s.user.id).catch(() => []);
       const notTold = await crewNotToldYet(api, kv, s.user.id, signedInAs(session, s.user.id)).catch(() => false);
       setChecking(false);
       if (notTold) {
@@ -32,10 +35,21 @@ export function useLeaving(go: () => Promise<void>): { leave: () => Promise<void
   // The crew was told while the question was up: there is nothing left to ask.
   useEffect(() => {
     if (!asking) return;
-    return onHomeSafeTold(() => {
+    let live = true;
+    const stop = onHomeSafeTold(() => {
       const s = session.getState();
       if (s.status === "signedIn") void waitingPlans(kv, s.user.id).then((left) => left.length || setAsking(false));
     });
+    // Told between the look before the question and this moment: nobody was listening yet, so look once. One that was
+    // refused or is too old has not been told, so its question stays.
+    const s = session.getState();
+    if (s.status === "signedIn") void untoldHomes(kv, s.user.id).then((homes) => {
+      if (live && !homes.some((h) => about.current.includes(h.planId))) setAsking(false);
+    }, () => undefined);
+    return () => {
+      live = false;
+      stop();
+    };
   }, [asking, kv, session]);
   const stay = () => {
     setAsking(false);

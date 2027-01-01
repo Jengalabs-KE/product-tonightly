@@ -41,7 +41,7 @@ export function NoAccountMe() {
     <Screen testID="me-no-account">
       <Text variant="large-title" heading style={{ marginTop: space[1] }}>Me</Text>
       <View style={{ marginTop: space[4] }}>
-        <Card>
+        <Card style={{ padding: space[4] }}>
           <Text variant="headline">On this phone only</Text>
           <Text variant="footnote" color="muted" style={{ marginTop: space[1] }}>If you delete the app, these go too. Make an account to keep them and plan with friends.</Text>
           <View style={{ marginTop: space[3], gap: space[1] }}>

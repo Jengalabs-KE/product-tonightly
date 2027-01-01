@@ -47,6 +47,13 @@ describe("public reads of place_sources leave google_maps_web out", () => {
     expect(leavesOut(read!)).toBe(true);
   });
 
+  it("an Ask card names Foursquare, not \"a listing\"", async () => {
+    const row = { id: "p1", name: "X", category: "food", tags: [], dietTags: [], sources: ["fsq", "osm"], checkedAt: "2026-12-01T08:00:00Z", lastVerified: null, isClaimed: false };
+    const { db } = fakeDb((sql) => (sql.includes("public.place_sources") ? [row] : []));
+    const place = await new DbCatalog({ db } as unknown as Deps).get("00000000-0000-0000-0000-000000000002");
+    expect(place!.sources.map((s) => s.label)).toContain("Foursquare");
+  });
+
   it("ask catalog sources", async () => {
     const { calls, db } = fakeDb(() => []);
     const catalog = new DbCatalog({ db } as unknown as Deps);

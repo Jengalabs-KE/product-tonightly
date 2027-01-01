@@ -73,13 +73,12 @@ describe("the page shows Tilly's cards, each with its source", () => {
     expect(html).toContain("I found 3 options in our listings.");
     for (const c of cards) {
       expect(c).toContain('data-testid="card-sources"');
-      expect(c).toMatch(/Found on [A-Z][a-z]+ page/);
-      expect(c).toContain("Open source");
+      expect(c).toMatch(/Checked \S+ (days )?ago · the [a-z]+ page/);
+      expect(c.match(/ago/g)).toHaveLength(1);
     }
-    // The first card has two sources, each with its own link and check time.
-    expect(cards[0]).toContain("Found on Venue page, checked 2h ago");
-    expect(cards[0]).toContain("Found on Map listing, checked 30h ago");
-    expect(hrefs(cards[0]!)).toEqual(expect.arrayContaining(["https://example.test/test-rooftop", "https://example.test/maps/test-rooftop"]));
+    // The first card has two sources: the first with a link stands there, once, with its own check time.
+    expect(cards[0]).toContain("Checked 2h ago · the venue page");
+    expect(hrefs(cards[0]!)).toContain("https://example.test/test-rooftop");
   });
 
   it("every card says when it was checked, or that it was not (F-2 spec)", async () => {
@@ -99,9 +98,12 @@ describe("the page shows Tilly's cards, each with its source", () => {
   it("shows trust, price, cautions and the event's time from the card's own data", async () => {
     answering(answerOf([ROOFTOP, GRILL, GIG]));
     const [rooftop, grill, gig] = cardsOf(await ask("rooftop tonight"));
-    expect(rooftop).toContain("Verified");
+    // Our own are told from a web find by the line about the source, not by a tag.
+    expect(rooftop).not.toMatch(/Verified|Found/);
+    expect(rooftop!.match(/Westlands/g)).toHaveLength(2); // the facts, and the whole sentence that says why
+    expect(rooftop!.match(/1,500/g)).toHaveLength(1);
     expect(rooftop).toContain("about KSh 1,500 a head"); // U46: a place's figure is not its lowest price
-    expect(grill).toContain("Found");
+    expect(grill).not.toContain("Unconfirmed");
     expect(grill).toContain("Opening hours not confirmed.");
     expect(gig).toContain("Tonight");
     expect(gig).toContain("Free");
@@ -111,7 +113,9 @@ describe("the page shows Tilly's cards, each with its source", () => {
   it("links our own places and events to Plan, Save and their page, and tickets out", async () => {
     answering(answerOf([ROOFTOP, GIG]));
     const [rooftop, gig] = cardsOf(await ask("what's on tonight"));
-    expect(hrefs(rooftop!)).toEqual(expect.arrayContaining([`/plans/new?placeId=${PLACE_ID}`, `/places/${PLACE_ID}/test-rooftop`, "https://example.test/directions/test-rooftop"]));
+    expect(hrefs(rooftop!)).toEqual(expect.arrayContaining([`/plans/new?placeId=${PLACE_ID}`, `/places/${PLACE_ID}/test-rooftop`]));
+    // The way there is on the place's own page.
+    expect(rooftop).not.toContain("Directions");
     expect(rooftop).toContain(`data-save="place:${PLACE_ID}"`);
     expect(hrefs(gig!)).toEqual(expect.arrayContaining([`/plans/new?eventId=${EVENT_ID}`, `/events/${EVENT_ID}/test-jazz-night`, "https://example.test/tickets/jazz"]));
     expect(gig).toContain("Get tickets");
@@ -121,8 +125,9 @@ describe("the page shows Tilly's cards, each with its source", () => {
     answering(answerOf([LIVE_FIND]));
     const [card] = cardsOf(await ask("pop up market this weekend"));
     expect(card).toContain("Test Pop-up Market");
-    expect(card).toContain("Found on Organiser page");
-    expect(card).toContain("Unconfirmed");
+    expect(card).toContain("Found on the organiser page, 3h ago");
+    expect(card!.match(/Unconfirmed/g)).toHaveLength(1);
+    expect(card).not.toMatch(/checked/i);
     expect(card).toContain("Unconfirmed: check the link before you go.");
     expect(card).not.toContain("/plans/new");
     expect(card).not.toContain("data-save");
@@ -146,7 +151,7 @@ describe("the page shows Tilly's cards, each with its source", () => {
     const odd = { ...ROOFTOP, sources: [{ url: "javascript:alert(1)", label: "Venue page", seenAt: NOW.toISOString() }, { url: "https://example.test/ok", label: "Map listing", seenAt: NOW.toISOString() }], actions: [{ kind: "plan_this" as const }, { kind: "tickets" as const, url: "intent://x" }] };
     answering(answerOf([odd]));
     const [card] = cardsOf(await ask("rooftop"));
-    expect(card).toContain("Found on Venue page");
+    expect(card).toContain("the map listing");
     expect(card).not.toContain("javascript:");
     expect(card).not.toContain("intent:");
     expect(hrefs(card!)).toContain("https://example.test/ok");
@@ -169,7 +174,7 @@ describe("the page shows Tilly's cards, each with its source", () => {
     expect(html).toContain("Closest we have");
     const cards = cardsOf(html);
     expect(cards).toHaveLength(1);
-    expect(cards[0]).toContain("Found on Venue page");
+    expect(cards[0]).toContain("the venue page");
   });
 
   it.each([
@@ -182,6 +187,23 @@ describe("the page shows Tilly's cards, each with its source", () => {
     const html = await ask("anything");
     expect(html).toContain(words);
     expect(cardsOf(html)).toHaveLength(0);
+  });
+});
+
+describe("the empty page", () => {
+  it("says what to ask for, and has four questions to start from, as the phone app has", async () => {
+    const html = await ask(undefined);
+    expect(html).toContain("Food, events, days out. I say how sure I am.");
+    expect(html.match(/href="\/ask\?eg=\d"/g)).toHaveLength(4);
+    expect(html).toContain('placeholder="Brunch for 6"');
+  });
+
+  it("hides the Ask field of the bar at the top: the page's own is the one", async () => {
+    expect(await ask(undefined)).toContain("c-ask");
+    expect(await ask("rooftop")).toContain('class="c-wrap c-ask"');
+    const css = readFileSync(new URL("../app/(consumer)/ask/ask.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.c-page:has\(\.c-ask\) \.c-top-ask \{ display: none; \}/);
+    expect(readFileSync(new URL("../app/(consumer)/ask/page.tsx", import.meta.url), "utf8")).toContain("c-tilly-mark");
   });
 });
 

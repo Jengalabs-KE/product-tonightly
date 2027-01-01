@@ -5,11 +5,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const ME = "u-made-up";
 type Tab = typeof import("../src/consumer/me/tillyAnswer");
-/** A tab has its own copy of the code; both have the same storage and the same locks. */
-async function tab(): Promise<Tab> {
+/** A tab that has just been opened. It has its own copy of the code; all have the same storage and the same locks. */
+async function newTab(): Promise<Tab> {
   vi.resetModules();
   return import("../src/consumer/me/tillyAnswer");
 }
+/** One that has been open for a moment: its short look at the other tabs is over. */
+async function tab(): Promise<Tab> {
+  const t = await newTab();
+  await t.looked;
+  return t;
+}
+/** All tabs are closed: nobody hears or replies any more. */
+const channels: BroadcastChannel[] = [];
+const closeTabs = () => channels.splice(0).forEach((c) => c.close());
 /** The browser's locks: one holder at a time, in the order they asked. */
 function locks() {
   let line: Promise<unknown> = Promise.resolve();
@@ -40,7 +49,9 @@ beforeEach(() => {
   clock = 0;
   fails = 0;
   vi.stubGlobal("navigator", Object.assign(Object.create(navigator) as Navigator, { locks: locks() }));
-  return () => vi.unstubAllGlobals();
+  const Real = BroadcastChannel;
+  vi.stubGlobal("BroadcastChannel", class extends Real { constructor(name: string) { super(name); channels.push(this); } });
+  return () => { closeTabs(); vi.unstubAllGlobals(); };
 });
 
 describe("answers and reads at the same moment", () => {
@@ -546,6 +557,43 @@ describe("two devices at one moment", () => {
   });
 });
 
+describe("a no that was not saved is always sent again", () => {
+  /** A yes here whose reply is lost, then a no that is lost. */
+  async function lost() {
+    const a = await tab();
+    const s = strictApi();
+    s.phone(false, 1_700_000_000_000);
+    await a.accountAnswer(s.api, ME);
+    s.losing(true);
+    await expect(a.recordTilly(s.api, ME, body(true), still)).rejects.toThrow("lost");
+    await expect(a.recordTilly(s.api, ME, body(false), still)).rejects.toThrow("lost");
+    s.losing(false);
+    return { a, ...s };
+  }
+
+  it("the account still has an older no: that is not this one, so this one is sent, and once", async () => {
+    const { a, api: strict, bodies } = await lost();
+    await a.saveNoAgain(strict, ME, still);
+    await a.saveNoAgain(strict, ME, still);
+    expect(bodies.map((b) => b.granted)).toEqual([true, false, false]);
+    // A yes that rested on the older no is refused now.
+    await expect((strict as { call: (n: string, r: unknown) => Promise<unknown> }).call("recordConsent", { body: { ...body(true), lastKnownAt: new Date(1_700_000_000_000).toISOString() } })).rejects.toMatchObject({ code: "answered_since" });
+  });
+
+  it("over a yes from another device while one from here may still land: once, and the next yes stands", async () => {
+    const { a, api: strict, bodies, phone } = await lost();
+    phone(true);
+    rows = [Object.assign(rows[0]!, { surface: "web.ask" })];
+    await a.saveNoAgain(strict, ME, still);
+    expect(rows[0]!.granted).toBe(false);
+    phone(true, Date.parse(rows[0]!.at) + 1_000);
+    rows = [Object.assign(rows[0]!, { surface: "web.ask" })];
+    await a.saveNoAgain(strict, ME, still);
+    expect(rows[0]!.granted).toBe(true);
+    expect(bodies).toHaveLength(3);
+  });
+});
+
 describe("a browser that keeps no new note", () => {
   const real = Storage.prototype.setItem;
   /** `both`: the storage of the tab has no room either. `off`: they give nothing at all. */
@@ -580,6 +628,54 @@ describe("a browser that keeps no new note", () => {
     expect(saves).toHaveLength(1);
     stop();
     end();
+  });
+
+  it.each([["full", false], ["off", true]])("storage %s: a tab opened while a no is being saved asks the open ones, and answers nothing before it has heard", async (_name, off) => {
+    const a = await tab();
+    full(off, true);
+    add(true);
+    const { api: slow, saves } = slowApi();
+    void a.recordTilly(slow, ME, body(false), still).catch(() => undefined);
+    const b = await newTab();
+    expect(b.noWaits(ME)).toBe(false);
+    expect(await b.accountAnswer(slow, ME)).toBe("no"); // the account still says yes
+    expect(b.noUnsaved(ME)).toBe(true);
+    // One that is opened with no other tab there does not wait for long.
+    closeTabs();
+    const c = await newTab();
+    const from = performance.now();
+    expect(await c.accountAnswer(slow, ME)).toBe("yes");
+    expect(performance.now() - from).toBeLessThan(1_000);
+    expect(saves).toHaveLength(1);
+  });
+
+  it("a tab that said something itself while it was opening keeps that, whatever the others reply; of a visitor only a no is passed on", async () => {
+    const a = await tab();
+    full(false, true);
+    a.keepVisitorAnswer(true);
+    const { api: slow } = slowApi();
+    void a.recordTilly(slow, ME, body(false), still).catch(() => undefined);
+    const b = await newTab();
+    void b.recordTilly(slow, ME, body(false), still).catch(() => undefined);
+    const changed = vi.fn();
+    const end = b.watchNo(ME, changed);
+    await b.looked;
+    expect(changed).not.toHaveBeenCalled();
+    expect(b.visitorAnswer()).toBeNull();
+    end();
+  });
+
+  it("a yes that is saved with no older no here tells the others nothing about a no: one they have just noted would go with it", async () => {
+    const a = await tab();
+    full(true);
+    const heard: string[] = [];
+    const other = new BroadcastChannel("tilly");
+    other.onmessage = ({ data }) => void heard.push(data[0]);
+    const { api: strict } = strictApi();
+    await a.recordTilly(strict, ME, body(true), still);
+    await wait(20);
+    expect(heard).toContain("tn.tilly-yes");
+    expect(heard).not.toContain("tn.tilly-off");
   });
 
   it("a no goes at once, also while a yes is still out: a page load may forget it", async () => {
@@ -659,6 +755,9 @@ describe("a browser that keeps no new note", () => {
     full();
     a.keepVisitorAnswer(false);
     await vi.waitFor(() => expect(b.visitorAnswer()).toBe("no"));
+    // A new tab is told by the open ones. With none open their no is gone, and the older yes too.
+    expect((await tab()).visitorAnswer()).toBe("no");
+    closeTabs();
     expect((await tab()).visitorAnswer()).toBeNull();
   });
 });
@@ -666,7 +765,7 @@ describe("a browser that keeps no new note", () => {
 describe("a browser whose clock is wrong", () => {
   afterEach(() => { vi.restoreAllMocks(); looks.splice(0).forEach((t) => clearTimeout(t)); });
   const HOUR = 3_600_000;
-  it.each([-24 * HOUR, -HOUR, HOUR, 24 * HOUR])("by %i ms: a lost no is sent again over the yes it knew, and not over a newer one from the phone", async (off) => {
+  it.each([-24 * HOUR, -HOUR, HOUR, 24 * HOUR])("by %i ms: a lost no is sent again, over the yes it knew and over a newer one from the phone, once", async (off) => {
     const now = Date.now();
     for (const newer of [false, true]) {
       localStorage.clear();
@@ -682,10 +781,15 @@ describe("a browser whose clock is wrong", () => {
       if (newer) phone(true, now + 60_000);
       expect(a.yesSince(ME, rows[0] as never)).toBe(newer);
       await a.saveNoAgain(strict, ME, still);
-      expect(bodies.map((b) => b.granted)).toEqual(newer ? [false] : [false, false]);
-      expect(rows[0]!.granted).toBe(newer);
-      expect(a.noUnsaved(ME)).toBe(newer);
+      expect(bodies.map((b) => b.granted)).toEqual([false, false]);
+      expect(rows[0]!.granted).toBe(false);
+      expect(a.noUnsaved(ME)).toBe(false);
       expect(await a.accountAnswer(strict, ME)).toBe("no");
+      // The next yes from the phone stands.
+      phone(true, now + 120_000);
+      await a.saveNoAgain(strict, ME, still);
+      expect(rows[0]!.granted).toBe(true);
+      expect(bodies).toHaveLength(2);
     }
   });
 

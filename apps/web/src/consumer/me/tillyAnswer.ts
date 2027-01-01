@@ -11,7 +11,10 @@
 //   the API refuses it when a no was saved since. The card then asks once more.
 // - The browser's clock and the API's are never compared: either may be wrong. The API's times go with the API's times, and
 //   this browser's own only say how long ago something was tapped here.
-// - A browser that cannot keep a note (storage full or off) tells the other tabs itself, and sends a no at once.
+// - A browser that cannot keep a note (storage full or off) tells the other tabs itself, and sends a no at once. A tab that
+//   is opened later asks the open ones for their notes, and no question leaves it before that short look is over (`looked`).
+// - A no that was not saved is always sent again, also over a yes from another device: nobody can say which came first, and
+//   a no is the safer one. It may lie over a later yes once; the person is then asked once more.
 // - Answers are saved one at a time. Each takes its place in the line at the tap: one line for every tab where the
 //   browser has locks, and one for each tab where it has none.
 // - A yes that got no reply may still land, also after its page has gone and after a later no was saved. So each yes is
@@ -24,7 +27,7 @@ import { C_AI, NOT_SAVED, SURFACE, latestConsents, type ConsentRow } from "./con
 export type TillyAnswer = "yes" | "no" | null;
 
 const VISITOR = "tonightly.ask.visitor";
-const OFF = "tn.tilly-off"; // by the API's clock: "salt.code@the last answer known when it was said" (`noteFor`), and "@when it was saved"
+const OFF = "tn.tilly-off"; // by the API's clock: "salt.code@the last answer known when it was said" (`noteFor`), and "@when it was saved", and "@over" when it was sent again over a yes
 const YES = "tn.tilly-yes"; // each yes with no reply yet: "salt.code@when it was said", and "@when it landed" once that is known
 const KNOWN = "tonightly.tilly-known"; // by the API's clock: "salt.code@when@+" for the yes that is sure, "@-" for the last no or late yes, "@=" for the last answer heard of
 /** Nobody knows what the account held (it could not be read): any answer there counts as older than the no. */
@@ -94,11 +97,27 @@ export function onNoted(f: (e: Noted) => void): () => void {
   };
 }
 const tabs = typeof window === "undefined" || typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("tilly");
-if (tabs) tabs.onmessage = ({ data: [key, value] }: MessageEvent<[string, string | null]>) => {
+/** From a tab that was just opened: what do you hold that the browser's storage has not? */
+const WHAT = "?";
+if (tabs) tabs.onmessage = ({ data: [key, value, reply] }: MessageEvent<[string, string | null, true?]>) => {
+  // Of a visitor only their no: a yes is for the page it was said on.
+  if (key === WHAT) return [OFF, YES, KNOWN, VISITOR].forEach((k) => {
+    const v = unkept(k);
+    if (v && (k !== VISITOR || v === "no")) tabs.postMessage([k, v, true]);
+  });
+  // What this tab noted itself since is newer than a reply.
+  if (reply && unkept(key)) return;
   const oldValue = get(key);
   keepHere(key, value);
   hearing.forEach((f) => f({ key, oldValue, newValue: get(key) }));
 };
+/** A new tab's short look at what the open ones hold. They reply in a moment; a tab that is alone gets no reply, so it has an end. */
+const LOOKED_MS = 300;
+export const looked = new Promise<void>((r) => {
+  if (!tabs) return r();
+  tabs.postMessage([WHAT]);
+  setTimeout(r, LOOKED_MS);
+});
 
 /** A yes counts for the present words only (docs/legal/07 rule 9). */
 export function visitorAnswer(): TillyAnswer {
@@ -141,11 +160,17 @@ const idOf = (n: string | undefined) => n?.split("@")[0];
 const saidAt = (n: string) => Number(n.split("@")[1]);
 /** When it was saved (a no) or landed (a yes), by the API's clock. */
 const savedAt = (n: string) => Number(n.split("@")[2] ?? NaN);
+/** Has it been sent over a yes that was in the account? Then it does not lie over another. */
+const wentOver = (n: string) => n.split("@").length > 3;
 /** Does a no of this account hold here, whatever the account says? */
 export const noWaits = (userId: string) => !!noteOf(userId);
 /** Is it still to be saved? */
 export const noUnsaved = (userId: string) => noteOf(userId)?.split("@").length === 2;
-const replace = (key: string, userId: string, ...entries: string[]) => put(key, [...notes(get(key)).filter((n) => !isOf(n, userId)), ...entries].join(","));
+function replace(key: string, userId: string, ...entries: string[]) {
+  const v = [...notes(get(key)).filter((n) => !isOf(n, userId)), ...entries].join(",");
+  // Nothing to take away: the other tabs are not told so either, or a no that one of them has just noted would go with it.
+  if (v !== get(key)) put(key, v);
+}
 const note = (userId: string, entry?: string) => replace(OFF, userId, ...(entry ? [entry] : []));
 
 const yeses = (userId: string) => notes(get(YES)).filter((n) => isOf(n, userId));
@@ -232,6 +257,7 @@ function doubted(userId: string, at: number): boolean {
 
 /** The account's answer now, `null` when the card is to ask. Throws when it cannot be read. */
 export async function accountAnswer(api: Pick<Client, "call">, userId: string): Promise<TillyAnswer> {
+  await looked;
   // A no counts from the tap. One that waited as the read began may be saved, and its note gone, before a reply that
   // was written earlier comes in; one may also be said while the read is on its way. So both ends are looked at.
   const waited = noWaits(userId);
@@ -288,14 +314,15 @@ const refused = (e: unknown) => { const { status = 0 } = e as { status?: number 
 const when = (r: unknown) => Date.parse((r as { consent?: { at?: string } } | null)?.consent?.at ?? "");
 
 /** The no is in the account. Its note goes, unless a yes landed on top of it since, or one that is out still may. */
-function noSaved(api: Pick<Client, "call">, userId: string, no: string, at: number, still: () => boolean) {
+function noSaved(api: Pick<Client, "call">, userId: string, no: string, at: number, still: () => boolean, over?: boolean) {
   known(userId, "-", at);
   saved(userId, at);
-  if (idOf(noteOf(userId)) !== idOf(no)) return;
+  const now = noteOf(userId);
+  if (!now || idOf(now) !== idOf(no)) return;
   const after = yeses(userId).filter((n) => mayLand(n) || savedAt(n) > (at || 0));
   replace(YES, userId, ...after);
   if (!after.length) return note(userId);
-  note(userId, `${no.split("@").slice(0, 2).join("@")}@${at || 0}`);
+  note(userId, `${no.split("@").slice(0, 2).join("@")}@${at || 0}${over || wentOver(now) ? "@over" : ""}`);
   lookLater(api, userId, still, after.every(isOut) ? LOOK_MS : 0);
 }
 let looking: ReturnType<typeof setTimeout> | undefined;
@@ -388,9 +415,8 @@ const saving = new Map<string, { no?: string; run: Promise<void> }>();
 
 /**
  * Tries once more to save the no that waits here, or looks whether a saved one still stands in the account. Never throws.
- * `still`: is this account the one signed in? When the account holds a yes that is newer than the no (given on another
- * device), nobody's answer is written over: a no that was never saved goes on holding in this browser only, and the card
- * asks at the next question.
+ * `still`: is this account the one signed in? A no that was never saved is sent, whatever the account holds. Over a no that
+ * was saved, a yes that is newer (given on another device) stands.
  */
 export function saveNoAgain(api: Pick<Client, "call">, userId: string, still: () => boolean): Promise<void> {
   const mine = noteOf(userId);
@@ -404,18 +430,16 @@ export function saveNoAgain(api: Pick<Client, "call">, userId: string, still: ()
     const no = noteOf(userId);
     // Answered meanwhile, or somebody else is here: their account must not get this no.
     if (!no || idOf(no) !== idOf(mine) || !still()) return;
-    // Already saved: at most the reply was lost, and there is nothing to send.
-    if (last?.granted === false) return noSaved(api, userId, no, Date.parse(last.at), still);
-    if (yesSince(userId, last)) {
-      if (!noUnsaved(userId)) note(userId);
-      return;
-    }
+    // Already saved: at most the reply was lost, and there is nothing to send. An older no of the account is not this one: a
+    // yes that rests on that one may still be on its way.
+    if (last?.granted === false && (!noUnsaved(userId) || Date.parse(last.at) > saidAt(no))) return noSaved(api, userId, no, Date.parse(last.at), still);
+    if (!noUnsaved(userId) && (wentOver(no) || yesSince(userId, last))) return note(userId);
     // Against the words that were agreed to, as any withdrawal (docs/legal/07 rule 7).
     const sent = await api.call("recordConsent", { body: { type: C_AI.type, granted: false, wordingVersion: last?.wordingVersion ?? C_AI.version, surface: SURFACE } });
     // A yes that was out had landed on top of it: that is settled now, and is not looked for again. (Otherwise a yes from
     // another device could be written over more than once.)
     if (last?.granted && Date.parse(last.at) > savedAt(no)) replace(YES, userId);
-    noSaved(api, userId, no, when(sent), still);
+    noSaved(api, userId, no, when(sent), still, last?.granted);
   }).catch(() => {
     if (noWaits(userId)) lookLater(api, userId, still);
   }).finally(() => saving.delete(userId));

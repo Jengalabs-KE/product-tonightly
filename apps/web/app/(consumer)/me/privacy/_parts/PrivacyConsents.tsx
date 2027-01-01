@@ -60,7 +60,7 @@ function AnswersFailed({ answers }: { answers: Answers }) {
 export function PrivacyConsents({ answers }: { answers: Answers }) {
   const { api } = useSession();
   const { status, rows, no, unsure, reload, record } = answers;
-  const unsaved = no === "unsaved";
+  const unsaved = no === "unsaved" || no === "since";
   const [panel, setPanel] = useState<Panel>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ tone: "success" | "error" | "dusk"; text: string; /** What was answered about Tilly, and nobody knew if it was saved. */ tilly?: boolean } | null>(null);
@@ -81,8 +81,8 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
     // Tilly without an answer has a sentence of its own, which says more than "Not answered yet."
     // Neither is said while nobody knows if a yes from here was saved. A no that holds here counts, whatever the account says.
     if (t === "ai_assistant") {
-      if (unsaved) return `${line} ${TILLY_UNSAVED}`;
-      if (no) return `${stateWords(false)} ${line}${no === "since" ? ` ${TILLY_SINCE}` : ""}`;
+      if (unsaved) return `${line} ${TILLY_UNSAVED}${no === "since" ? ` ${TILLY_SINCE}` : ""}`;
+      if (no) return `${stateWords(false)} ${line}`;
       if (!latest.has(t)) return unsure ? line : `${line} ${TILLY_UNANSWERED}`;
     }
     // A part that is not open yet is not on: a yes to it is said as what it is, an answer.

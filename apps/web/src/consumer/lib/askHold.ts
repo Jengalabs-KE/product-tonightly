@@ -7,6 +7,8 @@
 
 const KEY = "tonightly.ask.held";
 const MOST = 10;
+/** The letters of a question that are kept. */
+const LONGEST = 200;
 
 /** `owner`: the account that asked it, none for a visitor. The next person at this browser does not get it. */
 export interface HeldQuestion { id: string; text: string; owner?: string | null }
@@ -44,8 +46,17 @@ const others = (id: string) => all().filter((q) => q.id !== id);
 
 /** Holds the question and gives the address of the Ask page that finds it. */
 export function holdQuestion(text: string, id = Math.random().toString(36).slice(2, 10), owner: string | null = asker()): string {
-  keep([...others(id), { id, text: text.trim().slice(0, 200), owner }].slice(-MOST));
+  keep([...others(id), { id, text: text.trim().slice(0, LONGEST), owner }].slice(-MOST));
   return `/ask?h=${id}`;
+}
+
+/** The question with one of Tilly's own words at its end. Where both are too long, the question loses whole words from its
+ * end: without hers the same question would go again. */
+export function withWord(text: string, word: string): string {
+  const room = Math.max(0, LONGEST - word.length - 2);
+  const asked = text.trim();
+  const kept = asked.length <= room ? asked : asked.slice(0, room + 1).replace(/\s*\S*$/, "") || asked.slice(0, room);
+  return `${kept.replace(/[\s,]+$/, "")}, ${word}`;
 }
 
 export const heldQuestion = (id: string | null): HeldQuestion | null => all().find((q) => q.id === id) ?? null;

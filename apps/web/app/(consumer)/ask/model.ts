@@ -51,8 +51,20 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** "street-food", a kind as our records keep it, reads "Street food". */
 const kindWords = (s: string) => capital(/^[a-z]+([-_][a-z]+)+$/.test(s) ? s.replace(/[-_]/g, " ") : s);
 
+/** The labels our own records come with (apps/api/src/modules/ask/catalog.ts) that need words of their own. */
+const OUR_LABELS = new Map([
+  ["Overture Maps", "Overture Maps"],
+  ["Partner", "a partner of ours"],
+  ["Plansy members", "Plansy members"],
+  ["Checked by Plansy", "the Plansy team"],
+  ["Data partner", "a data partner"],
+  ["Listing", "a listing"],
+]);
+
 /** "Their website" reads "their website"; "Venue page" reads "the venue page"; a name keeps its capital. */
 function sourceWords(label: string): string {
+  const ours = OUR_LABELS.get(label);
+  if (ours) return ours;
   if (/^their /i.test(label)) return label.replace(/^T/, "t");
   const name = /^(Plansy|OpenStreetMap|Foursquare|Overture|Wikidata)\b/.exec(label)?.[0];
   return name ? (name === label ? name : `the ${label}`) : `the ${label.charAt(0).toLowerCase()}${label.slice(1)}`;
@@ -76,10 +88,11 @@ function reason(o: AskOption, startsOk: boolean): string {
 
 const readable = (at: string | undefined) => !!at && !Number.isNaN(Date.parse(at));
 
-/** The one line about where it is from. A source with a link comes first, with the time that very source was read. A find on
- * the web never says "checked": nobody at Plansy did. */
+/** The one line about where it is from. A source with a link and a time of its own comes first, with that time. The server
+ * gives the venue's website and the ticket page no time: our check was of the listing, so they never stand beside its date,
+ * and the name of the data source stays. A find on the web never says "checked": nobody at Plansy did. */
 function proofOf(o: AskOption, now: Date): CardView["proof"] {
-  const src = o.sources.find((s) => safeHttpUrl(s.url)) ?? o.sources[0]!;
+  const src = o.sources.find((s) => safeHttpUrl(s.url) && readable(s.seenAt)) ?? o.sources[0]!;
   const from = sourceWords(src.label);
   const at = readable(src.seenAt) ? src.seenAt : o.freshness?.checkedAt;
   const when = readable(at) ? ago(at, now) : null;
@@ -116,7 +129,7 @@ export function toCard(o: AskOption, now: Date): CardView | null {
     planHref: ours && wantsPlan ? `/plans/new?${o.kind === "event" ? "eventId" : "placeId"}=${encodeURIComponent(o.refId)}` : null,
     detailHref: ours ? (o.kind === "event" ? eventHref({ id: o.refId, title: o.title }) : placeHref({ id: o.refId, name: o.title })) : null,
     ticketsHref: link("tickets"),
-    // The way there and a message are on our own page. A find from the web has none.
+    // The way there and a message are on our own page, also for an event whose venue is words only. A find from the web has none.
     directionsHref: ours ? null : link("directions"),
     messageHref: ours ? null : link("message_venue"),
     save: ours && wantsSave ? (o.kind === "event" ? { kind: "event", eventId: o.refId } : { kind: "place", placeId: o.refId }) : null,

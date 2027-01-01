@@ -1,4 +1,5 @@
 // The call to Tilly and the cards made from her answer (pex43). Fixtures only: no network, no model.
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { askTilly, readAnswer, readNdjson, type AskDeps } from "../src/consumer/lib/ask";
 import { MAX_CARDS, byArea, ksh, priceWords, toCard, toCards } from "../app/(consumer)/ask/model";
@@ -147,6 +148,43 @@ describe("toCard", () => {
     const own = { url: "/places/x", label: "Plansy listing", seenAt: ROOFTOP.sources[0]!.seenAt };
     expect(toCard({ ...ROOFTOP, sources: [own, { ...ROOFTOP.sources[1]!, label: "Their website" }] }, NOW)!.proof).toEqual({ text: "Checked 30h ago · their website", href: "https://example.test/maps/test-rooftop" });
     expect(toCard({ ...ROOFTOP, sources: [own] }, NOW)!.proof).toEqual({ text: "Checked 2h ago · the Plansy listing", href: null });
+  });
+
+  // As apps/api/src/modules/ask/catalog.ts gives them: our listing with the date of the check, then a page with none.
+  const site = { url: "https://example.test/own-site", label: "Their website", seenAt: "" };
+  const listing = (label: string) => ({ url: `/places/${PLACE_ID}`, label, seenAt: ROOFTOP.freshness!.checkedAt });
+
+  it("gives our check date to the listing it is of, never to the website of a place, which has none", () => {
+    const o = { ...ROOFTOP, sources: [listing("OpenStreetMap"), site] };
+    expect(toCard(o, NOW)!.proof).toEqual({ text: "Checked 2h ago · OpenStreetMap", href: null });
+    const seen = { ...o, freshness: { ...ROOFTOP.freshness!, label: "not checked yet, seen in a source 3 Dec", seenOnly: true } };
+    expect(toCard(seen, NOW)!.proof).toEqual({ text: "Not checked yet, seen in a source 3 Dec · OpenStreetMap", href: null });
+  });
+
+  it("nor to the ticket page of an event", () => {
+    const sources = [{ url: `/events/${EVENT_ID}`, label: "Plansy listing", seenAt: GIG.freshness!.checkedAt }, { url: "https://example.test/tickets", label: "Ticket page", seenAt: "" }];
+    const proof = toCard({ ...GIG, sources }, NOW)!.proof;
+    expect(proof.text).toMatch(/^Checked .+ · the Plansy listing$/);
+    expect(proof.href).toBeNull();
+  });
+
+  it("a find on the web keeps its link, and takes the page that has a time", () => {
+    const page = { url: "https://example.test/found", label: "Web page", seenAt: LIVE_FIND.sources[0]!.seenAt };
+    expect(toCard({ ...LIVE_FIND, sources: [site, page] }, NOW)!.proof).toEqual({ text: "Found on the web page, 3h ago", href: "https://example.test/found" });
+  });
+
+  it.each([
+    ["Overture Maps", "Overture Maps"], ["OpenStreetMap", "OpenStreetMap"], ["Venue", "the venue"], ["Partner", "a partner of ours"], ["Plansy members", "Plansy members"],
+    ["Checked by Plansy", "the Plansy team"], ["Data partner", "a data partner"], ["Listing", "a listing"], ["Plansy listing", "the Plansy listing"],
+  ])("the server's label %s reads well after the date", (label, words) => {
+    expect(toCard({ ...ROOFTOP, sources: [listing(label), site] }, NOW)!.proof.text).toBe(`Checked 2h ago · ${words}`);
+  });
+
+  it("knows every label the server can give a record of ours", () => {
+    const code = readFileSync(new URL("../../api/src/modules/ask/catalog.ts", import.meta.url), "utf8");
+    const named = [...code.slice(code.indexOf("const SOURCE_LABELS"), code.indexOf("};", code.indexOf("const SOURCE_LABELS"))).matchAll(/^ {2}\w+: "(.+)",$/gm)].map((m) => m[1]!);
+    const others = [...code.matchAll(/(?:\?\? |label: )"([^"]+)"/g)].map((m) => m[1]!).filter((l) => /^[A-Z]/.test(l) && code.includes(`"${l}"`));
+    expect([...new Set([...named, ...others])].sort()).toEqual(["Checked by Plansy", "Data partner", "Listing", "OpenStreetMap", "Overture Maps", "Partner", "Plansy listing", "Plansy members", "Their website", "Ticket page", "Venue"]);
   });
 
   it("says each fact once, in the words the rest of the app has", () => {

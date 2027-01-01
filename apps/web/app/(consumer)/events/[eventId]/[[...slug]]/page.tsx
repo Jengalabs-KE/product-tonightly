@@ -72,6 +72,8 @@ export default async function EventPage({ params }: { params: Promise<Params> })
   const asks = iDecideOn(process.env) && !past && e.status !== "cancelled" && (Date.parse(e.startsAt) > now.getTime() || (!!e.endsAt && Date.parse(e.endsAt) - Date.parse(e.startsAt) > 18 * 3600_000));
   const target = { kind: "event" as const, eventId: e.id };
   const tickets = webLink(e.ticketUrl);
+  // A venue that is words only: a map search for them, as Tilly's card gives it. A linked place that can not be read gets none.
+  const toWords = !e.placeId && e.venueText?.trim() ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${e.venueText.trim()}, Nairobi`)}` : null;
   const sourceUrl = e.source?.url?.startsWith("https://") ? webLink(e.source.url) : null;
 
   return (
@@ -118,6 +120,7 @@ export default async function EventPage({ params }: { params: Promise<Params> })
             {asks ? <ButtonLink href={`/plans/ask?eventId=${e.id}`} prefetch={false} variant="secondary" size="sm" className="c-phone-only">Ask the group</ButtonLink> : null}
             {!past ? <SuggestToPlan target={target} name={e.title} /> : null}
             {venue ? <DirectionsLink lat={venue.location.lat} lng={venue.location.lng} name={venue.name} /> : null}
+            {toWords ? <ButtonLink href={toWords} variant="ghost" size="sm" icon="navigation-arrow" external aria-label={`Directions to ${e.venueText} (opens a map in a new tab)`}>Directions</ButtonLink> : null}
           </div>
           {/* pt4: a real event in the friends' test. */}
           {e.bookingNote ? <Notice tone="dusk">{e.bookingNote}</Notice> : null}

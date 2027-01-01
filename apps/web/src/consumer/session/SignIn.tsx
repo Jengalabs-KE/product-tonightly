@@ -207,10 +207,10 @@ function SignInForm() {
   /** The number as the API will read it, or null when it can not be one. */
   const read = normalisePhone(phone);
   const sendCode = () => run(async () => {
+    setCodeWrong(false); // what comes now is about the new code
     if (!read) return setError(WRONG_NUMBER);
     const r = await api.call("otpStart", { body: { phone: phone.trim(), deviceId: deviceId() } });
     setResendAt(Date.now() + r.resendAfterSeconds * 1000);
-    setCodeWrong(false);
     setInvite(r.codeKind === "invite");
     setStep("code");
   });
@@ -345,7 +345,8 @@ function SignInForm() {
   });
 
   const shownPhone = read ? formatPhone(read) : phone;
-  const codeError = codeWrong && error !== null ? ["That code didn't work.", error, invite ? null : codeHelp(CODE_SECONDS)].filter(Boolean).join(" ") : undefined;
+  // Without `codeWrong` it is about a new code that did not come: too many asked for, or no connection.
+  const codeError = codeWrong && error !== null ? ["That code didn't work.", error, invite ? null : codeHelp(CODE_SECONDS)].filter(Boolean).join(" ") : error || undefined;
   const wait = Math.max(0, Math.ceil((resendAt - now) / 1000));
   const first = state.status === "signed-in" ? state.me.firstName ?? name.trim() : name.trim();
   const termsBox = (

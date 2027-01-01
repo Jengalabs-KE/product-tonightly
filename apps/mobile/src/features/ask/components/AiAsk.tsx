@@ -2,6 +2,10 @@ import { useWindowDimensions, View } from "react-native";
 import { Button, Surface, Text, space } from "@/src/ui";
 import { C_AI } from "../aiConsent";
 
+/** From twice the letters on an answer has the whole row of the smallest phone. More room than that would stand out of the
+ * card; the words take a second line instead. */
+const MOST_LETTERS = 2;
+
 /**
  * The C-AI ask on the pages with Tilly: the agreed title and text, whole and open, then the two answers. No words of our
  * own stand here, and none of the agreed ones wait behind a tap: the version that is kept with the answer is the version
@@ -16,7 +20,7 @@ export function AiAsk({ busy, onAnswer }: { busy?: boolean; onAnswer: (yes: bool
       <Text variant="body" color="text-2">{C_AI.body}</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
         {([[true, C_AI.yes, "yes"], [false, C_AI.no, "no"]] as const).map(([yes, words, id]) => (
-          <View key={id} style={{ flexGrow: 1, flexBasis: 0, minWidth: space[16] * 2 * fontScale }}>
+          <View key={id} style={{ flexGrow: 1, flexBasis: 0, minWidth: space[16] * 2 * Math.min(fontScale, MOST_LETTERS) }}>
             <Button kind="tinted" size="sm" full disabled={busy} onPress={() => onAnswer(yes)} testID={`ask-${C_AI.type}-${id}`}>{words}</Button>
           </View>
         ))}

@@ -1290,3 +1290,18 @@ it("with no scripts, the line on the home page has the colour of the field's own
   const colour = (rule: string) => /[;{ ]color: ([^;]+);/.exec(css.slice(css.indexOf(rule)).split("}")[0]!)?.[1];
   expect(colour(".c-ask-off {")).toBe(colour(".c-askform input {"));
 });
+
+it("one of Tilly's own words, tapped under a question near 200 letters, goes with the next question whole", async () => {
+  signedIn();
+  rows = [row(true)];
+  const long = `${"a quiet table ".repeat(14)}tonight`.slice(-198).trim();
+  reply["/ask"] = () => ndjson(streamLines({ runId: "r", kind: "clarify", question: "Which area?", buttons: ["Westlands"] } as unknown as Parameters<typeof streamLines>[0]));
+  await go(holdQuestion(long, "long", ME));
+  await until(() => button("Westlands"));
+  await press("Westlands");
+  await until(() => asks().length === 2);
+  const [first, second] = asks().map((c) => String(c.body!.text));
+  expect(first).toBe(long);
+  expect(second).toMatch(/, Westlands$/);
+  expect(second!.length).toBeLessThanOrEqual(200);
+});

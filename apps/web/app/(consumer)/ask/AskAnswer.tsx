@@ -16,7 +16,7 @@ import { Button, Notice, Text } from "@tonightly/ui-web";
 import { FAILED, askTilly, type AskAnswer as Answer, type TillyResult } from "@/src/consumer/lib/ask";
 import { API_URL } from "@/src/consumer/lib/config";
 import { TillyLimitPanel } from "@/src/consumer/plus/Plus";
-import { dropQuestion, holdQuestion, type HeldQuestion } from "@/src/consumer/lib/askHold";
+import { dropQuestion, holdQuestion, withWord, type HeldQuestion } from "@/src/consumer/lib/askHold";
 import { onAnswer } from "@/src/consumer/me/consentFlow";
 import { accountAnswer, forgetUnkeptAnswer, keepVisitorAnswer, looked, noUnsaved, noWaits, notSaved, onNoted, recordTilly, saidNoElsewhere, saveNoAgain, visitorAnswer, visitorSaidSince, watchNo, type GaveUp, type Noted, type TillyAnswer } from "@/src/consumer/me/tillyAnswer";
 import { keepSignInEnded, signInEnded } from "@/src/consumer/session/ended";
@@ -404,7 +404,7 @@ export function AskAnswer({ text, held, avatar, examples, areas, onOwner, onOver
     setTurn((t) => t + 1);
   };
   /** Her question answered with one of her own words: the question goes again with it, held in this tab like any other. */
-  const askMore = (more: string) => router.push(holdQuestion(`${text}, ${more}`));
+  const askMore = (more: string) => router.push(holdQuestion(withWord(text, more)));
 
   const signInAgain = async () => {
     leaving.current = true; // signing out below must not send one more Ask

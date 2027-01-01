@@ -66,6 +66,16 @@ describe("the two answers with large letters", () => {
       unmount();
     }
   });
+
+  it("never ask for more room than the card has, with the largest letters a phone can set", () => {
+    for (const width of [320, 340, 360, 375, 393, 412, 430]) for (const fontScale of [2, 2.3, 2.75, 3.1, 3.5]) {
+      vi.spyOn(Dimensions, "get").mockReturnValue({ width, height: 852, scale: 2, fontScale });
+      const { unmount } = render(<AppTheme theme="light"><AiAsk onAnswer={() => undefined} /></AppTheme>);
+      const least = ["yes", "no"].map((k) => parseFloat(getComputedStyle(screen.getByTestId(`ask-ai_assistant-${k}`).parentElement!).minWidth));
+      expect({ width, fontScale, same: least[0] === least[1], inside: least[0]! <= width - space[4] * 4 }).toEqual({ width, fontScale, same: true, inside: true });
+      unmount();
+    }
+  });
 });
 
 const NOW = Date.parse("2026-12-10T15:00:00Z");

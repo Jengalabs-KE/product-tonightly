@@ -76,10 +76,12 @@ describe("the tag on an event at a venue that was taken down", () => {
     expect(html).toContain("Approving a find, merging one from the queue or saving a correction on this page does not set it to now.");
   });
 
-  it("says that typed facts keep the older time, and whose time sold out is shown with (pxread1)", async () => {
+  it("says which typed facts keep the older time, and which time sold out is shown with (pxread1)", async () => {
     const html = renderToStaticMarkup(await EventPage({ params: Promise.resolve({ id: PLAIN }) }));
-    expect(html).toContain("What staff typed keeps that older time.");
-    expect(html).toContain("Sold out: shown with the time when the page was last read.");
+    expect(html).toContain("A price, start or end that staff typed keeps that older time until a page says the same.");
+    expect(html).toContain("A changed label or status does not hold it back.");
+    expect(html).toContain("A changed title holds it back only when it is really different: words just added or just left out do not.");
+    expect(html).toContain("Sold out: shown with the same Last checked time.");
   });
 
   it("is on the list, and the list can show only those", async () => {

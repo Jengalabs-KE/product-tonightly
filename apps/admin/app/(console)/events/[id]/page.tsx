@@ -103,7 +103,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
             </tbody>
           </table>
           <p className="small muted" data-testid="checked-note">
-            Last checked is the time when the facts shown here were read. Approving a find, merging one from the queue or saving a correction on this page does not set it to now. What staff typed keeps that older time.
+            Last checked is the time when the facts shown here were read. Approving a find, merging one from the queue or saving a correction on this page does not set it to now. A price, start or end that staff typed keeps that older time until a page says the same. A changed label or status does not hold it back. A changed title holds it back only when it is really different: words just added or just left out do not.
           </p>
           <h2>History</h2>
           <table className="small">
@@ -127,7 +127,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         <section className="stack">
           <div className="panel">
             <h3>Status</h3>
-            <p className="small muted">Cancelled: hidden from feeds, page kept 7 days, and it needs a reason. Sold out: shown with the time when the page was last read.</p>
+            <p className="small muted">Cancelled: hidden from feeds, page kept 7 days, and it needs a reason. Sold out: shown with the same Last checked time.</p>
             <ActionForm action="event.edit" fixed={{ eventId: id }} submit="Set status" inline
               confirmWhen={e.status === "cancelled" ? undefined : { field: "changes.status", is: "cancelled", ask: `Call off “${String(e.title)}”? The website will say it is cancelled by the organiser.` }}>
               <div className="field">

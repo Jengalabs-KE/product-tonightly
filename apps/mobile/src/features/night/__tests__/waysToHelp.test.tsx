@@ -5,10 +5,11 @@
  */
 import { ThemeProvider } from "@tonightly/ui-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ShellProvider } from "@/src/shell/Shell";
+import { LinesAbove } from "@/src/shell/LinesAbove";
 import { router } from "@/src/shell/__tests__/setup";
 import { ME, OTIENO, PLACES, WANJIRU } from "../../plan/__tests__/fakePlanApi";
 import { planHarness } from "../../plan/__tests__/harness";
@@ -79,14 +80,14 @@ async function night(o: { role?: "organiser" | "friend"; status?: string } = {})
   env.params = { planId: plan.id };
   let base = h.client;
   /** Shows one page at an hour counted from the start. */
-  const show = (hour: number, ui: ReactNode) => {
+  const show = (hour: number, ui: ReactNode, device = fakeDevice()) => {
     const deps = { ...h.deps, api: marks.routed(base, ME) };
     return render(
       <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
         <ThemeProvider theme="light" fonts="system">
           <ShellProvider deps={deps}>
             <BookingPortProvider port={h.bookings}>
-              <NightPortsProvider ports={{ device: fakeDevice(), now: () => start + hour * H }}>{ui}</NightPortsProvider>
+              <NightPortsProvider ports={{ device, now: () => start + hour * H }}>{ui}</NightPortsProvider>
             </BookingPortProvider>
           </ShellProvider>
         </ThemeProvider>
@@ -351,5 +352,175 @@ describe("the plan page and the result lead to a night that is on, also with no 
     await find("go-result");
     expect(takes("go-result")).toBe(false);
     await waitFor(() => expect(takes("go-result") && takes("open-night")).toBe(true), { timeout: 3000 });
+  });
+});
+
+/**
+ * jsdom draws nothing, so each part gets a height here: 100, and more when it holds something that is in `taller`.
+ * Where things land in a real drawing, and what a press then hits, is measured in the browser (e2e/aim.mjs).
+ */
+describe("a way to help that moved takes no press for a second, and one that did not always answers", () => {
+  let taller: Record<string, number> = {};
+  beforeEach(() => {
+    taller = {};
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const more = Object.entries(taller).reduce((a, [t, by]) => a + (this.dataset.testid === t || this.querySelector(`[data-testid="${t}"]`) ? by : 0), 0);
+      return { x: 0, y: 0, top: 0, left: 0, right: 300, bottom: 100 + more, width: 300, height: 100 + more, toJSON: () => ({}) } as DOMRect;
+    });
+  });
+  const NIGHT_WAYS = ["go-home-safe", "act-directions", "act-ride", "act-call", "going-home-ride-uber"];
+  const all = (ids: string[]) => ids.map((t) => [t, takes(t)]);
+  const each = (ids: string[], v: boolean) => ids.map((t) => [t, v]);
+  const calm = (ids: string[]) => waitFor(() => expect(all(ids)).toEqual(each(ids, true)), { timeout: 3000 });
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it("\"I'm home safe\" that did not go makes its part higher: every way under it waits a second, then answers", async () => {
+    const { show, marks } = await night();
+    marks.failNext("nightHomeSafe");
+    taller = { "night-tell-again": 40 };
+    show(3.5, <PlanDirectionsScreen />);
+    await calm([...NIGHT_WAYS, "night-im-home"]);
+    fireEvent.click(id("night-im-home"));
+    await find("night-tell-again");
+    expect(all(NIGHT_WAYS)).toEqual(each(NIGHT_WAYS, false));
+    await wait(800);
+    expect(all(NIGHT_WAYS)).toEqual(each(NIGHT_WAYS, false));
+    await calm(NIGHT_WAYS);
+  });
+
+  it("the same tap when its words fit in the room kept for them: nothing moves, so every way answers all the time", async () => {
+    const { show, marks } = await night();
+    marks.failNext("nightHomeSafe");
+    show(3.5, <PlanDirectionsScreen />);
+    await calm([...NIGHT_WAYS, "night-im-home"]);
+    fireEvent.click(id("night-im-home"));
+    await find("night-tell-again");
+    expect(all(NIGHT_WAYS)).toEqual(each(NIGHT_WAYS, true));
+    expect(getComputedStyle(id("night-now")).minHeight).toBe("140px");
+    // Its own part does wait: another button stands there.
+    expect(takes("night-tell-again")).toBe(false);
+  });
+
+  it("the way to Home safe grows by its own words: it answers, its new strip and what stands under it wait", async () => {
+    const { show } = await night();
+    taller = { "night-home-done": 0, "go-home-safe": 0 };
+    show(3.5, <PlanDirectionsScreen />);
+    await calm([...NIGHT_WAYS, "night-im-home"]);
+    expect(has("grown")).toBe(false);
+    taller = { "go-home-safe": 20 };
+    fireEvent.click(id("night-im-home"));
+    await find("night-home-done");
+    const strip = await find("grown");
+    expect(strip.style.top || getComputedStyle(strip).top).toBe("100px");
+    expect(takes("go-home-safe")).toBe(true);
+    expect(takes("act-directions")).toBe(false);
+    await waitFor(() => expect(has("grown")).toBe(false), { timeout: 3000 });
+    await calm(NIGHT_WAYS);
+  });
+
+  it("no answer, then it says so in more lines: \"Try again\" and the way to Home safe wait a second", async () => {
+    const { show, cut } = await night();
+    cut("failed");
+    taller = { "load-failed": 30 };
+    show(3.5, <PlanDirectionsScreen />);
+    await find("load-failed");
+    expect(takes("try-load-again")).toBe(false);
+    expect(takes("go-home-safe")).toBe(false);
+    await calm(["try-load-again", "go-home-safe"]);
+  });
+
+  it("no answer, in the room kept for it: both answer at once", async () => {
+    const { show, cut } = await night();
+    cut("failed");
+    show(3.5, <PlanDirectionsScreen />);
+    await find("load-failed");
+    expect(takes("try-load-again")).toBe(true);
+    expect(takes("go-home-safe")).toBe(true);
+  });
+
+  it("the answer comes late and the way to Home safe stands where it stood: it answers at once", async () => {
+    const { show } = await night();
+    show(3.5, <PlanDirectionsScreen />);
+    expect(has("try-load-again")).toBe(true);
+    await find("act-directions");
+    expect(takes("go-home-safe")).toBe(true);
+    await calm(NIGHT_WAYS);
+  });
+
+  it("Home safe: the contact's part changes its height, and the rides under it wait; the contact's own do not", async () => {
+    const { show, h } = await night();
+    await saveContact(h.kv, ME, CONTACT);
+    taller = { "home-done": 0 };
+    const keep = ["call-999", "call-112"];
+    show(3.5, <HomeSafeScreen />);
+    expect(all(keep)).toEqual(each(keep, true));
+    await find("im-home");
+    await calm(["contact-whatsapp", "contact-sms", "home-ride-uber", "im-home"]);
+    // "Tell them I'm home" is longer than "Send my plan".
+    taller = { contact: 24 };
+    fireEvent.click(id("im-home"));
+    await find("home-done");
+    await waitFor(() => expect(takes("home-ride-uber")).toBe(false));
+    expect(all([...keep, "contact-whatsapp", "contact-sms"])).toEqual(each([...keep, "contact-whatsapp", "contact-sms"], true));
+    await calm(["home-ride-uber"]);
+  });
+
+  it("a line above every page moves all of it: the numbers too wait a second, and only then", async () => {
+    const { show } = await night();
+    const ui = (room: number) => <LinesAbove value={room}><HomeSafeScreen /></LinesAbove>;
+    const SHOWN = ["call-999", "call-112", "home-ride-uber"];
+    let setRoom!: (n: number) => void;
+    const Page = () => { const [r, set] = useState(0); setRoom = set; return ui(r); };
+    show(3.5, <Page />);
+    await find("im-home");
+    await calm(SHOWN);
+    act(() => setRoom(44));
+    expect(all(SHOWN)).toEqual(each(SHOWN, false));
+    await calm(SHOWN);
+  });
+});
+
+describe("what is said is so", () => {
+  it("before the start a friend reads who books under the ways to help, not above them", async () => {
+    const { show } = await night({ role: "friend", status: "locked" });
+    show(-3, <PlanDirectionsScreen />);
+    await find("organiser-books");
+    inOrder(["act-directions", "act-ride", "act-call", "go-home-safe", "organiser-books"]);
+  });
+
+  for (const off of [true, false]) it(`${off ? "called off: the contact gets an empty chat, not a plan that is off" : "on: the contact gets the plan"}`, async () => {
+    const { show, h } = await night({ status: off ? "cancelled" : "happened" });
+    await saveContact(h.kv, ME, CONTACT);
+    const device = fakeDevice();
+    show(1, <HomeSafeScreen />, device);
+    const go = await find("contact-whatsapp");
+    await waitFor(() => expect(go.textContent).toBe(off ? "WhatsApp" : "Send my plan"));
+    if (off) await waitFor(() => expect(has("home-settle")).toBe(true));
+    await waitFor(() => expect(takes("contact-whatsapp")).toBe(true), { timeout: 3000 });
+    fireEvent.click(id("contact-whatsapp"));
+    fireEvent.click(id("contact-sms"));
+    await waitFor(() => expect(device.opened).toHaveLength(2));
+    for (const url of device.opened) expect(/(text|body)=[^&]+/.test(url), url).toBe(!off);
+  });
+
+  it("the tapped row says the night is on: it wins over an old copy, until the next 6am", async () => {
+    const { show, copy, cut, start, planId } = await night();
+    // The copy is from when the plan was still to come, at a later hour than the one it now has.
+    await copy(-48);
+    cut("slow");
+    vi.useFakeTimers({ toFake: ["Date"], now: start - 3 * H });
+    try {
+      rememberPlanRow(ME, { planId, title: "Dinner", sub: null, on: true });
+      show(-3, <PlanScreen />);
+      await find("open-night");
+      cleanup();
+      vi.setSystemTime(start + 34 * H);
+      show(34, <PlanScreen />);
+      await find("plan-skeleton");
+      await new Promise((r) => setTimeout(r, 50));
+      expect(has("open-night")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -1431,7 +1431,7 @@ describe("going home and share my trip", () => {
     env.params = { planId };
     render(withPorts(h, { device, now: () => clock })(<PlanDirectionsScreen />));
     expect((await find("share-trip-text")).textContent).toBe(`Amani here: I'm leaving ${venue} now and heading home. I'll message you when I'm home. Sent from Plansy.`);
-    fireEvent.click(id("trip-whatsapp"));
+    fireEvent.click(await find("trip-whatsapp"));
     await waitFor(() => expect(device.opened.at(-1)).toMatch(/^https:\/\/wa\.me\/\?text=/));
     const sent = decodeURIComponent(device.opened.at(-1)!.split("text=")[1]!);
     expect(sent).toContain(venue);
@@ -2035,7 +2035,7 @@ describe("Home safe: help where a person in need finds it", () => {
     env.params = { planId };
     vi.spyOn(h.client, "call").mockRejectedValue(new ApiCallError(500, "internal", "no"));
     render(withPorts(h, { device: fakeDevice(), now: () => start })(<HomeSafeScreen />));
-    const again = await find("try-load-again");
+    const again = await screen.findByRole("button", { name: "Try again" });
     expect(before(id("emergency"), again)).toBe(true);
     cleanup();
     forgetPlanMemory();

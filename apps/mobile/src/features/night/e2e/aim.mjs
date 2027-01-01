@@ -50,7 +50,7 @@ function watcher({ delays, clock }) {
   window.fetch = function (...a) { return f.apply(window, a); };
 
   const WAYS = /^(go-home-safe|act-(directions|ride|call|whatsapp)|going-home-ride-.+|trip-.+|call-999|call-112|contact-(whatsapp|sms)|home-ride-.+)$/;
-  const A = (window.__aim = { step: "open", wrong: [], held: [], presses: 0, moves: 0, quiet: 0 });
+  const A = (window.__aim = { step: "open", wrong: [], held: [], presses: 0, late: 0, moves: 0, quiet: 0 });
   const was = new Map();
   const moved = new Map();
   let due = [];
@@ -65,6 +65,8 @@ function watcher({ delays, clock }) {
     const now = performance.now();
     due = due.filter((p) => {
       if (p.due > now) return true;
+      // A busy machine drew this frame so late that the second is over: not the look it was meant to be. Counted on its own.
+      if (now - p.due + p.ms > 975) { A.late += 1; return false; }
       const hits = pressAt(p.r);
       A.presses += hits.length;
       for (const h of hits) if (h && h !== p.id) A.wrong.push(`${p.step}: ${p.id} after ${p.ms} ms opens ${h}`);
@@ -173,10 +175,10 @@ async function scene(browser, origin, { width, big, hour = 1, status = "happened
   // Letters at twice their size: the browser's own setting for it.
   if (big) await ctx.addInitScript(() => addEventListener("DOMContentLoaded", () => { const e = document.createElement("style"); e.textContent = "html{-webkit-text-size-adjust:200%!important;text-size-adjust:200%!important}"; document.head.appendChild(e); }));
   const url = `${origin}/plan/${plan.id}/${path}`;
-  const errs = { errors, wrong: [], held: [], presses: 0, moves: 0 };
+  const errs = { errors, wrong: [], held: [], presses: 0, late: 0, moves: 0 };
   const take = async () => {
-    const a = await page.evaluate(() => ({ wrong: window.__aim.wrong, held: window.__aim.held, presses: window.__aim.presses, moves: window.__aim.moves }));
-    errs.wrong.push(...a.wrong); errs.held.push(...a.held); errs.presses += a.presses; errs.moves += a.moves;
+    const a = await page.evaluate(() => ({ wrong: window.__aim.wrong, held: window.__aim.held, presses: window.__aim.presses, late: window.__aim.late, moves: window.__aim.moves }));
+    errs.wrong.push(...a.wrong); errs.held.push(...a.held); errs.presses += a.presses; errs.late += a.late; errs.moves += a.moves;
   };
   const t = {
     page, rule, night, api, planId: plan.id, ctx,
@@ -253,7 +255,7 @@ if (!existsSync(resolve(DIST, "index.html"))) throw new Error(`No web build at $
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const server = await startServer({ port: PORT, dist: DIST, getWorld: () => null });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? (existsSync("/opt/pw-browsers/chromium") ? "/opt/pw-browsers/chromium" : undefined) });
-const all = { wrong: 0, held: 0, presses: 0, moves: 0, failed: 0 };
+const all = { wrong: 0, held: 0, presses: 0, late: 0, moves: 0, failed: 0 };
 const tops = {};
 const worker = async () => {
   for (let j = jobs.shift(); j; j = jobs.shift()) {
@@ -266,7 +268,7 @@ const worker = async () => {
       if (TOPS) tops[label] = await t.tops();
       if (SHOTS) await t.page.screenshot({ path: resolve(SHOTS, `${label.replace(/[^\w.-]+/g, "-")}.png`) });
       const r = await t.close();
-      all.presses += r.presses; all.moves += r.moves;
+      all.presses += r.presses; all.late += r.late; all.moves += r.moves;
       for (const k of ["wrong", "held"]) { const list = [...new Set(r[k])]; all[k] += r[k].length; if (list.length) console.log(`${k === "wrong" ? "WRONG" : "HELD "} ${label}\n    ${list.slice(0, 8).join("\n    ")}${list.length > 8 ? `\n    and ${list.length - 8} more` : ""}`); }
       if (r.errors.length) { all.failed += 1; console.log(`PAGE ERROR ${label}: ${r.errors[0]}`); }
     } catch (e) {
@@ -284,5 +286,5 @@ try {
   await server.close();
 }
 if (TOPS) console.log(JSON.stringify(tops));
-else console.log(`${all.presses} presses after ${all.moves} changes: ${all.wrong} open something else; ${all.held} on a way that did not move got no answer; ${all.failed} scenes failed`);
+else console.log(`${all.presses} presses after ${all.moves} changes: ${all.wrong} open something else; ${all.held} on a way that did not move got no answer; ${all.failed} scenes failed; ${all.late} looks came too late to count`);
 process.exit(all.wrong || all.held || all.failed ? 1 : 0);

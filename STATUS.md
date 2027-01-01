@@ -1,5 +1,9 @@
 # Status
 
+## A person's last word about Tilly holds (pxL1)
+
+A yes or a no about Tilly holds on every open tab and after a reload, also when the browser could not keep it or the line was gone. A no that was not saved is sent again. Order of release: the API before the website. What stays open stands in docs/OPEN-ITEMS.md. See `.handover/pxL1-fix5.md` and `.review/pxL1-r6.md`.
+
 ## Long lists on the phone: search, Explore and Takes (pxsearch2)
 
 A later page is added only under the end it was asked for, so a slow or failed page never lands in another list. The count says "+" only when there is more: the server now says so itself (`hasMore` on `GET /activities`). Things to do that could not be read are named. Order of release: the API before the phone app; each works with the other's older version. See `.handover/pxsearch2-fix2.md` and `.review/pxsearch2-r3.md`.

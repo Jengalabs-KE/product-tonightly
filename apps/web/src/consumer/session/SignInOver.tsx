@@ -4,6 +4,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "./SessionProvider";
+import { backTo } from "./useHere";
 
 export function SignInOver() {
   const { state } = useSession();
@@ -11,7 +12,7 @@ export function SignInOver() {
   const over = state.status === "signed-out" && !!state.over;
   useEffect(() => {
     const { pathname, search } = window.location;
-    if (over && pathname !== "/sign-in") router.replace(`/sign-in?next=${encodeURIComponent(pathname + search)}`);
+    if (over && pathname !== "/sign-in") router.replace(`/sign-in?next=${encodeURIComponent(backTo(pathname, search))}`);
   }, [over, router]);
   return null;
 }

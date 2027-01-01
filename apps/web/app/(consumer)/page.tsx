@@ -53,8 +53,9 @@ export default async function HomePage({ searchParams }: { searchParams?: Search
           <p className="c-hero-sub" style={{ marginBottom: 0 }}>Places and events across Nairobi. Decide with your crew, no app needed.</p>
           <AskForm large id="hero-ask" placeholder={'Try "dinner in Karen"'} />
           <nav className="c-hero-chips" aria-label="Try asking">
-            {ASK_EXAMPLES.map((q) => (
-              <ChipLink key={q} href={`/ask?q=${encodeURIComponent(q)}`} size="sm" prefetch={false}>{q}</ChipLink>
+            {/* The example's number, not its words: a question never stands in an address. */}
+            {ASK_EXAMPLES.map((q, i) => (
+              <ChipLink key={q} href={`/ask?eg=${i}`} size="sm" prefetch={false}>{q}</ChipLink>
             ))}
           </nav>
         </div>

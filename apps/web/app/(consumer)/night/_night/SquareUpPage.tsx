@@ -72,7 +72,7 @@ export function SquareUpPage({ planId }: { planId: string }) {
 
   if (state.status === "loading") return <LoadingState label="Opening Square up…" />;
   if (state.status === "no_access") return <NoAccess />;
-  if (state.status === "error") return <ProblemBlock offline={state.offline} message={state.message} onRetry={() => { setState({ status: "loading" }); void load(); }} />;
+  if (state.status === "error") return <ProblemBlock title="We couldn't load Square up" offline={state.offline} message={state.message} onRetry={() => { setState({ status: "loading" }); void load(); }} />;
   const { card, su, guests } = state;
   if (!isDecidedStatus(card.status)) {
     if (card.status === "cancelled" || card.status === "expired") {

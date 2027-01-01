@@ -1,4 +1,4 @@
-import { Button, Notice, space, TextField } from "../../me/kit";
+import { Button, space, TextField } from "../../me/kit";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
@@ -84,11 +84,10 @@ export const NameScreen = perPerson(function NameScreen() {
       }>
       <View style={{ gap: space[4] }}>
         <TextField label="First name" placeholder="Your first name" autoComplete="given-name" textContentType="givenName" autoFocus maxLength={40}
-          value={name} onChangeText={(t) => { setName(t); if (error) setError(null); }} onSubmitEditing={() => void next()} testID="name-input" />
+          value={name} onChangeText={(t) => { setName(t); if (error) setError(null); }} onSubmitEditing={() => void next()} error={error ?? undefined} testID="name-input" />
         {needsTerms ? (
           <TermsLine agreed={agreedAt !== null} onChange={(v) => setAgreedAt(v ? new Date().toISOString() : null)} above="This number is new to Plansy, so this makes your account." />
         ) : null}
-        {error ? <Notice tone="error">{error}</Notice> : null}
       </View>
     </AuthPage>
   );

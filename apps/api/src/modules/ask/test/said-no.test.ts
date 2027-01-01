@@ -173,6 +173,26 @@ describe("only a yes lets words go to an outside provider (live answers and live
     expect(env.web.calls).toHaveLength(0);
   });
 
+  // The website asks before the first question (apps/web/app/(consumer)/ask/AskAnswer.tsx). This is the second lock, for a
+  // browser that skips its card and sends what the page would have sent.
+  it("a browser that skips the website's card: signed in with no answer, after a no, or signed out, nothing goes outside", async () => {
+    const browser = (token?: string | null) => ask(env, { token, deviceId: "made-up-skips" }, { text: SUSHI, channel: "web" });
+    const m = await member(env);
+    const seen = [(await browser(m.token)).lines.at(-1).type];
+    await answer(m, false);
+    seen.push((await browser(m.token)).lines.at(-1).type, (await browser()).lines.at(-1).type);
+    expect(seen).toEqual(["answer", "error", "answer"]);
+    // A sign-in that has ended is refused, not answered as a visitor's.
+    expect((await browser("made-up-ended")).status).toBe(401);
+    expect(env.model.calls).toHaveLength(0);
+    expect(env.web.calls).toHaveLength(0);
+    expect(env.stt.calls).toHaveLength(0);
+    // The same call after a yes does go out, so the answer held the others and not the set-up.
+    await answer(m, true);
+    expect((await browser(m.token)).lines.at(-1).type).toBe("answer");
+    expect(env.model.calls.length).toBeGreaterThan(0);
+  });
+
   it("an answer made with no yes is not kept for somebody who said yes", async () => {
     await question(await member(env));
     const m = await member(env);

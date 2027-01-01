@@ -30,32 +30,39 @@ export function addNew<T extends { id: string }>(rows: readonly T[], more: reado
 }
 
 /**
+ * The one rule for a page that comes in late: it is added only as the next one, under the end of the list it was asked
+ * for. Where the list ends somewhere else by now, what is held stays as it is and the page is asked for again there.
+ */
+export const addNext = <L, C>(held: L, end: C, asked: C, add: (held: L) => L): L => (end === asked ? add(held) : held);
+
+/**
  * The next page of a list. `loadMore` is the button's; `nearEnd` is the list's, and asks once for each place reached,
- * so a failed page is not asked for again and again (the button still is).
+ * so a failed page is not asked for again and again (the button still is). `more` is for the end the list has now: a slow
+ * page of an end it no longer has does not hold it up.
  */
 export function useMore<C>(cursor: C | null | undefined, load: (cursor: C) => Promise<void>, onError: (e: unknown) => void) {
-  const [more, setMore] = useState(false);
-  const going = useRef<string | null>(null);
+  const [busy, setBusy] = useState<readonly string[]>([]);
+  const going = useRef(new Set<string>());
   const tried = useRef<string | null>(null);
   // Another end of the list (a page was added, or a refresh gave fewer): the list may ask by itself again.
   useEffect(() => { tried.current = null; }, [cursor]);
   const loadMore = async () => {
-    if (cursor === null || cursor === undefined || going.current === String(cursor)) return;
+    if (cursor === null || cursor === undefined || going.current.has(String(cursor))) return;
     const asked = String(cursor);
-    going.current = asked;
+    going.current.add(asked);
     tried.current = asked;
-    setMore(true);
+    setBusy((b) => [...b, asked]);
     try {
       await load(cursor);
     } catch (e) {
       onError(e);
     } finally {
-      if (going.current === asked) going.current = null;
-      setMore(false);
+      going.current.delete(asked);
+      setBusy((b) => b.filter((x) => x !== asked));
     }
   };
   const nearEnd = () => {
     if (tried.current !== String(cursor)) void loadMore();
   };
-  return { more, loadMore, nearEnd };
+  return { more: busy.includes(String(cursor)), loadMore, nearEnd };
 }

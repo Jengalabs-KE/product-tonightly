@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const EVENT_ID = "00000000-0000-4000-8000-000000000002";
-const api = vi.hoisted(() => ({ ticketUrl: null as string | null, status: "scheduled", startsInHours: 30 }));
+const api = vi.hoisted(() => ({ ticketUrl: null as string | null, status: "scheduled", startsInHours: 30, placeId: null as string | null, venueText: "Test Hall" as string | null }));
 
 vi.mock("@/src/consumer/lib/server-api", async (original) => {
   const real = await original<typeof import("@/src/consumer/lib/server-api")>();
@@ -12,12 +12,13 @@ vi.mock("@/src/consumer/lib/server-api", async (original) => {
     ...real,
     serverApi: () => ({
       call: async (name: string) => {
+        if (name === "getPlace") throw new Error("not there");
         if (name !== "getEvent") throw new Error(`unexpected route ${name}`);
         return {
           event: {
-            id: EVENT_ID, placeId: null, title: "Test Night", category: "events", subcategories: [], description: null,
+            id: EVENT_ID, placeId: api.placeId, title: "Test Night", category: "events", subcategories: [], description: null,
             startsAt: new Date(Date.now() + api.startsInHours * 3600_000).toISOString(), endsAt: null, timeZone: "Africa/Nairobi",
-            venueText: "Test Hall", ticketUrl: api.ticketUrl, priceFromMinor: 100_000, currency: "KES", priceTiers: [], organiserName: null,
+            venueText: api.venueText, ticketUrl: api.ticketUrl, priceFromMinor: 100_000, currency: "KES", priceTiers: [], organiserName: null,
             performers: [], ageLimit: null, dressCode: null, status: api.status, label: "found", lastChecked: null,
           },
         };
@@ -39,6 +40,8 @@ beforeEach(() => {
   api.ticketUrl = null;
   api.status = "scheduled";
   api.startsInHours = 30;
+  api.placeId = null;
+  api.venueText = "Test Hall";
 });
 
 describe("the event page's ticket link", () => {
@@ -67,5 +70,28 @@ describe("the event page's ticket link", () => {
     api.status = "scheduled";
     api.startsInHours = -48;
     expect(await render()).not.toContain("Get tickets");
+  });
+});
+
+// The Ask card of an event of ours has no way there of its own: this page has it.
+describe("the way to a venue that is words only", () => {
+  const way = (html: string) => /<a [^>]*aria-label="Directions to [^>]*>/.exec(html)?.[0];
+
+  it("is a map search for those words, in a new tab", async () => {
+    api.venueText = "Test Hall & Garden";
+    const a = way(await render())!;
+    expect(a).toContain('href="https://www.google.com/maps/dir/?api=1&amp;destination=Test%20Hall%20%26%20Garden%2C%20Nairobi"');
+    expect(a).toContain('target="_blank"');
+    expect(a).toContain("Directions to Test Hall &amp; Garden (opens a map in a new tab)");
+  });
+
+  it("is not there without words, or when a linked place can not be read", async () => {
+    for (const none of [null, "  "]) {
+      api.venueText = none;
+      expect(way(await render()), String(none)).toBeUndefined();
+    }
+    api.venueText = "Test Hall";
+    api.placeId = "00000000-0000-4000-8000-000000000009";
+    expect(way(await render())).toBeUndefined();
   });
 });

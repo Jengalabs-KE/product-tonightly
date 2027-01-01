@@ -208,8 +208,7 @@ describe("M8-06: the screen changes first, then sends", () => {
   it("Follow back goes at once, and a refusal says so and puts it back", async () => {
     const h = await b17Harness();
     // Someone who follows you and whom you do not follow yet.
-    const held = h.hold("GET /me/following");
-    held.refuse();
+    h.hold("GET /me/following").answer({ users: [] });
     // The read after the refusal: the server has no such follow.
     h.hold("GET /me/following").answer({ users: [] });
     draw(h, <PeopleList list="followers" />);
@@ -221,6 +220,22 @@ describe("M8-06: the screen changes first, then sends", () => {
     send.refuse(400);
     expect(await screen.findByText(/That wasn't saved/)).toBeTruthy();
     expect(screen.getByText("Follow back")).toBeTruthy();
+  });
+
+  it.each([["Followers", () => <PeopleList list="followers" />, "We couldn't check who you follow already."], ["a profile", () => <UserProfile userId={FRIEND} />, "We couldn't check if you follow Wanjiru already."]] as const)("%s: no Follow button until the list of who you follow is in; a refusal says so, with Try again", async (_n, page, words) => {
+    const h = await b17Harness();
+    const list = h.hold("GET /me/following");
+    draw(h, page());
+    await screen.findAllByText("Wanjiru");
+    await act(async () => void (await new Promise((r) => setTimeout(r, 50))));
+    expect(screen.queryByText(/^Follow( back)?$/)).toBeNull();
+    list.refuse();
+    expect(await screen.findByText(words)).toBeTruthy();
+    expect(screen.queryByText(/^Follow( back)?$/)).toBeNull();
+    h.hold("GET /me/following").answer({ users: [] });
+    fireEvent.click(screen.getByTestId("follows-again"));
+    expect(await screen.findByText("Follow back")).toBeTruthy();
+    expect(screen.queryByText(words)).toBeNull();
   });
 
   it("Find friends says Following before the answer, and puts Follow back if refused", async () => {

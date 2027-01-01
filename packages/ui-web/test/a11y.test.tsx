@@ -58,10 +58,10 @@ describe("tap targets and text scaling (kit.css)", () => {
     expect(rem(rule(".tn-range-track"), "height")).toBeGreaterThanOrEqual(44);
   });
   it("small buttons and chips pad their hit area out to 44px", () => {
-    // sm 38px + 2 * 6px pad = 50; xs 32 + 12 = 44; chip-sm 30 + 2 * 7 = 44
+    // sm 38px + 2 * 6px pad = 50; xs 32 + 12 = 44; chip-sm 32 + 2 * 6 = 44
     expect(css).toMatch(/\.tn-btn-sm::after, \.tn-btn-xs::after \{ content: ""; position: absolute; inset: -0\.375rem/);
     expect(rem(rule(".tn-btn-xs"), "min-height") + 12).toBeGreaterThanOrEqual(44);
-    expect(css).toMatch(/\.tn-chip-sm::after \{ inset: -0\.4375rem 0; \}/);
+    expect(css).toMatch(/\.tn-chip-sm::after \{ inset: -0\.375rem 0; \}/);
   });
   it("font sizes are in rem or tokens, never px, so text follows the user's setting", () => {
     const fontPx = css.match(/font(-size)?:[^;]*\d+px/g) ?? [];

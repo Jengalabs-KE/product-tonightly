@@ -26,7 +26,7 @@ from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 from ..budget import BudgetSpent
-from ..fetch import Blocked, SourceBlocked, is_private_host
+from ..fetch import Blocked, ReadRecently, SourceBlocked, is_private_host
 from ..models import RawItem
 from ..sites import permission_problem
 from .jsonld import JsonLdAdapter, extract_jsonld, types_of
@@ -225,9 +225,15 @@ class TicketingAdapter(JsonLdAdapter):
 
     def from_sitemap(self, url: str, depth: int = 0) -> list[tuple[str, str | None]]:
         """(page, lastmod) from a sitemap or sitemap index; only pages the include rule wants."""
+        pages = self.ctx.pages
         try:
             resp = self.ctx.fetcher.get(url)
             root = ET.fromstring(resp.text.encode())
+        except ReadRecently as e:  # a retry within the hour: the event pages it named then
+            kept = pages.links(url) if pages is not None and e.last.answered else []
+            if not kept:
+                self.errors.append(f"{self.source.id}: sitemap {e}")
+            return [(u, None) for u in kept if self._wanted(u)]
         except Exception as e:  # noqa: BLE001
             self.errors.append(f"{self.source.id}: sitemap {url}: {e}")
             return []
@@ -238,12 +244,16 @@ class TicketingAdapter(JsonLdAdapter):
                 loc = sm.findtext("s:loc", default="", namespaces=ns).strip()
                 if loc:
                     out.extend(self.from_sitemap(loc, depth + 1))
+            if pages is not None:
+                pages.remember_links(self.source.id, url, [u for u, _ in out], self.ctx.now)
             return out
         for u in root.findall("s:url", ns):
             loc = u.findtext("s:loc", default="", namespaces=ns).strip()
             lastmod = (u.findtext("s:lastmod", default="", namespaces=ns) or "").strip() or None
             if loc and self._wanted(loc):
                 out.append((loc, lastmod))
+        if pages is not None:
+            pages.remember_links(self.source.id, url, [u for u, _ in out], self.ctx.now)
         return out
 
     # -------------------------------------------------------------- reading a page by rules

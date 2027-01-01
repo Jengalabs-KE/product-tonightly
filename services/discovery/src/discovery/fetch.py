@@ -5,7 +5,8 @@ Rules this enforces (repo rules file, hard rule 1, and briefs/B02 rules):
 - one request per host at a time, at least `min_interval` seconds apart;
 - no cookies, no login, no proxies, no retries around a block: a 401, 403,
   429, a captcha page or a redirect to a login page stops that source;
-- opted-out domains and URLs are never fetched.
+- opted-out domains and URLs are never fetched;
+- the same page is asked for at most once an hour, whichever job asks (page_reads.py).
 
 The network call itself is a `transport` function, so tests and the offline
 CLI run the same rules against saved fixtures.
@@ -24,11 +25,23 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Protocol
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 from .robots import Robots as RobotFileParser  # RFC 9309 longest match, not first match
 from .sites import is_luma_url, no_parser_site
 
 from .optout import OptOutList, host_of
+from .page_reads import LastRead, PageReads, page_key
+
+
+#: The only answers that say a page is gone. Any other error (a server fault, "too many requests", "bad gateway",
+#: a rule of ours) says nothing about the event or the place.
+GONE = frozenset({404, 410})
+
+
+def gone_code(e: Exception) -> int | None:
+    """404 or 410 when the site itself said that this page is gone; None for every other failure."""
+    status = getattr(e, "status", None)
+    return status if status in GONE else None
 
 
 def _bare(host: str) -> str:
@@ -65,6 +78,13 @@ TOKEN_URLS = ("https://www.reddit.com/api/v1/access_token",)
 SERVER_ERRORS_TO_REST = 3  # this many 5xx answers in a row from one host stop it for the rest of the run
 
 
+def _address(url: str) -> str:
+    """The exact address, for the answers kept within a run: only what cannot name another page is evened out
+    (the host's letters, no path or "/", the part after #)."""
+    p = urlsplit(url)
+    return urlunsplit((p.scheme.lower(), p.netloc.lower(), p.path or "/", p.query, ""))
+
+
 def is_social_host(host: str) -> bool:
     h = (host or "").strip("[]").lower().rstrip(".")
     return any(h == s or h.endswith("." + s) for s in SOCIAL_HOSTS)
@@ -80,7 +100,11 @@ def _has_auth(headers: dict[str, str] | None) -> bool:
 
 
 class FetchError(Exception):
-    """The page could not be read (network error, 404 and so on)."""
+    """The page could not be read (network error, 404 and so on). `status`: the site's own answer, if it gave one."""
+
+    def __init__(self, *args, status: int | None = None):
+        super().__init__(*args)
+        self.status = status
 
 
 class Blocked(FetchError):
@@ -89,6 +113,15 @@ class Blocked(FetchError):
 
 class RobotsUnread(Blocked):
     """robots.txt could not be read (a timeout, a server error): nothing is fetched now, but nobody said no."""
+
+
+class ReadRecently(Blocked):
+    """Not asked: this page was read less than an hour ago (page_reads.py). `last` says when, and when it may be
+    read again. Nothing is known about the page as it is now."""
+
+    def __init__(self, url: str, last: LastRead):
+        super().__init__(f"{url}: read {last.minutes} min ago; not looked up again before {last.again_at:%H:%M} UTC")
+        self.last = last
 
 
 class SourceBlocked(FetchError):
@@ -112,6 +145,7 @@ class Response:
     final_url: str = ""
     location: str = ""  # redirect target for 3xx answers
     headers: dict[str, str] = field(default_factory=dict)  # etag and last-modified, lower-case keys
+    read_at: datetime | None = None  # when the site gave this answer; a copy kept for the run keeps its own time
 
     @property
     def not_modified(self) -> bool:
@@ -249,6 +283,12 @@ class PoliteFetcher:
     cooldowns: dict[str, datetime] = field(default_factory=dict)
     #: called as on_block(host, reason, until) so the rest outlives this process (store.block_host)
     on_block: Callable[[str, str, datetime], None] | None = None
+    #: asked for a host right before each request: until when it rests (`store.host_rest`). So a "no" that another
+    #: job or Tilly's reader got a minute ago counts here too
+    rest_of: Callable[[str], datetime | None] | None = None
+    #: brings the opt-out list up to date right before each request (`store.load_optouts_into`): a no given while
+    #: a long run is under way counts from the next request
+    fresh_optouts: Callable[[OptOutList], None] | None = None
     #: keep good responses for the rest of the run, so each page is fetched once per run
     cache: bool = True
 
@@ -258,6 +298,10 @@ class PoliteFetcher:
     #: the one job this fetcher works for (its source id). Only a no-parser site that names this same job
     #: (sites.Site.job) opens; a discovery source's id alone never does.
     job: str | None = None
+
+    #: the hourly limit per page. On its own it holds for this fetcher; a job with a database gives it
+    #: `store.page_reads()`, and then it holds for every job and for Tilly's page reader too
+    reads: PageReads = field(default_factory=PageReads)
 
     #: while set (`only_host`), no redirect hop, robots.txt redirect or cached page may leave this host
     _only: str = ""
@@ -316,33 +360,42 @@ class PoliteFetcher:
         start = url
         if self._off_host(url):
             raise Blocked(f"{url}: not on {self._only}, the only host this request may use")
-        if self.cache and url in self._pages:
-            cached = self._pages[url]
-            if self._off_host(cached.final_url or url):
-                raise Blocked(f"{url}: redirects to another host ({_bare(urlsplit(cached.final_url).hostname or '')}); not followed")
-            if hop_check is None or (hop_check(url) is None and hop_check(cached.final_url or url) is None):
-                return cached
+        asked: list[str] = []  # every address of this one read
         for _ in range(self.max_redirects + 1):
+            cached = self._pages.get(_address(url)) if self.cache else None
+            if cached is not None:  # read earlier in this run, here or at the end of a forward: the kept answer
+                if self._off_host(cached.final_url or url):
+                    raise Blocked(f"{url}: redirects to another host ({_bare(urlsplit(cached.final_url).hostname or '')}); not followed")
+                if hop_check is None or (hop_check(url) is None and hop_check(cached.final_url or url) is None):
+                    self._answered(asked)
+                    self._pages[_address(start)] = cached
+                    return cached
             if hop_check is not None:
                 why = hop_check(url)
                 if why:
                     raise Blocked(f"{url}: {why}; never fetched")
-            resp = self._get_one(url, headers)
+            resp = self._get_one(url, headers, asked)
             if resp.status == 304 and headers:
+                self._answered(asked)
                 return resp
             if resp.status in (301, 302, 303, 307, 308) and resp.location:
                 url = urljoin(url, resp.location)  # the next hop gets every check again
                 if self._off_host(url):
                     raise Blocked(f"{start}: redirects to another host ({_bare(urlsplit(url).hostname or '')}); "
                                   "not followed, and that host is not asked")
+                # "Changed since?" was asked about the first page. The page behind the forward may be another one, and
+                # its "no" would say nothing about the facts we keep: it is read in full.
+                headers = {k: v for k, v in (headers or {}).items()
+                           if k.lower() not in ("if-none-match", "if-modified-since")} or None
                 continue
             if resp.status >= 400:
-                raise FetchError(f"{url}: HTTP {resp.status}")
+                raise FetchError(f"{url}: HTTP {resp.status}", status=resp.status)
             if 300 <= resp.status < 400:
                 raise FetchError(f"{url}: HTTP {resp.status} without a usable redirect")
             resp.final_url = resp.final_url or url
+            self._answered(asked)
             if self.cache:
-                self._pages[start] = resp
+                self._pages[_address(start)] = self._pages[_address(url)] = resp
             return resp
         raise FetchError(f"{start}: more than {self.max_redirects} redirects")
 
@@ -373,12 +426,14 @@ class PoliteFetcher:
             raise Blocked(f"{url}: points at a private address; never fetched")
         if self.is_held(parts.hostname or ""):
             raise Blocked(f"{url}: this site is switched off until it is approved; never fetched")
+        if self.fresh_optouts is not None:
+            self.fresh_optouts(self.optout)
         if self.optout.url_blocked(url):
             raise Blocked(f"{url}: opted out")
         host = host_of(url)
         if host in self._blocked_hosts:
             raise HostResting(f"{url}: {host} pushed back earlier in this run; not retrying")
-        until = self.cooldowns.get(host)
+        until = self._resting(host)
         if until is not None and datetime.now(timezone.utc) < until:
             raise HostResting(f"{url}: {host} pushed back before; resting until {until.isoformat()}")
         last = self._last.get(parts.netloc)
@@ -404,6 +459,7 @@ class PoliteFetcher:
         if resp.status == 429:
             self._check_pushback(host, resp)
         self._note_server_error(host, resp)
+        resp.read_at = self.reads.clock()
         if 300 <= resp.status < 400:
             raise FetchError(f"{url.split('?')[0]}: HTTP {resp.status}; API calls are never redirected")
         if resp.status >= 500:
@@ -427,6 +483,26 @@ class PoliteFetcher:
         self._check_pushback(host_of(url), Response(url=url, status=status, text=text, final_url=final_url or url,
                                                     content_type=content_type))
 
+    def _resting(self, host: str) -> datetime | None:
+        """Until when this host rests, by this run or by any other reader on the same database."""
+        known = [u for u in (self.cooldowns.get(host), self.rest_of(host) if self.rest_of is not None else None) if u]
+        return max(known) if known else None
+
+    def _rest(self, host: str, reason: str, resp: Response) -> None:
+        """The host pushed back: nobody asks it again before its rest is over."""
+        self._blocked_hosts.add(host)
+        rest = HOST_REST
+        ra = resp.headers.get("retry-after", "")
+        if ra.isdigit():
+            rest = max(rest, timedelta(seconds=int(ra)))
+        until = datetime.now(timezone.utc) + rest
+        self.cooldowns[host] = until
+        if self.on_block is not None:
+            try:
+                self.on_block(host, reason, until)
+            except Exception:  # noqa: BLE001 (the run still stops for this host)
+                pass
+
     def _precheck(self, url: str):
         parts = urlsplit(url)
         if parts.scheme not in ("http", "https"):
@@ -444,12 +520,14 @@ class PoliteFetcher:
             raise Blocked(f"{url}: Luma pages are never read; only the permitted luma feed (D6)")
         if self.is_held(parts.hostname or ""):
             raise Blocked(f"{url}: this site is switched off until it is approved; never fetched")
+        if self.fresh_optouts is not None:
+            self.fresh_optouts(self.optout)
         if self.optout.url_blocked(url):
             raise Blocked(f"{url}: opted out")
         host = host_of(url)
         if host in self._blocked_hosts:
             raise HostResting(f"{url}: {host} pushed back earlier in this run; not retrying")
-        until = self.cooldowns.get(host)
+        until = self._resting(host)
         if until is not None and datetime.now(timezone.utc) < until:
             raise HostResting(f"{url}: {host} pushed back before; resting until {until.isoformat()}")
         robots = self._robots_for(parts.scheme, parts.netloc)
@@ -462,9 +540,24 @@ class PoliteFetcher:
             raise Blocked(f"{url}: robots.txt asks for {delay:.0f} s between requests; skipped this run")
         return parts, host, robots
 
-    def _get_one(self, url: str, extra: dict[str, str] | None = None) -> Response:
+    def _answered(self, asked: list[str]) -> None:
+        for u in {page_key(u): u for u in asked}.values():
+            self.reads.answered(u)
+
+    def _get_one(self, url: str, extra: dict[str, str] | None, asked: list[str]) -> Response:
+        """One request for a page: every check first, then the hourly limit. `asked` holds the addresses this read
+        has asked for already: a forward to another spelling of the same page (http to https, a closing slash)
+        is part of the same read, a forward to the very same address is a loop."""
         parts, host, robots = self._precheck(url)
+        if _address(url) in [_address(u) for u in asked]:
+            raise FetchError(f"{url}: redirects to itself")
+        if page_key(url) not in [page_key(u) for u in asked]:
+            last = self.reads.claim(url)
+            if last is not None:
+                raise ReadRecently(url, last)
+        asked.append(url)
         resp = self._timed(parts.netloc, robots, url, extra)
+        resp.read_at = self.reads.clock()
         self._check_pushback(host, resp)
         self._note_server_error(host, resp)
         return resp
@@ -511,18 +604,7 @@ class PoliteFetcher:
         elif resp.status == 200 and "html" in resp.content_type and _looks_like_challenge(low):
             reason = "captcha or bot check"
         if reason:
-            self._blocked_hosts.add(host)
-            rest = HOST_REST
-            ra = resp.headers.get("retry-after", "")
-            if ra.isdigit():
-                rest = max(rest, timedelta(seconds=int(ra)))
-            until = datetime.now(timezone.utc) + rest
-            self.cooldowns[host] = until
-            if self.on_block is not None:
-                try:
-                    self.on_block(host, reason, until)
-                except Exception:  # noqa: BLE001 (the run still stops for this host)
-                    pass
+            self._rest(host, reason, resp)
             kind = PageRefused if resp.status in (401, 403) or "login" in reason else SourceBlocked
             raise kind(f"{resp.url}: {reason}. Source stopped; we do not work around blocks.")
 
@@ -565,7 +647,7 @@ class PoliteFetcher:
         if resp.status in (401, 403, 429):
             rp.parse(["User-agent: *", "Disallow: /"])
             if resp.status == 429:
-                self._blocked_hosts.add(host_of(key))  # pushback on robots.txt itself
+                self._rest(host_of(key), "HTTP 429 on robots.txt", resp)  # pushback on robots.txt itself
         elif 400 <= resp.status < 500:
             rp.parse([])  # no robots.txt: everything allowed
         elif resp.status >= 500:

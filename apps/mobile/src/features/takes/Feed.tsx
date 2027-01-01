@@ -18,11 +18,11 @@ import { useB17 } from "../me/data/client";
 import { useLoad } from "../me/data/load";
 import { timesRemoved } from "../me/data/memory";
 import { useTargetNames, targetOf } from "../me/data/names";
-import { useMore } from "../me/data/pages";
+import { addNew, addNext, readUpTo, useMore } from "../me/data/pages";
 import { useReactions } from "../me/data/reactions";
 import { useFollows } from "../me/data/social";
 import { tapPerson } from "../me/data/tapped";
-import type { SeenFeed, Take } from "../me/data/types";
+import type { SeenFeed, Take, TakeList } from "../me/data/types";
 import { nav } from "../me/nav";
 import { artFor, LoadError, Loading, nameOf, OpensSoon, STALE } from "../me/ui";
 import { TakeBlock } from "./TakeBlock";
@@ -84,6 +84,8 @@ const label = (slug: string) => {
   return t ? t[0]!.toUpperCase() + t.slice(1) : slug;
 };
 
+const joinTakes = (so: TakeList, next: TakeList): TakeList => ({ takes: addNew(so.takes, next.takes), nextBefore: next.nextBefore });
+
 type Seg = "friends" | "near" | "yours";
 const SEGS: Array<{ value: Seg; label: string }> = [
   { value: "friends", label: "Friends" },
@@ -109,6 +111,8 @@ function AccountFeed() {
   const [seg, setSeg] = useState<Seg>("friends");
   const [vibe, setVibe] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // A page that failed, with the tab and the end of the list it was asked for: said only there.
+  const [pageError, setPageError] = useState<{ at: string; text: string } | null>(null);
   // Your own Take's "…" menu, then the ask before deleting.
   const [menuFor, setMenuFor] = useState<Take | null>(null);
   const [deleteAsk, setDeleteAsk] = useState<Take | null>(null);
@@ -131,7 +135,9 @@ function AccountFeed() {
   useEffect(() => {
     if (friends.data) reach.current = { next: friends.data.nextPage };
   }, [friends.data]);
-  const mine = useLoad(() => b17.call("listMyTakes", { query: { limit: 30 } }), "my-takes", signedIn && seg === "yours", { onFocus: true, remember: true });
+  const minePage = (before?: string) => b17.call("listMyTakes", { query: { limit: 30, before } });
+  // Coming back reads as far as the list had been, as "Your Takes" on Me does.
+  const mine = useLoad<TakeList>((shown) => readUpTo(minePage, (p) => p.nextBefore, (p) => p.takes.length, joinTakes, shown?.takes.length ?? 0), "my-takes", signedIn && seg === "yours", { onFocus: true, remember: true });
 
   const friendItems = (friends.data?.items ?? []).flatMap((i) => (i.kind === "take" ? [{ take: i.take, where: i.name as string | undefined, category: i.category }] : []));
   const myTakes = mine.data?.takes ?? [];
@@ -158,6 +164,7 @@ function AccountFeed() {
   const cursor = seg === "friends" ? friends.data?.nextPage : null;
   const { more, loadMore, nearEnd } = useMore(cursor, async (next) => {
     setError(null);
+    setPageError(null);
     const read: SeenFeed["items"] = [];
     const page = async (n: number) => {
       const got = await seenPage(n);
@@ -169,17 +176,32 @@ function AccountFeed() {
     // A block or a deleted Take since this page was asked for: it may hold what was just taken away.
     if (timesRemoved() !== removed) return;
     // Only what these pages held is added, under what is on screen now: a reaction given while they loaded stays, and
-    // a Take that a newer read left out does not come back.
-    friends.setData((d) => {
-      if (!d) return d;
+    // a Take that a newer read left out does not come back. A change of tab meanwhile may have moved the end.
+    friends.setData((d) => d && addNext(d, d.nextPage, next, () => {
       const ids = new Set(d.items.map((i) => i.id));
       const fresh = read.filter((i) => !ids.has(i.id) && !!ids.add(i.id));
       return { ...d, nextPage, items: [...d.items, ...fresh] };
-    });
-  }, (e) => setError(messageFor(e)));
+    }));
+  }, (e) => setPageError({ at: `friends ${cursor}`, text: messageFor(e) }));
 
-  const moreButton = seg === "friends" && friends.data?.nextPage != null
-    ? <Button variant="secondary" size="sm" loading={more} disabled={more} onPress={() => void loadMore()} style={{ alignSelf: "flex-start" }}>More Takes</Button>
+  // Your older Takes, by the marker the server sends.
+  const mineCursor = seg === "yours" ? mine.data?.nextBefore : null;
+  const older = useMore(mineCursor, async (before) => {
+    setError(null);
+    setPageError(null);
+    const removed = timesRemoved();
+    const next = await minePage(before);
+    // A block or a deleted Take since this page was asked for: it may hold what was just taken away.
+    if (timesRemoved() !== removed) return;
+    // Only under the list it was read for: a refresh meanwhile may have moved the end.
+    mine.setData((d) => d && addNext(d, d.nextBefore, before, () => joinTakes(d, next)));
+  }, (e) => setPageError({ at: `yours ${mineCursor}`, text: messageFor(e) }));
+  const said = error ?? (pageError?.at === `${seg} ${seg === "friends" ? cursor : mineCursor}` ? pageError.text : null);
+
+  const paged = seg === "friends" ? { has: friends.data?.nextPage != null, busy: more, load: loadMore, nearEnd }
+    : seg === "yours" ? { has: !!mineCursor, busy: older.more, load: older.loadMore, nearEnd: older.nearEnd } : null;
+  const moreButton = paged?.has
+    ? <Button variant="secondary" size="sm" loading={paged.busy} disabled={paged.busy} onPress={() => void paged.load()} style={{ alignSelf: "flex-start" }}>More Takes</Button>
     : null;
 
   const remove = async (take: Take) => {
@@ -206,6 +228,9 @@ function AccountFeed() {
       reach.current = null;
       firstOnly.current = true;
     }
+    // What went wrong on one tab is not said on the next.
+    setError(null);
+    setPageError(null);
     setSeg(v as Seg);
     setVibe(null);
   };
@@ -230,10 +255,10 @@ function AccountFeed() {
   };
 
   return (
-    <Screen testID="takes" padded={false} bottom={error ? <Notice tone="error">{error}</Notice> : undefined} list={(scroller) => (
+    <Screen testID="takes" padded={false} bottom={said ? <Notice tone="error">{said}</Notice> : undefined} list={(scroller) => (
       <List {...scroller} testID="takes-list" data={listed ? shown : []} keyOf={(r) => r.take.id} renderItem={card} gap={space[4]}
         // With a vibe picked the list is short: reading on by itself would read every page.
-        onEndReached={vibe ? undefined : nearEnd}
+        onEndReached={vibe ? undefined : paged?.nearEnd}
         ListFooterComponent={
           <View style={{ paddingHorizontal: space.gutter, gap: space[4], marginTop: space[4] }}>
             {listed ? moreButton : null}

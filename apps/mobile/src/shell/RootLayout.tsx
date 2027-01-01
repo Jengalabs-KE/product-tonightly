@@ -103,8 +103,9 @@ function AppStack() {
   const keys = useKeyboardRoom();
   const insets = keys.room ? { ...safe, bottom: 0 } : safe;
   const router = useRouter();
-  // The welcome page has a dark panel behind the clock in both themes. A banner above it covers that panel.
-  const darkTop = usePathname() === "/welcome" && !strip.shown && !notTold;
+  // The first-open and welcome pages are dark behind the clock in both themes. A banner above them covers that.
+  const path = usePathname();
+  const darkTop = (path === "/first-open" || path === "/welcome") && !strip.shown && !notTold;
   useScreenTracking();
   useNotificationRouting();
   useNameGate();

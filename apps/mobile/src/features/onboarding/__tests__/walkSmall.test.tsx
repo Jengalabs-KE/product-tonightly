@@ -8,6 +8,7 @@ import type { KeptPlan } from "@tonightly/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Gate } from "@/src/shell/Gate";
 import { accountKeys } from "@/src/shell/prefs";
+import { BRAND_FONT } from "@/src/shell/AppTheme";
 import { router, searchParams } from "@/src/shell/__tests__/setup";
 import { PHONE_SAVES_KEY, readPhoneSaves, togglePhoneSave } from "../phoneKept";
 import { keepPhonePlan } from "../phonePlans";
@@ -42,19 +43,20 @@ afterEach(() => {
 });
 
 describe("the big headlines", () => {
-  // Figtree, the kit's display face, is not in the app: a browser draws a Times-like face in its place.
-  it("on Welcome is drawn in the phone's own face", async () => {
+  // The app carries the brand's one letter (shell/RootLayout.tsx): under its own loaded name, never the bare "Figtree" that
+  // a browser would draw as a Times-like face.
+  it("on Welcome is drawn in the brand's letter", async () => {
     // Opened first: no page under it, so the headline is there.
     router.canGoBack.mockImplementation(() => false);
     const h = await harness({ signedIn: false });
     render(h.wrap(<WelcomeScreen />));
-    expect(getComputedStyle(screen.getByText("Everyone's in.")).fontFamily).not.toContain("Figtree");
+    expect(getComputedStyle(screen.getByText("Everyone's in.")).fontFamily).toBe(BRAND_FONT);
   });
 
-  it("on the last sign-up page is drawn in the phone's own face", async () => {
+  it("on the last sign-up page is drawn in the brand's letter", async () => {
     const h = await harness({ firstName: "Amani" });
     render(h.wrap(<MovedScreen />));
-    expect(getComputedStyle(screen.getByText("You're set, Amani.")).fontFamily).not.toContain("Figtree");
+    expect(getComputedStyle(screen.getByText("You're set, Amani.")).fontFamily).toBe(BRAND_FONT);
   });
 });
 

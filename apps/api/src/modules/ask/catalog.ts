@@ -73,6 +73,7 @@ const CATEGORY_SET = new Set(["food", "drinks", "nightlife", "events", "hospital
 const SOURCE_LABELS: Record<string, string> = {
   overture: "Overture Maps",
   osm: "OpenStreetMap",
+  fsq: "Foursquare",
   venue: "Venue",
   partner: "Partner",
   user: "Plansy members",

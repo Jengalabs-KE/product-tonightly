@@ -11,12 +11,16 @@
  * While the person can still change their mind, a Plan nobody else may run is left as it is. It is called off
  * when the account is about to go, as when an organiser leaves.
  *
+ * pxL2: their name and note leave the plan's open bookings at the same moment, also in a plan that somebody else
+ * runs already (`takeWordsAway`), so that nobody's later approval holds them.
+ *
  * Everyone in the Plan is told. No name is written anywhere: the messages say that there is a new organiser,
  * and the screens show who, read live.
  */
 import type { Deps } from "../../deps";
 import type { Tx } from "../../lib/db";
 import { enqueue } from "../../worker/queue";
+import { OVER, wordsLeave } from "../bookings/agent/handover";
 import { lockPlanRow, OPEN_STATUSES } from "./engine";
 import { handOverOrganiser, nextOrganiser } from "./handover";
 
@@ -48,16 +52,44 @@ export async function handOverGoneOrganisers(deps: Deps): Promise<GoneReport> {
      where p.kind = 'plan' and p.status = any(${LIVE as string[]}::text[]) and (u.id is null or u.deleted_at is not null)
      order by p.id`);
   const report: GoneReport = { handedOver: 0, calledOff: 0, waiting: 0, failed: 0 };
+  const failed = (planId: string, e: unknown) => {
+    report.failed++;
+    deps.log.error("organiser hand-over failed", { planId, error: e instanceof Error ? e.message.slice(0, 300) : "unknown" });
+  };
   for (const { id } of plans) {
     try {
       const did = await deps.db.service(null, (tx) => handOverOne(tx, id));
       if (did) report[did]++;
     } catch (e) {
-      report.failed++;
-      deps.log.error("organiser hand-over failed", { planId: id, error: e instanceof Error ? e.message.slice(0, 300) : "unknown" });
+      failed(id, e);
+    }
+  }
+  // Plans they handed on earlier, without deleting anything: their words may still stand in a request.
+  const left = await deps.db.service(null, (tx) => tx<{ planId: string; goneId: string }[]>`
+    select distinct p.id as plan_id, g.id as gone_id
+      from public.users g
+      cross join lateral (select id from public.bookings where name_by = g.id
+                          union select id from public.bookings where requested_by = g.id and notes is not null
+                          union select id from public.bookings where name_could_be @> array[g.id]) w (id)
+      join public.bookings b on b.id = w.id
+      join public.plans p on p.id = b.plan_id
+     where g.deleted_at is not null and p.kind = 'plan' and p.status = any(${LIVE as string[]}::text[])
+       and p.organiser_id is not null and p.organiser_id <> g.id and b.state <> all(${OVER as string[]}::text[])
+     order by 1, 2`);
+  for (const { planId, goneId } of left) {
+    try {
+      await deps.db.service(null, (tx) => takeWordsAway(tx, planId, goneId));
+    } catch (e) {
+      failed(planId, e);
     }
   }
   return report;
+}
+
+async function takeWordsAway(tx: Tx, planId: string, goneId: string): Promise<void> {
+  const row = await lockPlanRow(tx, planId, true);
+  const [gone] = await tx`select 1 from public.users where id = ${goneId} and deleted_at is not null`;
+  if (gone && row.organiserId && row.organiserId !== goneId) await wordsLeave(tx, planId, goneId, row.organiserId);
 }
 
 async function handOverOne(tx: Tx, planId: string): Promise<"handedOver" | "calledOff" | "waiting" | null> {
@@ -76,7 +108,7 @@ async function handOverOne(tx: Tx, planId: string): Promise<"handedOver" | "call
   if (!accountGoes && !(await nextOrganiser(tx, planId, goneId))) return "waiting";
 
   if (goneId) await tx`update public.plan_members set role = 'member', updated_at = now() where plan_id = ${planId} and user_id = ${goneId}`;
-  const { organiserId } = await handOverOrganiser(tx, row, goneId);
+  const { organiserId } = await handOverOrganiser(tx, row, goneId, true);
   if (!organiserId) return "calledOff";
   await tellEveryone(tx, planId, organiserId, goneId);
   // plan/25: the person who left agreed to their own name on the link. The new organiser has not been asked.

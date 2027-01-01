@@ -99,6 +99,6 @@ describe("Me > Privacy before the answers are known", () => {
     expect(sw("Contacts").textContent).not.toContain("On now.");
     expect(sw("News from Plansy").textContent).toContain("Not answered yet.");
     expect(sw("Hide me from search").textContent).toContain("Off now. People can still add you with your plan link or code.");
-    expect(sw("Tilly, the AI helper").textContent).toContain("You haven't answered yet, so Tilly still answers you on this website.");
+    expect(sw("Tilly, the AI helper").textContent).toContain("You haven't answered yet, so we ask you before your first question, except on a plan link.");
   });
 });

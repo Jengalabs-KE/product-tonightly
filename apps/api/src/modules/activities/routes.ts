@@ -109,9 +109,10 @@ export const activityHandlers: Handlers = {
         and (cardinality(a.day_parts) > 0 or a.open_rule is not null)
         ${filters(tx, query, young)}
       order by a.last_checked desc nulls last, a.title, a.id
-      limit ${query.limit}`);
-    const kept = await adviseByArea(deps, "activities", rows);
-    return { activities: kept.map(({ item, note }) => (note ? { ...card(item), advisory: note } : card(item))) };
+      -- One past the limit, to know whether the cut leaves something out.
+      limit ${query.limit + 1}`);
+    const kept = await adviseByArea(deps, "activities", rows.slice(0, query.limit));
+    return { activities: kept.map(({ item, note }) => (note ? { ...card(item), advisory: note } : card(item))), hasMore: rows.length > query.limit };
   }),
 
   getActivity: handler("getActivity", async ({ deps, auth, params, c }) => {

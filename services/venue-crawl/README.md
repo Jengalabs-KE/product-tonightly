@@ -8,15 +8,21 @@ facts with provenance for places we already know. Run by hand unless `venuecrawl
 cd services/venue-crawl
 uv sync
 uv run venue-crawl run --dry-run --fixtures tests/fixtures --sites tests/fixtures/sites.toml   # made-up pages
-uv run venue-crawl run --dry-run                       # the real list, no writes (reads the web: cleared pages only)
+uv run venue-crawl run --dry-run                       # the real list, no facts written (reads the web: cleared pages only); needs DATABASE_URL
 uv run venue-crawl run                                 # the weekly run; needs DATABASE_URL
 uv run venue-crawl takedown --host www.example.co.ke   # one site: never fetched again, its data removed
 uv run venue-crawl takedown --all                      # the whole source
 uv run pytest -q && uvx ruff check .
 ```
 
-Exit codes: 0 done (or the source is off), 2 usage (no database), 3 the site list is broken or the database
-refused the source mid-run.
+Exit codes: 0 done (or the source is off), 2 usage (no database), 3 the site list is broken, the opt-outs or the
+shared limit could not be read, or the database refused the source mid-run.
+
+**Without the database it does not start**, and says why. The limit of one read an hour per page, the hosts that rest
+after a refusal, and the opt-outs live there, shared with the nightly run and Tilly. A dry run needs it too: it writes no
+facts, but it leaves its marks of what was read and which host refused. The login in `DATABASE_URL` must be allowed to
+take the role `tonightly_discovery`, as the discovery jobs do. A page that another job read within the hour is reported as
+`read_recently` and left for the next run. Only `--fixtures` runs without a database.
 
 ## How a page is read
 

@@ -5,9 +5,9 @@ import type { ReactNode } from "react";
 import { Icon, type IconName, type ButtonVariant } from "@tonightly/ui-web";
 import { LinkWait } from "../lib/LinkWait";
 
-type Common = { href: string; children: ReactNode; icon?: IconName; className?: string; external?: boolean; prefetch?: boolean; "aria-label"?: string };
+type Common = { href: string; children: ReactNode; icon?: IconName; className?: string; external?: boolean; prefetch?: boolean; /** False: the page stays where it is ("Show more"). */ scroll?: boolean; "aria-label"?: string };
 
-export function ButtonLink({ href, children, icon, variant = "primary", size = "lg", full, className, external, prefetch, ...rest }: Common & { variant?: ButtonVariant; size?: "lg" | "sm" | "xs"; full?: boolean }) {
+export function ButtonLink({ href, children, icon, variant = "primary", size = "lg", full, className, external, prefetch, scroll, ...rest }: Common & { variant?: ButtonVariant; size?: "lg" | "sm" | "xs"; full?: boolean }) {
   const cls = ["tn-btn", variant !== "primary" && `tn-btn-${variant}`, size !== "lg" && `tn-btn-${size}`, full && "tn-btn-full", className].filter(Boolean).join(" ");
   const inner = (
     <>
@@ -17,7 +17,7 @@ export function ButtonLink({ href, children, icon, variant = "primary", size = "
     </>
   );
   if (external) return <a className={cls} href={href} target="_blank" rel="noopener noreferrer" {...rest}>{inner}</a>;
-  return <Link className={cls} href={href} prefetch={prefetch} {...rest}>{inner}<LinkWait /></Link>;
+  return <Link className={cls} href={href} prefetch={prefetch} scroll={scroll} {...rest}>{inner}<LinkWait /></Link>;
 }
 
 export function ChipLink({ href, children, icon, selected, variant = "default", size = "md", className, prefetch }: Common & { selected?: boolean; variant?: "default" | "soft" | "tilly"; size?: "md" | "sm" }) {

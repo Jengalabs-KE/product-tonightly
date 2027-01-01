@@ -8,7 +8,7 @@ vi.mock("@/src/consumer/components/PlaceActions", () => ({ SaveButton: () => nul
 const { AskCard } = await import("./AskCard");
 
 const warning = "Allergen info for tree nuts not confirmed. Tell the venue before you order.";
-const card = { id: "c1", ours: true, kindLine: "Place", title: "Saffron Yard", meta: "", price: "", trust: "verified", cautions: [warning], sources: [] } as unknown as Parameters<typeof AskCard>[0]["card"];
+const card = { id: "c1", ours: true, title: "Saffron Yard", meta: "", why: "", unsure: false, cautions: [warning], proof: { text: "Checked 2 days ago · their website", href: null } } as unknown as Parameters<typeof AskCard>[0]["card"];
 
 describe("Ask card warning", () => {
   it("is all there, on a badge that may wrap", () => {

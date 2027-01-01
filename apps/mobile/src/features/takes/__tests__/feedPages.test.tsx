@@ -259,3 +259,136 @@ describe("a delete that fails", () => {
     await waitFor(() => expect(screen.queryByTestId(`takes-card-${MY_TAKE}`)).toBeNull());
   });
 });
+
+describe("your own older Takes, under Yours", () => {
+  const MARK = "2026-01-02T00:00:00.000Z";
+
+  /** Two pages of your own Takes, one card each, the second under the server's marker. */
+  async function yours() {
+    const h = await b17Harness();
+    const next = globalThis.fetch;
+    const asked: Array<string | null> = [];
+    vi.stubGlobal("fetch", (async (url: string, init?: RequestInit) => {
+      const u = new URL(url, "http://api.test");
+      if (!u.pathname.endsWith("/me/takes")) return next(url, init);
+      const before = u.searchParams.get("before");
+      asked.push(before);
+      const { takes } = (await (await next(url, init)).json()) as { takes: Array<{ id: string }> };
+      const body = before ? { takes: [{ ...takes[0]!, id: T(9) }], nextBefore: null } : { takes, nextBefore: MARK };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    }) as typeof fetch);
+    render(h.wrap(<TakesFeed />));
+    wired();
+    fireEvent.click(await screen.findByText("Yours"));
+    await screen.findByTestId(`takes-card-${MY_TAKE}`);
+    await calm();
+    return { asked };
+  }
+
+  it("go on by the server's marker, and stay when the screen comes back", async () => {
+    const { asked } = await yours();
+    wired();
+    fireEvent.click(screen.getByText("More Takes"));
+    await screen.findByTestId(`takes-card-${T(9)}`);
+    expect(card(9)).toBeTruthy();
+    expect(screen.queryByTestId(`takes-card-${MY_TAKE}`)).toBeTruthy();
+    expect(screen.queryByText("More Takes")).toBeNull();
+    expect(asked.filter((b) => b !== null)).toEqual([MARK]);
+    wired();
+    asked.length = 0;
+    await comeBack();
+    await waitFor(() => expect(asked).toEqual([null, MARK]));
+    expect(card(9)).toBeTruthy();
+  });
+});
+
+describe("a later page belongs to its tab", () => {
+  const FAILED = "That didn't work on our side. Try again in a moment.";
+  const MARK = "2026-01-02T00:00:00.000Z";
+  const both = async () => {
+    const s = await setup();
+    const next = globalThis.fetch;
+    let letMine: ((ok: boolean) => void) | null = null;
+    vi.stubGlobal("fetch", (async (url: string, init?: RequestInit) => {
+      const u = new URL(url, "http://api.test");
+      if (!u.pathname.endsWith("/me/takes")) return next(url, init);
+      if (u.searchParams.get("before") && !(await new Promise<boolean>((r) => (letMine = r)))) return new Response("{}", { status: 500 });
+      const { takes } = (await (await next(url, init)).json()) as { takes: unknown[] };
+      return new Response(JSON.stringify({ takes, nextBefore: MARK }), { status: 200, headers: { "content-type": "application/json" } });
+    }) as typeof fetch);
+    const tab = async (name: "Friends" | "Yours") => {
+      wired();
+      fireEvent.click(screen.getByText(name));
+      await screen.findByTestId(`takes-card-${name === "Yours" ? MY_TAKE : T(1)}`);
+      await calm();
+    };
+    const failMine = async () => {
+      await waitFor(() => expect(letMine).not.toBeNull());
+      await act(async () => letMine!(false));
+      await calm();
+    };
+    return { ...s, tab, failMine };
+  };
+  const failed = () => screen.queryAllByText(/didn't work on our side|went wrong|try again/i).map((el) => el.textContent);
+
+  it("a failure under Yours is not said under Friends, whether it comes before or after the change of tab", async () => {
+    const { tab, failMine } = await both();
+    await tab("Yours");
+    more();
+    await failMine();
+    expect(failed()).toHaveLength(1);
+    await tab("Friends");
+    expect(failed()).toEqual([]);
+    cleanup();
+
+    const late = await both();
+    await late.tab("Yours");
+    more();
+    await calm();
+    await late.tab("Friends");
+    await late.failMine();
+    expect(failed()).toEqual([]);
+  });
+
+  it("nor one under Friends under Yours", async () => {
+    const { h, hold, tab } = await both();
+    h.world.failing.add("GET /me/seen?page=1");
+    more();
+    await screen.findByText(FAILED);
+    await tab("Yours");
+    expect(failed()).toEqual([]);
+    await tab("Friends");
+    expect(failed()).toEqual([]);
+    const letPage = hold("page 1");
+    more();
+    await calm();
+    await tab("Yours");
+    await letPage();
+    expect(failed()).toEqual([]);
+  });
+
+  it("an older page of Friends lands only under the end it was asked for, after a change of tab", async () => {
+    const { hold, tab } = await both();
+    more();
+    await screen.findByTestId(`takes-card-${T(2)}`);
+    await calm();
+    await tab("Yours");
+    const letFirst = hold("page 0");
+    const letThird = hold("page 2");
+    await tab("Friends");
+    // Still as far as it had been read; the next page is asked for from there.
+    expect(card(2)).toBeTruthy();
+    more();
+    await calm();
+    await letFirst();
+    await waitFor(() => expect(card(2)).toBeNull());
+    await letThird();
+    expect(card(3)).toBeNull();
+    more();
+    await screen.findByTestId(`takes-card-${T(2)}`);
+    await calm();
+    more();
+    await screen.findByTestId(`takes-card-${T(3)}`);
+    expect(screen.queryByText("More Takes")).toBeNull();
+  });
+});

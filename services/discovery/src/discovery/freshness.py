@@ -6,8 +6,11 @@ Schedule (docs/product/16, "Cancelled, moved and sold out"):
   before; every weekend event once more on Thursday and Friday afternoon;
 - places: weekly for busy venues, monthly for the rest (docs/product/08);
   dated claims ("opens 5 Dec") 48 hours before the date.
+None of these reads a page twice within an hour: the fetcher holds that for every job (page_reads.py).
 Stale rule: an event in the next 3 days not re-checked for 48 hours shows
 "Not re-checked yet".
+A re-check reads the status only. The facts keep their date, unless the page is still
+the page they were read from. What is due goes by the last look, not by that date.
 """
 
 from __future__ import annotations
@@ -20,7 +23,11 @@ from datetime import datetime, time, timedelta
 from .adapters.eventbrite import RecheckRun, is_eventbrite_source, other_source_url, recheck_event
 from .adapters.jsonld import EVENT_STATUS, extract_jsonld, types_of
 from .clearance import NotCleared
-from .fetch import Fetcher, FetchError, SourceBlocked
+from .budget import BudgetSpent
+from .dedupe import facts_read_at
+from .fetch import Blocked, Fetcher, FetchError, ReadRecently, Response, SourceBlocked, gone_code
+from .page_reads import READ_GAP
+from .pages import PageStates, read_time
 from .models import ChangeType, Decision, Event, EventStatus, Item, Place, PlaceStatus
 from .optout import OptOutList
 from .scoring import Verdict
@@ -58,8 +65,14 @@ def next_check_at(item: Item, now: datetime) -> datetime:
     return now + timedelta(days=7 if busy else 30)
 
 
-def weekend_prewarm_due(item: Item, now: datetime) -> bool:
-    """Thursday and Friday afternoon: re-check every weekend event once."""
+def _last_look(item: Item, looked: datetime | None) -> datetime | None:
+    """What is due goes by this. The date of the facts (`last_checked`) stays behind when a page changed: an event would
+    be asked again each hour."""
+    return max((t for t in (item.last_checked, looked) if t), default=None)
+
+
+def weekend_prewarm_due(item: Item, now: datetime, looked: datetime | None = None) -> bool:
+    """Thursday and Friday afternoon: re-check every weekend event once. `looked`: the last re-check of it."""
     if not isinstance(item, Event) or item.start is None:
         return False
     if now.weekday() not in (3, 4) or now.hour < 12:
@@ -68,15 +81,17 @@ def weekend_prewarm_due(item: Item, now: datetime) -> bool:
     if start.weekday() not in (5, 6) or start - now > timedelta(days=3) or start < now:
         return False
     noon = datetime.combine(now.date(), time(12), tzinfo=now.tzinfo)
-    return item.last_checked is None or item.last_checked < noon
+    last = _last_look(item, looked)
+    return last is None or last < noon
 
 
-def is_stale(item: Item, now: datetime) -> bool:
+def is_stale(item: Item, now: datetime, looked: datetime | None = None) -> bool:
     if not isinstance(item, Event) or item.start is None:
         return False
     if not (now <= item.start <= now + timedelta(days=3)):
         return False
-    return item.last_checked is None or now - item.last_checked > timedelta(hours=48)
+    last = _last_look(item, looked)
+    return last is None or now - last > timedelta(hours=48)
 
 
 # ---------------------------------------------------------------- detection
@@ -135,6 +150,15 @@ def detect_place_status(http_status: int, html: str) -> PlaceStatus | None:
 # ---------------------------------------------------------------- the job
 
 
+def date_of_facts(store: Store, pages: PageStates, item: Item, url: str, resp: Response | None, seen_at: datetime) -> datetime | None:
+    """The date of the item's facts after a re-check. A re-check reads the status only, so the date moves on only for
+    facts whose page is still the page they were read from; it never goes back."""
+    members = store.member_records(item.id)
+    again = pages.read_again(members, url, resp)
+    read = facts_read_at(members, again, seen_at) if again else None
+    return max((t for t in (read, item.last_checked) if t), default=None)
+
+
 @dataclass
 class RecheckResult:
     item_id: str
@@ -170,8 +194,10 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
     and path are cleared, redirect hops included. Not cleared: no request, named in the result, and the
     item is looked at again tomorrow."""
     due = {i.id: i for i in store.due_for_recheck(now)}
+    looks = store.last_looks()
+    pages = PageStates(store, write=False)  # to compare with what the facts were read from
     for it in store.items(["live", "pending"]):
-        if it.id not in due and weekend_prewarm_due(it, now):
+        if it.id not in due and weekend_prewarm_due(it, now, looks.get(it.id)):
             due[it.id] = it
     results: list[RecheckResult] = []
     # Soonest first: when the night's page budget runs out, tonight's events have been checked.
@@ -197,14 +223,16 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
             # An Eventbrite source does not vouch for another site's page: only the other sources do, so a
             # venue page still needs its clearance.
             vouched = replace(item, sources=[s for s in item.sources if not is_eventbrite_source(s.source)])
+        page = None  # the page, when it was read
         if api is not None:
             url, status_code, detected = api.url, api.http_status, api.detected
+            seen_at = now
         else:
             url = fallback or recheck_url(item)
             if url is None:
                 results.append(RecheckResult(item.id, item.display_name, None, None, before, before, "skipped"))
                 if not dry_run:
-                    store.update_item(item, now, next_check_at=next_check_at(item, now), stale=bool(is_stale(item, now)))
+                    store.update_item(item, now, next_check_at=next_check_at(item, now), stale=bool(is_stale(item, now, looks.get(item.id))))
                 continue
             if optout.url_blocked(url):
                 results.append(RecheckResult(item.id, item.display_name, url, None, before, before, "skipped"))
@@ -226,22 +254,34 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
                     continue
             try:
                 resp = (gate.fetcher_for(vouched, fetcher) if gate is not None else fetcher).get(url)
-                status_code, html = resp.status, resp.text
+                if not (resp.text or "").strip():
+                    raise FetchError(f"{url}: a page with nothing on it", status=resp.status)  # no answer, whatever its code
+                status_code, html, seen_at, page = resp.status, resp.text, read_time(resp, now), resp
             except NotCleared as e:  # a redirect hop left the cleared pages
                 results.append(RecheckResult(item.id, item.display_name, url, None, before, before,
                                              f"skipped: not cleared ({e.why})"))
                 if not dry_run:
                     store.update_item(item, now, next_check_at=now + timedelta(days=1))
                 continue
+            except ReadRecently as e:  # another job, or another event on the same page, read it within the hour
+                results.append(RecheckResult(item.id, item.display_name, url, None, before, before,
+                                             f"not looked up again: read {e.last.minutes} min ago"))
+                if not dry_run:
+                    store.update_item(item, now, next_check_at=e.last.again_at)
+                continue
             except SourceBlocked as e:
                 results.append(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
                 continue
             except FetchError as e:
-                m = re.search(r"HTTP (\d{3})", str(e))
-                if not m:
+                code = gone_code(e)
+                if code is None:
                     results.append(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
+                    if not dry_run and not isinstance(e, (Blocked, BudgetSpent)):
+                        # It was asked and gave no answer about the event (no reply, or any error but "gone"): its
+                        # status and its date stay, and it is not asked again on the next tick.
+                        store.update_item(item, now, next_check_at=now + READ_GAP)
                     continue
-                status_code, html = int(m.group(1)), ""
+                status_code, html, seen_at = code, "", now
             detected = detect_event_status(status_code, html) if isinstance(item, Event) else detect_place_status(status_code, html)
         after = str(detected) if detected else before
         action = "unchanged"
@@ -266,17 +306,18 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
         elif isinstance(item, Place) and detected and detected != item.status:
             action = "queued"  # closures always go to a person; never auto-close a venue
             after = f"{before} (reported {detected})"
-        item.last_checked = now
+        if page is not None:
+            item.last_checked = date_of_facts(store, pages, item, url, page, seen_at)
         results.append(RecheckResult(item.id, item.display_name, url, status_code, before, after, action))
         if dry_run:
             continue
-        cols.update(next_check_at=next_check_at(item, now), stale=False)
+        cols.update(next_check_at=next_check_at(item, now), stale=False, checked_at=seen_at)
         if isinstance(item, Event) and str(item.status) != before:
-            cols.update(checked_status=str(item.status), checked_at=now)
+            cols.update(checked_status=str(item.status))
         if action == "queued":
             cols.update(visibility="pending", decision="queue", human_resolved=False)
         store.update_item(item, now, **cols)
-        store.record_recheck(item.id, now, url, status_code, after, action not in ("unchanged",))
+        store.record_recheck(item.id, seen_at, url, status_code, after, action not in ("unchanged",))
         store.history(item.id, now, "recheck", {"url": url, "http_status": status_code, "before": before, "after": after, "action": action})
         if action == "queued":
             store.enqueue(item, Verdict(Decision.QUEUE, 0.0, {}, {}, [f"re-check: {after}"]), now)
@@ -284,7 +325,8 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
     if not dry_run:
         store.sweep(now)
         # Stale stamps for everything live, re-checked or not.
+        looks = store.last_looks()
         for it in store.items(["live"]):
-            store.db.execute("update discovery_items set stale=? where id=?", (bool(is_stale(it, now)), it.id))
+            store.db.execute("update discovery_items set stale=? where id=?", (bool(is_stale(it, now, looks.get(it.id))), it.id))
         store._commit()
     return results

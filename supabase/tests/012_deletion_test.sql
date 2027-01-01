@@ -103,7 +103,17 @@ select results_eq(
   $$select a.user_id, a.details ->> 'tableName', a.details ->> 'notes', b.table_name, b.notes
       from public.user_approvals a join public.bookings b on b.id = a.target_id where b.code = 'TNL-BOB1'$$,
   $$values (pg_temp.uid('bob'), 'Test Bob', 'It is my wife''s birthday', null::text, null::text)$$,
-  'what they approved stays as it was shown, name and notes included, though the booking has neither');
+  'what they approved and did not use yet stays as it was shown, name and notes included, though the booking has neither');
+-- pxL2: the approval above still has minutes left. Once it is over, the next night takes the name and the notes.
+alter table public.user_approvals disable trigger user_approvals_guard;
+update public.user_approvals set created_at = now() - interval '1 hour', expires_at = now() - interval '1 minute' where user_id = pg_temp.uid('bob');
+alter table public.user_approvals enable trigger user_approvals_guard;
+select private.retention_sweep();
+select results_eq(
+  $$select a.user_id, a.action, a.target_table, b.code, a.details, a.created_at from public.user_approvals a join public.bookings b on b.id = a.target_id
+     where a.user_id = pg_temp.uid('bob')$$,
+  $$values (pg_temp.uid('bob'), 'booking_send', 'bookings', 'TNL-BOB1', '{"partySize": 2}'::jsonb, now() - interval '1 hour')$$,
+  'once it has run out, only that they gave it, for what and when');
 select is((select count(*)::int from public.plans where id = '00000000-0000-4000-8000-000000000a21'), 0, 'a Plan with nobody left in it is removed');
 select is((select count(*)::int from public.crews where id = '00000000-0000-4000-8000-00000000cee2'), 0, 'a Crew with nobody left in it is removed');
 select is((select count(*)::int from public.plans where id = pg_temp.id('plan')), 1, 'a Plan other people are in stays');

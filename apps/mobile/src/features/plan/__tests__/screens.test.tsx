@@ -418,6 +418,25 @@ describe("F-5: booking by the organiser", () => {
     await waitFor(() => expect(screen.queryByTestId("handoff")).toBeNull());
   });
 
+  it("the last organiser deleted their account: the new one reads whose name is on it before they send", async () => {
+    const port = localBookings();
+    port.newNameLine = async () => "Your name is on this now. Add a note if the place should know something.";
+    const h = await planHarness({ bookings: port });
+    const planId = await seedPlan(h);
+    const a = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    h.api.as(WANJIRU).vote(planId, a, "in");
+    h.api.lock(planId);
+    env.params = { planId };
+    render(h.wrap(<PlanBookingScreen />));
+    expect((await find("new-name")).textContent).toBe("Your name is on this now. Add a note if the place should know something.");
+    expect(id("send-request")).toBeTruthy();
+    cleanup();
+    port.newNameLine = async () => null;
+    render(h.wrap(<PlanBookingScreen />));
+    await find("send-request");
+    expect(screen.queryByTestId("new-name")).toBeNull();
+  });
+
   it("full: re-plan with the runner-up or a 10-minute quick re-vote", async () => {
     const { h, planId, b } = await lockedPlan();
     render(h.wrap(<PlanBookingScreen />));

@@ -15,9 +15,9 @@ export function Icon({ name, size = 20, fill }: { name: IconName; size?: number;
   return <OldIcon name={name} size={size} weight={fill ? "fill" : "regular"} className="p2-icon" />;
 }
 
-// Parts with real behaviour inside (drag, arrow keys, a ticking clock): kept from the old kit and
+// Parts with real behaviour inside (drag, arrow keys): kept from the old kit and
 // restyled in plan.css until the v2 kit has its own.
-export { Countdown, HuddleVote, RoundVoteButtons, SwipeCard, TimeRangeSlider, type Vote } from "@tonightly/ui-web";
+export { HuddleVote, RoundVoteButtons, SwipeCard, TimeRangeSlider, type Vote } from "@tonightly/ui-web";
 // Home's "Your plans" strip (MyPlansStrip) sits outside the plans layout, where v2.css is not
 // loaded. It stays on the old kit until Home is re-skinned.
 export { EmptyState as HomeEmptyState, PlanCard as HomePlanCard } from "@tonightly/ui-web";
@@ -96,8 +96,8 @@ export function Heading({ id, level = 2, variant = "title-3", className, childre
 /* ---------------- buttons ---------------- */
 
 type ButtonLook = { kind?: "filled" | "tinted" | "plain"; size?: "md" | "sm"; icon?: IconName; full?: boolean };
-const buttonClass = ({ kind = "filled", size = "md", full }: ButtonLook, extra?: string | false) => cx("btn", kind !== "filled" && kind, size === "sm" && "sm", full && "full", extra);
-const buttonInner = (children: ReactNode, { size = "md", icon }: ButtonLook, loading?: boolean) => (
+export const buttonClass = ({ kind = "filled", size = "md", full }: ButtonLook, extra?: string | false) => cx("btn", kind !== "filled" && kind, size === "sm" && "sm", full && "full", extra);
+export const buttonInner = (children: ReactNode, { size = "md", icon }: ButtonLook, loading?: boolean) => (
   <>
     {loading ? <span className="spinner plw-btn-spin" aria-hidden /> : icon ? <Icon name={icon} size={size === "sm" ? 17 : 20} /> : null}
     <span className={size === "sm" ? "t-label" : "t-headline"}>{children}</span>
@@ -140,11 +140,12 @@ export function LinkButton({ href, children, external, "aria-label": ariaLabel, 
 
 /* ---------------- chips ---------------- */
 
-/** A choice chip. `selected` is announced as pressed; leave it out for an action chip. */
-export function Chip({ children, icon, selected, disabled, onClick, "aria-label": ariaLabel }: { children: ReactNode; icon?: IconName; selected?: boolean; disabled?: boolean; onClick?: () => void; "aria-label"?: string }) {
+/** A choice chip. `selected` is announced as pressed; leave it out for an action chip. `vote`: an answer in the votes'
+ * own colours (In green with a tick, Maybe purple, Pass grey). */
+export function Chip({ children, icon, vote, selected, disabled, onClick, "aria-label": ariaLabel }: { children: ReactNode; icon?: IconName; vote?: "in" | "maybe" | "pass"; selected?: boolean; disabled?: boolean; onClick?: () => void; "aria-label"?: string }) {
   return (
-    <button type="button" className="plw-chip t-label" aria-label={ariaLabel} aria-pressed={selected === undefined ? undefined : selected} disabled={disabled} onClick={onClick}>
-      {icon ? <Icon name={icon} size={17} /> : null}
+    <button type="button" className="plw-chip t-label" data-vote={vote} aria-label={ariaLabel} aria-pressed={selected === undefined ? undefined : selected} disabled={disabled} onClick={onClick}>
+      {icon ?? (vote === "in" && selected) ? <Icon name={icon ?? "check"} size={17} /> : null}
       {children}
     </button>
   );
@@ -243,8 +244,9 @@ export function Empty({ kind, onAction, body }: { kind: EmptyKind; onAction?: ()
 
 /** Error state: calm, plain, announced to screen readers. The first action is tinted, so the
  * page's own main button stays the only filled one. */
-export function ErrorState({ kind, onAction }: { kind: ErrorKind; onAction?: (index: number) => void }) {
-  const c = ERROR_COPY[kind];
+/** `what` could not be loaded: "this plan". Offline says so itself. */
+export function ErrorState({ kind, what, onAction }: { kind: ErrorKind; what: string; onAction?: (index: number) => void }) {
+  const c = kind === "broke" ? { title: `We couldn't load ${what}`, body: "Your votes and plans are safe.", actions: ["Try again"] } : ERROR_COPY[kind];
   return (
     <section className="plw-state" role="alert">
       <Disc icon="info" tone="error" />
@@ -252,7 +254,7 @@ export function ErrorState({ kind, onAction }: { kind: ErrorKind; onAction?: (in
       <p className="t-body c-2">{c.body}</p>
       {onAction ? (
         <div className="plw-row plw-center">
-          {c.actions.map((l, i) => <ActionButton key={l} kind={i === 0 ? "tinted" : "plain"} onClick={() => onAction(i)}>{l}</ActionButton>)}
+          {c.actions.map((l, i) => <ActionButton key={l} kind={i === 0 ? "filled" : "plain"} onClick={() => onAction(i)}>{l}</ActionButton>)}
         </div>
       ) : null}
     </section>

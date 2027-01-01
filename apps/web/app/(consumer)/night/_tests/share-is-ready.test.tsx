@@ -87,7 +87,7 @@ describe("a custom split with an amount that is too high (M3)", () => {
   async function custom() {
     const { plan } = await makeWorld({ members: [ME, WANJIRU, OTIENO] }).api(ME).call("getPlan", { params: { planId: PLAN } });
     await mount(<SetupView card={buildCard({ plan, winner: null, place: null, myId: ME })} busy={false} error={null} onShare={() => undefined} />);
-    await type(document.querySelector<HTMLInputElement>('input[placeholder="11,680"]')!, "1000");
+    await type(document.querySelector<HTMLInputElement>('input[placeholder="0"]')!, "1000");
     await tap("Custom");
   }
 
@@ -125,7 +125,7 @@ describe("a custom split with an amount that is too high (M3)", () => {
   it("clearing the bill to type it again keeps the amounts", async () => {
     await custom();
     await type(box("Wanjiru")!, "300");
-    await type(document.querySelector<HTMLInputElement>('input[placeholder="11,680"]')!, "");
+    await type(document.querySelector<HTMLInputElement>('input[placeholder="0"]')!, "");
     expect(words("split-problem")).toBe("Type the bill total.");
     expect(box("Wanjiru")!.value).toBe("300");
   });

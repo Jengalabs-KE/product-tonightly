@@ -1,5 +1,6 @@
 // Consumer web shell (B18): top bar, main, footer and the phone tab bar.
 import "@/src/consumer/consumer.css";
+import { AskForm } from "@/src/consumer/components/AskForm";
 import { BottomTabs, Footer, TopBar } from "@/src/consumer/components/Nav";
 import { TillyShortcut } from "@/src/consumer/components/TillyShortcut";
 import { FeedbackGate } from "@/src/consumer/feedback/FeedbackGate";
@@ -19,7 +20,7 @@ export default function ConsumerLayout({ children }: { children: React.ReactNode
       <div className="c-page">
         <a href="#main" className="c-skip">Skip to content</a>
         <ViewingAsStrip />
-        <TopBar />
+        <TopBar ask={<AskForm id="top-ask" />} />
         <main id="main" className="c-main">{children}</main>
         <Footer />
         <BottomTabs />

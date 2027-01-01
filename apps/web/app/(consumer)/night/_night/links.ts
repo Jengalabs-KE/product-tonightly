@@ -106,13 +106,13 @@ export function googleCalendarUrl(card: NightCard): string | null {
   return `https://calendar.google.com/calendar/render?${q.toString()}`;
 }
 
-/** The text a person sends to someone they trust: where, when, with how many. No live location. */
-export function sharePlanMessage(card: NightCard, from: string | null): string {
-  const who = from ? `${from} is` : "I'm";
+/** The text a person sends to someone they trust: where, when, with how many. No live location. `over`: the night has been. */
+export function sharePlanMessage(card: NightCard, from: string | null, over = false): string {
+  const who = over ? `${from ?? "I"} was` : from ? `${from} is` : "I'm";
   const place = card.venue ? `${card.venue.name}${card.venue.address ? `, ${card.venue.address}` : ""}` : "out";
   const when = card.startMs !== null ? ` on ${dayLabel(card.startMs, card.tz)} from ${clock(card.startMs, card.tz)}${card.endKnown && card.endMs !== null ? ` until about ${clock(card.endMs, card.tz)}` : ""}` : "";
   const crew = card.people.filter((p) => p.state === "in" && !p.me).length;
   const withWho = crew ? ` with ${crew} friend${crew === 1 ? "" : "s"}` : "";
   const map = card.venue ? ` Map: ${mapPinUrl(card.venue)}.` : "";
-  return `${who} at ${place}${when}${withWho}.${map} Sent from Plansy so you know where I'll be.`;
+  return `${who} at ${place}${when}${withWho}.${map} Sent from Plansy so you know where ${over ? "I was" : "I'll be"}.`;
 }

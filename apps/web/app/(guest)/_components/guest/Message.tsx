@@ -14,7 +14,7 @@ const COPY: Record<MessageKind, { title: string; text: string }> = {
     title: "Your spot on this plan has ended",
     text: "The organiser may have reset the link or removed you. Ask them for the new link. If the link still works, you can start again as a new guest.",
   },
-  unavailable: { title: "We can't open this right now", text: "That didn't work on our side. Try again in a moment." },
+  unavailable: { title: "We couldn't load this plan", text: "Your votes and plans are safe." },
   ended: { title: "This plan has ended", text: "It's over, so there's nothing left to answer." },
   called_off: { title: "This plan was called off", text: "There's nothing left to answer." },
 };
@@ -51,7 +51,7 @@ export function Message({ kind, code, by = null, joined = false }: { kind: Messa
           <button type="button" className="pg-btn pg-btn--tinted" onClick={() => void startAgain()} disabled={busy}>Start again as a new guest</button>
         ) : null}
         {kind === "unavailable" ? (
-          <button type="button" className="pg-btn pg-btn--tinted" onClick={() => window.location.reload()}>Try again</button>
+          <button type="button" className="pg-btn" onClick={() => window.location.reload()}>Try again</button>
         ) : null}
         {kind === "gone" || kind === "called_off" ? <a className="pg-btn" href="/">See what&apos;s on in Nairobi</a> : null}
         {problem ? <p className="pg-error" role="alert">{problem}</p> : null}

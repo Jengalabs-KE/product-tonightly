@@ -6,7 +6,7 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { isDeletionStatus } from "../../me/privacy/_parts/rights-api";
 import { byline, checkedText, excerptsTitle, httpsOnly, outsideDetail, outsideValue, average, ratingsLink, stars, takesCount, tapReaction, toDishes, toRatings, toTake } from "../takes";
 
@@ -72,8 +72,8 @@ describe("consumer pages use real routes", () => {
     const explore = readFileSync(join(CONSUMER, "explore/page.tsx"), "utf8");
     expect(explore).toMatch(/if \(source === null\) return PlacesExplore\(/);
     // Ask has its own caller: the API's streaming POST /ask (src/consumer/lib/ask.ts), from the browser.
-    const ask = readFileSync(join(CONSUMER, "ask/page.tsx"), "utf8");
-    expect(ask).toMatch(/<AskAnswer key=\{text\} text=\{text\} /);
+    expect(readFileSync(join(CONSUMER, "ask/page.tsx"), "utf8")).toMatch(/<AskHeld\s+linked=\{linked\}/);
+    expect(readFileSync(join(CONSUMER, "ask/AskHeld.tsx"), "utf8")).toMatch(/<AskAnswer key=\{question\.id\} text=\{question\.text\} /);
     expect(readFileSync(join(CONSUMER, "ask/AskAnswer.tsx"), "utf8")).toMatch(/askTilly\(text, \{ baseUrl: API_URL,/);
     const place = readFileSync(join(CONSUMER, "places/[placeId]/[[...slug]]/page.tsx"), "utf8");
     expect(place).toMatch(/placeTakes\(place\.id, viewer\)/);
@@ -163,7 +163,15 @@ describe("outside rating on the place page (plan/19 row 2.7)", () => {
     const r = toRatings({ ...base, outside, reviewsLink })!;
     expect(r.outside).toMatchObject({ label: "Google", rating: 4.4, count: 1210 });
     expect(outsideValue(r.outside!)).toBe("4.4 from 1,210 ratings");
-    expect(outsideDetail(r.outside!)).toBe("via third-party data, checked 12 Nov");
+    // The words carry the year once the day is in another year than the check, so the clock is held.
+    try {
+      vi.setSystemTime(new Date("2026-12-01T00:00:00Z"));
+      expect(outsideDetail(r.outside!)).toBe("via third-party data, checked 12 Nov");
+      vi.setSystemTime(new Date("2027-01-01T00:00:00Z"));
+      expect(outsideDetail(r.outside!)).toBe("via third-party data, checked 12 Nov 2026");
+    } finally {
+      vi.useRealTimers();
+    }
     expect(ratingsLink(r)).toEqual({ text: "See on Google", url: outside.moreUrl });
     // Never averaged: each row keeps its own number.
     expect(r.tonightly.rating).toBe(4.2);

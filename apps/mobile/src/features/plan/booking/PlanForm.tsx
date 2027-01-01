@@ -6,13 +6,14 @@
 import { placeShutNotice, tableSizeOf } from "@tonightly/contracts";
 import { Badge, Card, Chip, ChipRow, Notice, Text, TextField, TillyBubble, formatClock, useTheme } from "@tonightly/ui-native";
 import { Button, HALF, PAIR } from "../ui/Button";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Linking, View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useSession } from "@/src/shell/Shell";
 import { callScript, selfRequest, tillyRequest } from "../logic/invite";
 import { dayText, windowText } from "../logic/time";
 import type { Pitch, Place } from "../logic/types";
+import { useBookings } from "../data/bookingPort";
 import { type UsePlan, type PlanBundle } from "../data/usePlan";
 import { CantMakeIt, PlanHeader, Row, SectionLabel, Stepper, nameOf, useBack } from "../ui/parts";
 import { otherSite } from "./logic";
@@ -44,6 +45,17 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
   const clock = formatClock;
   const [saving, setSaving] = useState(false);
   const [siteFailed, setSiteFailed] = useState(false);
+  // The last organiser deleted their account while a request was ready: say that it is this one's now (pxL2).
+  const port = useBookings();
+  const [newName, setNewName] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    // Only a note: without an answer the form is as it always is.
+    if (iOrganise) port.newNameLine?.(plan.id).then((line) => live && setNewName(line), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [port, plan.id, iOrganise]);
 
   // pt4: a real place in the friends' test can be saved and planned, never booked.
   if (place?.bookingNote) {
@@ -169,6 +181,7 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
       <PlanHeader title="Booking" sub={sub} onBack={back} />
       <Swap k="form">
       {f.testMode ? <View style={{ marginBottom: 10 }}><Badge tone="warning" icon="info">Test mode: nothing is sent</Badge></View> : null}
+      {newName ? <View testID="new-name" style={{ marginBottom: 10 }}><Notice tone="plain">{newName}</Notice></View> : null}
       <TillyBubble tint showName={false}>{tillyLine}</TillyBubble>
 
       {route === "whatsapp" || route === "self_whatsapp" ? (

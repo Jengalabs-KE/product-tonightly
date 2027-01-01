@@ -9,8 +9,9 @@ import { useSiteUrl } from "../lib/useSiteUrl";
 import { clock, dayLabel } from "../lib/format";
 import { wallToIso } from "../lib/time";
 import { errorText, useSession } from "../session/SessionProvider";
+import { Fold } from "./Fold";
 import { ActionButton, Card, Chip, ChipRow, LinkButton, Notice, TextField, TimeRangeSlider } from "./kit";
-import { planLinkPath, planTitle, windowText, type Plan } from "./words";
+import { organiserAlone, planLinkPath, planTitle, windowText, type Plan } from "./words";
 
 // Me and Privacy import `Card` from this file. They are outside /plans and still on the old kit,
 // so the card they get is the old one, exactly as it was. Plan files take their card from ./kit.
@@ -29,7 +30,8 @@ export function voteReminderMessage(title: string, url: string): string {
   return `Quick reminder: we still need your vote for ${title}. It takes a minute: ${url}`;
 }
 
-export function Invite({ plan }: { plan: Plan }) {
+/** `main`: sharing is the one filled button of the page (the organiser, until votes are in). */
+export function Invite({ plan, main }: { plan: Plan; main?: boolean }) {
   const [copied, setCopied] = useState(false);
   const site = useSiteUrl();
   if (!plan.linkCode || !plan.settings.anyoneWithLink) {
@@ -55,12 +57,13 @@ export function Invite({ plan }: { plan: Plan }) {
   return (
     <Card id="invite" title="Invite your crew" note="They vote from the link. No app needed.">
       <div className="plw-stack">
-        <LinkButton href={waShareUrl(message)} kind="tinted" icon="export" full external>Share on WhatsApp</LinkButton>
-        {voteIsOpen(plan.status) ? <LinkButton href={waShareUrl(voteReminderMessage(planTitle(plan), url))} kind="tinted" icon="export" full external>Remind them to vote</LinkButton> : null}
+        <LinkButton href={waShareUrl(message)} kind={main ? "filled" : "tinted"} icon="export" full external>Share on WhatsApp</LinkButton>
         <div className="plw-share">
           <code aria-label="Plan link">{url}</code>
           <Button kind="tinted" size="sm" onClick={() => void copy()}>{copied ? "Copied" : "Copy link"}</Button>
         </div>
+        {/* Nobody to remind while it is just you. */}
+        {voteIsOpen(plan.status) && !organiserAlone(plan) ? <div><LinkButton href={waShareUrl(voteReminderMessage(planTitle(plan), url))} kind="plain" external>Remind them to vote</LinkButton></div> : null}
         {plan.keycode ? <Text variant="footnote" color="muted" as="p">Or say the code out loud: <span className="c-keycode">{plan.keycode}</span></Text> : null}
         {plan.settings.approvalNeeded ? <Text variant="footnote" color="muted" as="p">{plan.myRole === "organiser" ? "You approve each person who joins by the link." : "The organiser approves each person who joins by the link."}</Text> : null}
       </div>
@@ -90,6 +93,18 @@ export function TimeAnswer({ plan, meId, tick, onChange, initial }: { plan: Plan
   const [error, setError] = useState<string | null>(null);
   // An answer being edited here is not overwritten by the 15-second refresh.
   const dirty = useRef(false);
+  // Once answered it is one line. "Change" opens the question again.
+  const [editing, setEditing] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  // The button that was pressed goes away with the change of shape: the keyboard goes on to what took its place.
+  const moveTo = useRef<string | null>(null);
+  useEffect(() => {
+    if (!moveTo.current) return;
+    const to = box.current?.querySelector<HTMLElement>(moveTo.current);
+    if (!to) return;
+    moveTo.current = null;
+    if (document.activeElement === document.body) to.focus();
+  });
 
   const load = () =>
     api.call("listAvailability", { params: { planId: plan.id } }).then((r) => {
@@ -112,6 +127,8 @@ export function TimeAnswer({ plan, meId, tick, onChange, initial }: { plan: Plan
       });
       setAnswer(a);
       dirty.current = false;
+      moveTo.current = "[data-change]";
+      setEditing(false);
       await load();
       onChange();
     } catch (e) {
@@ -136,15 +153,43 @@ export function TimeAnswer({ plan, meId, tick, onChange, initial }: { plan: Plan
 
   const best = list?.options[0];
   const organiser = plan.myRole === "organiser";
+  const agreed = plan.agreedWindow ? <Notice tone="success">Time agreed: {windowText({ planDate: plan.planDate, proposedWindow: plan.agreedWindow })}</Notice> : null;
+  const options = organiser && !plan.agreedWindow && list?.options.length ? (
+    <GroupedList inset={16}>
+      {list.options.slice(0, 3).map((o) => (
+        <div key={o.range.start + o.range.end} className="li plw-wrap">
+          <span className="grow t-label">{clock(o.range.start)} – {clock(o.range.end)} · {o.available.length} can make it</span>
+          <ActionButton kind="tinted" size="sm" onClick={() => void confirm(o.range)} loading={busy === "confirm"}>Confirm this time</ActionButton>
+        </div>
+      ))}
+    </GroupedList>
+  ) : null;
+  const failed = error ? <p className="plw-err t-label" role="alert">{error}</p> : null;
+  // Answered before, and what was said is still on its way: the line has its place already.
+  const known = answer ?? (!list && plan.members.some((m) => m.userId === meId && m.answered) ? "read" : null);
+  if (known && !editing) {
+    const said = { works: "You said the time works", other_time: `You said ${clock(wallToIso(date, range[0]))} – ${clock(wallToIso(date, range[1]))} works`, cant: "You said you can't do that day", read: "You answered the time" }[known];
+    return (
+      <section className="plw-card plw-stack" aria-labelledby="time-h" ref={box}>
+        <h2 id="time-h" className="plw-sr">Does the time work?</h2>
+        <div className="plw-between">
+          <span className="t-body plw-grow">{said}</span>
+          <button type="button" data-change className="btn plain" aria-label="Change your answer about the time" onClick={() => { moveTo.current = ".plw-chip"; setEditing(true); }}><span className="t-label">Change</span></button>
+        </div>
+        {agreed}
+        {options}
+        {failed}
+      </section>
+    );
+  }
   return (
+    <div ref={box} className="plw-contents">
     <Card id="time" title="Does the time work?" note={pw ? `Proposed: ${windowText({ planDate: plan.planDate, proposedWindow: pw })}` : undefined}>
       <div className="plw-stack">
-        {plan.agreedWindow ? (
-          <Notice tone="success">Time agreed: {windowText({ planDate: plan.planDate, proposedWindow: plan.agreedWindow })}</Notice>
-        ) : null}
+        {agreed}
         <ChipRow label="Your answer">
           <Chip selected={answer === "works"} onClick={() => void save("works")} icon="check" disabled={!!busy}>Works for me</Chip>
-          <Chip selected={answer === "other_time"} onClick={() => { dirty.current = true; setAnswer("other_time"); }} icon="hourglass-medium" disabled={!!busy}>Different time</Chip>
+          <Chip selected={answer === "other_time"} onClick={() => { dirty.current = true; setEditing(true); setAnswer("other_time"); }} icon="hourglass-medium" disabled={!!busy}>Different time</Chip>
           <Chip selected={answer === "cant"} onClick={() => void save("cant")} icon="x" disabled={!!busy}>Can&apos;t do that day</Chip>
         </ChipRow>
         {answer === "other_time" && date ? (
@@ -159,19 +204,11 @@ export function TimeAnswer({ plan, meId, tick, onChange, initial }: { plan: Plan
             {best ? ` Best so far: ${dayLabel(best.range.start)}, ${clock(best.range.start)} – ${clock(best.range.end)} (${best.available.length} can make it).` : ""}
           </Text>
         ) : null}
-        {organiser && !plan.agreedWindow && list?.options.length ? (
-          <GroupedList inset={16}>
-            {list.options.slice(0, 3).map((o) => (
-              <div key={o.range.start + o.range.end} className="li plw-wrap">
-                <span className="grow t-label">{clock(o.range.start)} – {clock(o.range.end)} · {o.available.length} can make it</span>
-                <ActionButton kind="tinted" size="sm" onClick={() => void confirm(o.range)} loading={busy === "confirm"}>Confirm this time</ActionButton>
-              </div>
-            ))}
-          </GroupedList>
-        ) : null}
-        {error ? <p className="plw-err t-label" role="alert">{error}</p> : null}
+        {options}
+        {failed}
       </div>
     </Card>
+    </div>
   );
 }
 
@@ -245,7 +282,8 @@ export function PrivateNeeds({ plan, initial }: { plan: Plan; initial?: PrivateN
   };
 
   return (
-    <Card id="needs" title="Just for you: budget and no-gos" note="Only you see this. The crew sees “fits everyone” or a shorter list, never your answer.">
+    <Fold id="needs" title="Your private needs" note={saved === "saved" ? "Saved. Only you see these" : "Only you see these"} open={!!initial?.tags || !!initial?.budget}>
+      <Text variant="footnote" color="muted" as="p" className="plw-gap-below">Your budget and no-gos. Only you see this. The crew sees “fits everyone” or a shorter list, never your answer.</Text>
       <form className="plw-stack" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <TextField label="Most I want to spend a head (KSh)" inputMode="numeric" placeholder="e.g. 2,500" value={budget} onChange={(e) => setBudget(e.target.value.replace(/[^0-9, ]/g, ""))} maxLength={9} error={bad ? "Enter an amount in shillings." : undefined} />
         <fieldset className="plw-fieldset">
@@ -261,7 +299,7 @@ export function PrivateNeeds({ plan, initial }: { plan: Plan; initial?: PrivateN
         </div>
         {error ? <p className="plw-err t-label" role="alert">{error}</p> : null}
       </form>
-    </Card>
+    </Fold>
   );
 }
 
@@ -386,10 +424,11 @@ export function seatsLine(seats: NonNullable<Plan["seats"]>): string {
 export type SeatsInitial = { msg?: DeadlineMsg; draft?: string };
 
 /**
- * The organiser sets "Most people" and sees the line; anyone waiting sees their place, and takes a
- * seat offered to them or leaves the line. Others see the counts only.
+ * The organiser sets "Most people" (part "limit", in Plan settings) and sees the line; anyone waiting sees their
+ * place, and takes a seat offered to them or leaves the line. Others see the counts only.
  */
-export function Seats({ plan, onChange, initial }: { plan: Plan; onChange: () => void; initial?: SeatsInitial }) {
+/** `main`: a seat that is kept is the one filled button of the page. */
+export function Seats({ plan, part, main = true, onChange, initial }: { plan: Plan; part: "line" | "limit"; main?: boolean; onChange: () => void; initial?: SeatsInitial }) {
   const { api } = useSession();
   const [draft, setDraft] = useState(initial?.draft ?? "");
   const [busy, setBusy] = useState<string | null>(null);
@@ -397,7 +436,7 @@ export function Seats({ plan, onChange, initial }: { plan: Plan; onChange: () =>
   const organiser = plan.myRole === "organiser";
   const seats = plan.seats ?? null;
   const live = !["cancelled", "expired", "happened"].includes(plan.status);
-  if (!live || (!seats && !organiser)) return null;
+  if (!live || (part === "line" ? !seats : !organiser)) return null;
 
   const run = async (key: string, fn: () => Promise<unknown>, done?: string) => {
     setBusy(key);
@@ -420,13 +459,13 @@ export function Seats({ plan, onChange, initial }: { plan: Plan; onChange: () =>
   const you = seats?.you ?? null;
 
   return (
-    <Card id="seats" title="Most people" note={seats ? seatsLine(seats) : "No limit. Set one for a big table or a ticketed night."}>
-      {you ? (
+    <Card id={part === "line" ? "seats" : "seat-limit-box"} title={part === "line" ? "Who has a seat" : "Most people"} note={seats ? seatsLine(seats) : "No limit. Set one for a big table or a ticketed night."}>
+      {part === "line" && you ? (
         you.offerUntil ? (
           <div className="plw-gap-top">
             <Notice tone="success">A seat came free. It&apos;s yours until {clock(you.offerUntil)}.</Notice>
             <div className="plw-row plw-gap-top">
-              <ActionButton onClick={() => void run("take", () => api.call("takePlanSeat", { params: { planId: plan.id } }), "You're going.")} loading={busy === "take"}>Take the seat</ActionButton>
+              <ActionButton kind={main ? "filled" : "tinted"} onClick={() => void run("take", () => api.call("takePlanSeat", { params: { planId: plan.id } }), "You're going.")} loading={busy === "take"}>Take the seat</ActionButton>
               <Button kind="plain" onClick={() => void run("leave", () => api.call("leavePlanLine", { params: { planId: plan.id } }))} disabled={!!busy}>Not this time</Button>
             </div>
           </div>
@@ -439,7 +478,7 @@ export function Seats({ plan, onChange, initial }: { plan: Plan; onChange: () =>
           </div>
         )
       ) : null}
-      {organiser && seats?.line && seats.line.length > 0 ? (
+      {part === "line" && organiser && seats?.line && seats.line.length > 0 ? (
         <>
         <Text variant="footnote" color="muted" as="p" className="plw-gap-top">Waiting in line · {seats.line.length}</Text>
         <GroupedList inset={16}>
@@ -452,19 +491,19 @@ export function Seats({ plan, onChange, initial }: { plan: Plan; onChange: () =>
         </GroupedList>
         </>
       ) : null}
-      {organiser ? (
+      {part === "line" && organiser && seats?.limit != null && seats.waiting > 0 && seats.limit + seats.waiting <= 40 ? (
+        <div><Button kind="plain" onClick={() => void setLimit(seats.limit! + seats.waiting)} disabled={!!busy}>{`Raise the limit to ${seats.limit + seats.waiting}`}</Button></div>
+      ) : null}
+      {part === "limit" ? (
         <form className="plw-formrow plw-gap-top" onSubmit={(e) => { e.preventDefault(); if (draftOk) void setLimit(parsed); }}>
           <TextField id="seat-limit" label="Most people" hideLabel inputMode="numeric" value={draft}
             onChange={(e) => setDraft(e.target.value.replace(/\D/g, "").slice(0, 2))}
             placeholder={seats?.limit != null ? String(seats.limit) : "8"} />
           <ActionButton type="submit" kind="tinted" loading={busy === "limit"} disabled={!draftOk}>{seats?.limit != null ? "Change" : "Set"}</ActionButton>
-          {seats?.limit != null && seats.waiting > 0 && seats.limit + seats.waiting <= 40 ? (
-            <Button kind="plain" onClick={() => void setLimit(seats.limit! + seats.waiting)} disabled={!!busy}>{`Raise the limit to ${seats.limit + seats.waiting}`}</Button>
-          ) : null}
           {seats?.limit != null ? <Button kind="plain" onClick={() => void setLimit(null)} disabled={!!busy}>No limit</Button> : null}
         </form>
       ) : null}
-      {organiser && seats?.limit != null ? (
+      {part === "limit" && seats?.limit != null ? (
         <Text variant="footnote" color="muted" as="p" className="plw-gap-top">If someone can&apos;t go, the first in line is offered the seat and has up to 2 hours to take it.</Text>
       ) : null}
       {msg ? <div className="plw-gap-top"><Notice tone={msg.tone}>{msg.text}</Notice></div> : null}

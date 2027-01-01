@@ -8,7 +8,7 @@ import { C_CON, C_LOC, C_SEN } from "../session/onboarding";
 /** What is turned on by reading its words and saying yes. */
 export type AskKind = "contacts" | "location" | "ai_assistant";
 export type ConsentKind = AskKind | "sensitive_profile";
-export type ConsentRow = { type: string; granted: boolean; at: string; wordingVersion: string };
+export type ConsentRow = { type: string; granted: boolean; at: string; wordingVersion: string; surface?: string };
 
 export const SURFACE = "web.privacy";
 
@@ -32,8 +32,17 @@ export const CONSENT_ROWS: Array<{ type: ConsentKind; title: string; line: strin
   { type: "ai_assistant", title: "Tilly, the AI helper", line: "Asks Groq, Cerebras or Google Gemini to answer your questions, and Brave Search for web results." },
 ];
 
-/** The website does not ask before the first question, so with no answer Tilly works here although the switch is off. */
-export const TILLY_UNANSWERED = "You haven't answered yet, so Tilly still answers you on this website.";
+/** With no answer the switch is off and a question waits at the card (app/(consumer)/ask/AskAnswer.tsx). */
+export const TILLY_UNANSWERED = "You haven't answered yet, so we ask you before your first question, except on a plan link.";
+
+/** A save that failed, or got no reply: it may be there all the same. */
+export const NOT_SAVED = "We couldn't confirm that your answer was saved.";
+
+/** A no from this browser that the API does not have yet (tillyAnswer.ts). */
+export const TILLY_UNSAVED = "Off, not saved yet. No AI service gets your questions from this browser. Your other devices may not know yet.";
+
+/** Said after it when the account holds a yes from another device that this browser had not heard of. Nobody can say which came first. */
+export const TILLY_SINCE = "There is also a yes from another device. Answer here if you want to change it.";
 
 export const OFF: Record<ConsentKind, { title: string; body: string; button: string; done: string }> = {
   contacts: {
@@ -108,8 +117,8 @@ export function withdrawalBody(type: ConsentKind, latest: Map<string, ConsentRow
 
 /**
  * A Yes is recorded with the exact words' version; a No records nothing (it is already off). Except a No to Tilly:
- * until there is one, Tilly answers on the website, so it is recorded, as the phone does. Also a second one: this
- * page may still show an older No while she was turned on elsewhere.
+ * an account with no answer is asked again at the next question, here and on the phone, so it is recorded. Also a second
+ * one: this page may still show an older No while she was turned on elsewhere.
  */
 export function onAnswer(type: AskKind, yes: boolean) {
   return yes || type === "ai_assistant" ? { type, granted: yes, wordingVersion: ASK[type].version, surface: SURFACE } : null;

@@ -137,6 +137,14 @@ export function phoneForApi(input: string): string {
   return normalisePhone(input) ?? input.trim();
 }
 
+/** Inside a sentence: "at 6pm" today, "tomorrow at 6pm", otherwise "Tue 1 Dec at 6pm". */
+export function deadlineAt(iso: string, now: Date | number = Date.now(), timeZone = DEFAULT_TIME_ZONE): string {
+  const at = `at ${formatTime(iso, timeZone)}`;
+  const whole = formatDeadline(iso, now, timeZone);
+  const day = whole.slice(0, whole.length - formatTime(iso, timeZone).length).trim();
+  return day ? `${day} ${at}` : at;
+}
+
 /** "6pm" today, "tomorrow 6pm", otherwise "Tue 1 Dec 6pm", in the city's time. */
 export function formatDeadline(iso: string, now: Date | number = Date.now(), timeZone = DEFAULT_TIME_ZONE): string {
   const day = (d: Date | number | string) => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(d));

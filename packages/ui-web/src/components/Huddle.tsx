@@ -205,7 +205,8 @@ export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons,
       const v: Vote | null = e.key === "ArrowRight" ? "in" : e.key === "ArrowLeft" ? "pass" : e.key === "ArrowUp" ? "maybe" : null;
       if (!v) return;
       e.preventDefault();
-      if (!pending.current) onVote?.(v);
+      // A key that is held down repeats itself: that is one vote, not one for every card that comes up.
+      if (!e.repeat && !pending.current) onVote?.(v);
     },
   };
   return (

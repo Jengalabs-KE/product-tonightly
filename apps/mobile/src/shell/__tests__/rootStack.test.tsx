@@ -88,8 +88,8 @@ it("says above every screen that the crew hasn't been told, when a session ended
   expect(screen.queryByTestId("not-told")).toBeNull();
 });
 
-it("draws a light clock over the welcome page's dark panel, and a dark one on every other page in the light theme", async () => {
-  for (const [path, clock] of [["/welcome", "light"], ["/tonight", "dark"], ["/phone", "dark"]] as const) {
+it("draws a light clock over the dark first-open and welcome pages, and a dark one on every other page in the light theme", async () => {
+  for (const [path, clock] of [["/first-open", "light"], ["/welcome", "light"], ["/tonight", "dark"], ["/phone", "dark"]] as const) {
     seen.path = path;
     render(<RootLayout />);
     await waitFor(() => expect(options()).toBeTruthy());

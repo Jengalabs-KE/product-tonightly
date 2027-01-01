@@ -1,13 +1,13 @@
 "use client";
-// A search page that broke while rendering (the route's own failures show a notice in the page).
-import { Button, Notice, Text } from "@tonightly/ui-web";
+// The page broke while it was drawn (a call that failed shows its own words in the page).
+import { ErrorState } from "@tonightly/ui-web";
+import { loadErrorWords } from "@/src/consumer/lib/loadError";
 
-export default function SearchError({ reset }: { error: Error; reset: () => void }) {
+// `retry` asks the server again; `reset` would only redraw the failed answer.
+export default function SearchError({ retry }: { error: Error; retry: () => void }) {
   return (
     <div className="c-wrap" data-testid="search-crash">
-      <Text variant="title-1" as="h1">Search</Text>
-      <Notice tone="warning">Search hit a problem. Nothing was lost.</Notice>
-      <Button size="sm" onClick={reset}>Try again</Button>
+      <ErrorState kind="broke" {...loadErrorWords("your search")} onAction={() => retry()} />
     </div>
   );
 }

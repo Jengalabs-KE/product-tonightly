@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Illustration, Mark } from "@tonightly/ui-web";
 import { AskForm } from "@/src/consumer/components/AskForm";
 import { ChipLink } from "@/src/consumer/components/links";
+import { PickMenu } from "@/src/consumer/components/PickMenu";
 import { Section } from "@/src/consumer/components/Section";
 import { TodayError, TodayRows } from "@/src/consumer/components/TodayRows";
 import { MyPlansStrip } from "@/src/consumer/plan/MyPlansStrip";
@@ -39,6 +40,9 @@ export default async function HomePage({ searchParams }: { searchParams?: Search
     homeTiles(kept),
   ]);
 
+  const list = areas.value.areas;
+  const areaName = list.find((a) => a.id === areaId)?.name;
+
   return (
     <>
       <section className="c-hero" aria-labelledby="hero-h">
@@ -49,8 +53,9 @@ export default async function HomePage({ searchParams }: { searchParams?: Search
           <p className="c-hero-sub" style={{ marginBottom: 0 }}>Places and events across Nairobi. Decide with your crew, no app needed.</p>
           <AskForm large id="hero-ask" placeholder={'Try "dinner in Karen"'} />
           <nav className="c-hero-chips" aria-label="Try asking">
-            {ASK_EXAMPLES.map((q) => (
-              <ChipLink key={q} href={`/ask?q=${encodeURIComponent(q)}`} size="sm" prefetch={false}>{q}</ChipLink>
+            {/* The example's number, not its words: a question never stands in an address. */}
+            {ASK_EXAMPLES.map((q, i) => (
+              <ChipLink key={q} href={`/ask?eg=${i}`} size="sm" prefetch={false}>{q}</ChipLink>
             ))}
           </nav>
         </div>
@@ -59,16 +64,17 @@ export default async function HomePage({ searchParams }: { searchParams?: Search
       <div className="c-wrap">
         <MyPlansStrip />
 
-        {areas.value.areas.length ? (
-          <nav className="c-hero-chips" aria-label="Area" style={{ marginTop: "1.5rem" }}>
-            <ChipLink href={`/?chip=${today.value?.chip ?? ""}`} selected={!areaId} size="sm" prefetch={false}>All Nairobi</ChipLink>
-            {areas.value.areas.slice(0, 12).map((a) => (
-              <ChipLink key={a.id} href={`/?chip=${today.value?.chip ?? ""}&area=${a.id}`} selected={a.id === areaId} size="sm" prefetch={false}>{a.name}</ChipLink>
-            ))}
-          </nav>
-        ) : null}
-
-        {today.value ? <TodayRows data={today.value} now={now} areaId={areaId} areaName={areas.value.areas.find((a) => a.id === areaId)?.name} /> : <TodayError />}
+        {today.value ? (
+          <TodayRows data={today.value} now={now} areaId={areaId} areaName={areaName} areaPick={list.length ? (
+            // A new key for each pick, so the list is shut on the page it leads to.
+            <PickMenu key={areaId ?? "all"} name="Area" label={areaName ?? "All Nairobi"}>
+              <nav aria-label="Area">
+                <Link href={`/?chip=${today.value.chip}`} aria-current={areaId ? undefined : "page"} prefetch={false}>All Nairobi</Link>
+                {list.map((a) => <Link key={a.id} href={`/?chip=${today.value!.chip}&area=${a.id}`} aria-current={a.id === areaId ? "page" : undefined} prefetch={false}>{a.name}</Link>)}
+              </nav>
+            </PickMenu>
+          ) : null} />
+        ) : <TodayError />}
 
         {tiles.length ? (
           <Section id="collections" title="Collections for every occasion">

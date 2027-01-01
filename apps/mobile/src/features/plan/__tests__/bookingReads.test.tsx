@@ -6,7 +6,7 @@ import { ApiCallError, type Booking as ServerBooking } from "@tonightly/contract
 import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { localBookings, type Booking, type BookingPort } from "../data/booking";
+import { localBookings, planMovedOn, type Booking, type BookingPort } from "../data/booking";
 import { BookingPortProvider, useBooking } from "../data/bookingPort";
 import { serverBookings } from "../data/serverBookings";
 
@@ -54,6 +54,24 @@ describe("the first read of a booking", () => {
     render(<BookingPortProvider port={live({ get })}><Probe /></BookingPortProvider>);
     expect(screen.getByText("undefined")).toBeTruthy();
     expect(get).not.toHaveBeenCalled();
+  });
+});
+
+// pxL2: the last organiser deleted their account, and a request that has not gone out is under this one's name.
+describe("the line for a request under a new name", () => {
+  const LINE = "Your name is on this now. Add a note if the place should know something.";
+  const handoff = { withDesk: false, line: LINE, nameChange: null, newName: true as const };
+  const portOf = (booking: ServerBooking | null) => serverBookings({ call: (async () => ({ booking })) as never, api: pitches as never, base: localBookings({ testMode: false }) });
+  it("is the server's own, and only while the request has not gone out", async () => {
+    expect(await portOf({ ...agent("draft"), handoff }).newNameLine!(PLAN)).toBe(LINE);
+    expect(await portOf({ ...agent("waiting"), handoff }).newNameLine!(PLAN)).toBeNull();
+    expect(await portOf({ ...agent("draft"), handoff: { withDesk: false, line: "Your plan changed.", nameChange: null } }).newNameLine!(PLAN)).toBeNull();
+    expect(await portOf(agent("draft")).newNameLine!(PLAN)).toBeNull();
+    expect(await portOf(null).newNameLine!(PLAN)).toBeNull();
+  });
+  it("does not mean that the plan moved on", () => {
+    expect(planMovedOn({ handoff })).toBe(false);
+    expect(planMovedOn({ handoff: { ...handoff, newName: undefined } })).toBe(true);
   });
 });
 

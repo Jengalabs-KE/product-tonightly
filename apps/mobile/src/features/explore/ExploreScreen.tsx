@@ -22,6 +22,8 @@ import { isExploreV3 } from "./v3/flag";
 import { itemKey, itemKind, type HubItem } from "./hub/cards";
 import { OneErrorProvider, useOneError } from "./hub/oneError";
 import { loadFeed, search, type Filters } from "./hub/feeds";
+import { addNext } from "../me/data/pages";
+import { CUT_WORDS, MAX_OFFSET, PAGE } from "../search/model";
 import { HubLocationProvider, useHubLocation } from "./hub/location";
 import { useLowData } from "./hub/lowData";
 import { feedHref, openItem, type FeedLink } from "./hub/nav";
@@ -325,19 +327,47 @@ function Results({ q, filters, view, onClear, onClearFilters }: { q: string; fil
   const key = JSON.stringify([who, q, filters, loc.where.lat, loc.where.lng]);
   const data = useAsync(key, () => search(src, q, filters, loc.where));
   // Later pages, for this search only (a new search starts again from its first page).
-  const [extra, setExtra] = useState<{ key: string; items: HubItem[]; hasMore: boolean; error: unknown }>({ key: "", items: [], hasMore: false, error: null });
-  const more0 = extra.key === key ? extra : { key, items: [] as HubItem[], hasMore: data.status === "ready" ? data.data.hasMore : false, error: null as unknown };
-  const loadingMore = useRef(false);
+  const [extra, setExtra] = useState<{ key: string; pages: number; items: HubItem[]; hasMore: boolean; error: unknown }>({ key: "", pages: 0, items: [], hasMore: false, error: null });
+  // A list that is opened again starts clean: the page that failed may have come in meanwhile.
+  if (extra.key !== key && extra.error) setExtra({ ...extra, error: null });
+  const more0 = extra.key === key ? extra : { key, pages: 0, items: [] as HubItem[], hasMore: data.status === "ready" ? data.data.hasMore : false, error: null as unknown };
+  // Counted by the pages read (the first one and these), not the rows held: the server leaves rows out after it has cut a page.
+  const skip = (1 + more0.pages) * PAGE;
+  // The server still has rows, but it skips no further: this list is cut, not over.
+  const cut = more0.hasMore && skip > MAX_OFFSET;
+  // By search and page: a slow page of an old list, or of an end this one no longer has, does not hold it up.
+  const loadingMore = useRef(new Set<string>());
+  const keyNow = useRef(key);
+  useEffect(() => {
+    keyNow.current = key;
+  }, [key]);
   const more = async () => {
-    if (data.status !== "ready" || !more0.hasMore || loadingMore.current) return;
-    loadingMore.current = true;
-    try {
-      const r = await search(src, q, filters, loc.where, data.data.items.length + more0.items.length);
-      setExtra({ key, items: [...more0.items, ...r.items], hasMore: r.hasMore, error: null });
-    } catch (e) {
-      setExtra({ ...more0, key, error: e });
-    } finally {
-      loadingMore.current = false;
+    if (data.status !== "ready" || !more0.hasMore || cut) return;
+    // A page with every row left out adds nothing to scroll to, so the list would not ask again: read on.
+    let added = 0;
+    let hasMore = true;
+    for (let asked = more0.pages; !added && hasMore && (1 + asked) * PAGE <= MAX_OFFSET; asked++) {
+      const ask = `${asked} ${key}`;
+      if (loadingMore.current.has(ask)) return;
+      loadingMore.current.add(ask);
+      // Only under the end it was asked for: this search may have been left and opened again, from its first page.
+      const put = (change: (held: typeof more0) => typeof more0) => setExtra((e) => {
+        const held = e.key === key ? e : { key, pages: 0, items: [], hasMore: true, error: null };
+        return addNext(e, held.pages, asked, () => change(held));
+      });
+      try {
+        const r = await search(src, q, filters, loc.where, (1 + asked) * PAGE);
+        // Another search by now: this one reads no further, and leaves the new list's pages alone.
+        if (keyNow.current !== key) return;
+        put((held) => ({ key, pages: asked + 1, items: [...held.items, ...r.items], hasMore: r.hasMore, error: null }));
+        added = r.items.length;
+        hasMore = r.hasMore;
+      } catch (error) {
+        if (keyNow.current === key) put((held) => ({ ...held, error }));
+        return;
+      } finally {
+        loadingMore.current.delete(ask);
+      }
     }
   };
   // While a new search loads, the old results are not shown as if they answered it.
@@ -347,6 +377,13 @@ function Results({ q, filters, view, onClear, onClearFilters }: { q: string; fil
     if (!current) return [];
     return [...(data.data?.items ?? []), ...more0.items].filter((i) => (seen.has(i.key) ? false : (seen.add(i.key), true)));
   }, [current, data.data, more0.items]);
+  // Nothing on the first page and more behind it: there is no end to scroll to, so ask here.
+  const nothingYet = current && !items.length && more0.hasMore && !cut && !more0.error;
+  useEffect(() => {
+    if (!nothingYet) return;
+    const t = setTimeout(() => void more(), 0);
+    return () => clearTimeout(t);
+  });
   const renderItem = useCallback((item: HubItem, index: number) => {
     const target = item.kind === "place" ? { placeId: item.id } : item.kind === "event" ? { eventId: item.id } : null;
     return (
@@ -371,6 +408,11 @@ function Results({ q, filters, view, onClear, onClearFilters }: { q: string; fil
   if (view === "map") return <MapView key={key} items={items} title={`${pinsFor(items).length} on the map`} />;
   const u = data.data.understood;
   const understood = u ? [...u.areas, ...u.tags.map((t) => t.replace(/-/g, " ")), ...u.diets, u.maxPriceMinor ? `under KSh ${Math.round(u.maxPriceMinor / 100).toLocaleString("en-US")}` : null, u.openNow ? "open now" : null].filter(Boolean) : [];
+  const cutNote = (
+    <View testID="search-cut" style={{ paddingHorizontal: space.gutter }}>
+      <Text variant="footnote" color="text-muted">{CUT_WORDS}</Text>
+    </View>
+  );
   return (
     <List
       data={items}
@@ -392,8 +434,13 @@ function Results({ q, filters, view, onClear, onClearFilters }: { q: string; fil
           {items.length && filterCount(filters) ? <Button kind="plain" size="sm" onPress={onClearFilters}>Clear filters</Button> : null}
         </View>
       }
-      ListEmptyComponent={<Empty title="Nothing matches all of that." body="Try dropping one filter, or another area." action="Clear search and filters" onAction={onClear} />}
-      ListFooterComponent={items.length ? (more0.error ? <LoadError what="more results" error={more0.error} onRetry={() => void more()} /> : <ModeNote mode={data.data.mode} />) : undefined}
+      ListEmptyComponent={
+        nothingYet ? <RowsLoading label="Searching" picture={!lowData} />
+          : more0.error ? <LoadError what="more results" error={more0.error} onRetry={() => void more()} />
+            : cut ? cutNote
+              : <Empty title="Nothing matches all of that." body="Try dropping one filter, or another area." action="Clear search and filters" onAction={onClear} />
+      }
+      ListFooterComponent={items.length ? (more0.error ? <LoadError what="more results" error={more0.error} onRetry={() => void more()} /> : cut ? cutNote : <ModeNote mode={data.data.mode} />) : undefined}
       onEndReached={() => void more()}
       onEndReachedThreshold={0.6}
     />

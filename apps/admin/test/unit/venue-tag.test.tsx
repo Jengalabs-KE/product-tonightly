@@ -76,6 +76,12 @@ describe("the tag on an event at a venue that was taken down", () => {
     expect(html).toContain("Approving a find, merging one from the queue or saving a correction on this page does not set it to now.");
   });
 
+  it("says that typed facts keep the older time, and whose time sold out is shown with (pxread1)", async () => {
+    const html = renderToStaticMarkup(await EventPage({ params: Promise.resolve({ id: PLAIN }) }));
+    expect(html).toContain("What staff typed keeps that older time.");
+    expect(html).toContain("Sold out: shown with the time when the page was last read.");
+  });
+
   it("is on the list, and the list can show only those", async () => {
     const count = (h: string) => h.split('<span class="badge warn">venue taken down</span>').length - 1;
     const all = renderToStaticMarkup(await EventsPage({ searchParams: Promise.resolve({}) }));

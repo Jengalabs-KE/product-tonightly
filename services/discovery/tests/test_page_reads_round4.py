@@ -160,7 +160,7 @@ def test_a_listing_with_another_name_in_another_script_keeps_its_date(desk, fact
     desk.save(lid, {fact: shown, **({"place_id": None} if fact == "venue_text" else {})})
     row = event_of(desk, lid)
     facts = {k: row[k] for k in ("title", "starts_at", "ends_at", "price_from_minor", "currency", "place_id", "venue_text", "ticket_url",
-                                 "organiser_name", "performers", "age_limit")}
+                                 "organiser_name", "performers", "age_limit", "description")}
     assert desk.writer._shows_what_was_read(str(lid), facts)
     assert not desk.writer._shows_what_was_read(str(lid), {**facts, fact: read})
 

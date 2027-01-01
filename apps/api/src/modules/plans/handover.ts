@@ -69,9 +69,10 @@ export async function nextOrganiser(tx: Tx, planId: string, leaverId: string | n
 
 /**
  * Hands the organiser role on. Call it only when the organiser's membership row has just been deleted, or
- * has just become an ordinary member's (an account being deleted: plans/organiser-gone.ts).
+ * has just become an ordinary member's (an account being deleted: plans/organiser-gone.ts, with `accountDeleted`,
+ * so that their words leave the bookings too).
  */
-export async function handOverOrganiser(tx: Tx, row: PlanRow, leaverId: string | null): Promise<HandOverResult> {
+export async function handOverOrganiser(tx: Tx, row: PlanRow, leaverId: string | null, accountDeleted = false): Promise<HandOverResult> {
   const ended = await tx<{ id: string }[]>`
     update public.booking_standing_approvals set stopped_at = now()
      where plan_id = ${row.id} and stopped_at is null returning id`;
@@ -109,7 +110,7 @@ export async function handOverOrganiser(tx: Tx, row: PlanRow, leaverId: string |
               and expected_version <> ${version} and expected_version >= ${row.stateVersion}`;
 
   // pf25: the new organiser takes the bookings over, and is told.
-  const flagged = await bookingsChangeHands(tx, row.id, next.userId, NO_TABLE_AT_VENUE);
+  const flagged = await bookingsChangeHands(tx, row.id, next.userId, NO_TABLE_AT_VENUE, accountDeleted ? { id: leaverId } : null);
 
   // A booking the organiser made themselves stands while the venue has a table or a request for it.
   const [own] = await tx<{ id: string }[]>`

@@ -68,7 +68,7 @@ export default function DeleteAccount() {
         <li><strong>Reports of abuse and bans</strong>: 3 years.</li>
         <li><strong>Your part of a shared bill</strong> stays for the others, without your name: 24 months.</li>
         <li><strong>Events you sent us that were listed</strong> stay on Plansy, without your contact details.</li>
-        <li><strong>Records of what you approved</strong>, as we showed it to you, with your account's random ID: 7 years. For a table booking that can include the name and notes you gave, even after the booking itself no longer has them.</li>
+        <li><strong>Records of what you approved</strong>, with your account's random ID: 7 years. After your account is deleted, a record of what you approved keeps only that you approved it, for what and when: our nightly clean-up removes the name and notes you typed, once the approval is used or has run out.</li>
         <li><strong>Records of what Plansy did for you</strong>, with your account's random ID: 7 years.</li>
         <li><strong>A claim you made on a venue in your account</strong>, with your role, any link you gave and your account's random ID: 7 years after it ends. If it is still open, it ends when your account is deleted. A claim sent with the form on our website is not tied to your account, so it stays. To have it deleted, email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</li>
         <li><strong>Things you typed for others</strong>, such as a plan's title, a crew's name, a note on a suggestion or a friend's name: as long as the plan or crew is kept.</li>

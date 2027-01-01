@@ -9,7 +9,7 @@ import { randomBytes } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DELETION_GRACE_DAYS, mountPrivacy } from "../../src/modules/privacy";
-import { ACTION_ONLY_SECTIONS, STAFF_DECISION_SECTIONS, UNDO_MINUTES, withoutStaffDecisions } from "../../src/modules/privacy/routes";
+import { ACTION_ONLY_SECTIONS, APPROVALS_AFTER_DELETION, STAFF_DECISION_SECTIONS, UNDO_MINUTES, withoutStaffDecisions } from "../../src/modules/privacy/routes";
 import { mountTakes } from "../../src/modules/takes";
 import { buildZip, crc32 } from "../../src/modules/privacy/zip";
 import { jobHandlers } from "../../src/worker/handlers";
@@ -203,6 +203,7 @@ describe("download my data", () => {
         tables: {
           "plan_cants.overridden_by": [{ id: "c1", plan_id: "p1", user_id: "u2", reason: theirs, override: "keep", overridden_at: "t" }],
           "bookings.checked_in_by": [{ id: "b1", plan_id: "p1", notes: theirs, code: theirs, arrived_at: "t" }],
+          "bookings.name_by": [{ id: "b2", plan_id: "p1", table_name: "Wanjiru", notes: theirs, code: theirs }],
           "booking_desk_requests.handled_by": [{ id: "d1", note: theirs }],
           "place_photos.removed_by": [{ id: "f1", storage_path: theirs }],
         },
@@ -213,6 +214,7 @@ describe("download my data", () => {
     expect(doc.tables).toEqual({
       "plan_cants.overridden_by": [{ id: "c1", plan_id: "p1", override: "keep", overridden_at: "t" }],
       "bookings.checked_in_by": [{ id: "b1", plan_id: "p1", arrived_at: "t" }],
+      "bookings.name_by": [{ id: "b2", plan_id: "p1", table_name: "Wanjiru" }],
     });
     // A mistyped or renamed section would silently stop filtering.
     const real = await env.admin.sql<{ s: string }[]>`select table_name || '.' || column_name as s from private.user_columns()`;
@@ -365,6 +367,72 @@ describe("delete my account", () => {
     const [req] = await env.admin.sql<{ status: string }[]>`select status from public.data_requests where user_id = ${a.userId} and type = 'delete'`;
     expect(req?.status).toBe("done");
     expect((await friend.client.call("getMe")).id).toBe(friend.userId);
+  });
+
+  it("what they approved loses the name and the notes once it is used or run out, only after the account is gone (pxL2)", async () => {
+    const nightly = () => jobHandlers["system.retention_sweep"]!(env.deps, { id: 0, kind: "system.retention_sweep", payload: {}, attempts: 1, maxAttempts: 3 });
+    const [placeId] = await seedPlaces(env, 1);
+    /** A made-up person who taps yes three times for a booking of their own plan: used, run out, still open. */
+    const person = async (tag: string) => {
+      const p = await signIn(env);
+      const words = { name: marker(`${tag}name`), notes: marker(`${tag}notes`) };
+      const { plan } = await p.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+      const [b] = await env.admin.sql<{ id: string; slot: Date }[]>`
+        insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, table_name, notes, code)
+        values (${plan.id}, ${placeId!}, ${p.userId}, 1, 'whatsapp', 'draft', now() + interval '1 day', 2, ${words.name}, ${words.notes},
+                ${"TNL-" + randomBytes(3).toString("hex").toUpperCase()}) returning id, requested_slot as slot`;
+      const kept = { placeId: placeId!, slot: b!.slot.toISOString(), partySize: 2 };
+      const details = { ...kept, tableName: words.name, notes: words.notes };
+      const tap = async () => (await p.client.call("createApproval", { body: { action: "booking_send", targetTable: "bookings", targetId: b!.id, details } })).approval.id;
+      const [used, over, open] = [await tap(), await tap(), await tap()];
+      const [spent] = await env.admin.sql<{ ok: boolean }[]>`
+        select private.use_approval(${used}::uuid, ${p.userId}::uuid, 'booking_send', 'bookings', ${b!.id}::uuid, ${env.admin.sql.json(details)}) as ok`;
+      expect(spent!.ok).toBe(true);
+      await runOut(over);
+      return { ...p, words, kept, details, bookingId: b!.id, used, over, open };
+    };
+    const runOut = (id: string) => env.admin.sql.begin(async (tx) => {
+      await tx`alter table public.user_approvals disable trigger user_approvals_guard`;
+      await tx`update public.user_approvals set created_at = now() - interval '1 hour', expires_at = now() - interval '1 second' where id = ${id}`;
+      await tx`alter table public.user_approvals enable trigger user_approvals_guard`;
+    });
+    const held = async (p: { userId: string; used: string; over: string; open: string }) => {
+      const rows = await env.admin.sql<{ id: string; details: unknown }[]>`select id, details from public.user_approvals where user_id = ${p.userId}`;
+      const of = (id: string) => rows.find((r) => r.id === id)?.details;
+      return { used: of(p.used), over: of(p.over), open: of(p.open) };
+    };
+    const goes = await person("njeri");
+    const waits = await person("otieno");
+    const stays = await person("wairimu");
+    const whole = (p: { details: unknown }) => ({ used: p.details, over: p.details, open: p.details });
+
+    // Asked, and still in the 7 days: the night takes nothing, and the copy of one's own data has it all.
+    for (const p of [goes, waits]) expect((await p.raw("POST", "/me/account-deletion", { confirm: "DELETE", keepTakes: false })).status).toBe(202);
+    await nightly();
+    for (const p of [goes, waits, stays]) expect(await held(p)).toEqual(whole(p));
+
+    // The account goes: the used one and the one that has run out lose the words the same night, the open one does not.
+    await env.admin.sql`update public.users set deleted_at = now() - interval '1 second' where id = ${goes.userId}`;
+    const night = (await nightly()) as { report: Record<string, unknown> };
+    expect(night.report["user_approvals.details"]).toBe(2);
+    expect(await held(goes)).toEqual({ used: goes.kept, over: goes.kept, open: goes.details });
+    for (const p of [waits, stays]) expect(await held(p)).toEqual(whole(p));
+
+    // Its time runs out: gone by itself, and nothing they typed is in any table, the log included.
+    await runOut(goes.open);
+    expect(((await nightly()) as { report: Record<string, unknown> }).report["user_approvals.details"]).toBe(1);
+    expect(await held(goes)).toEqual({ used: goes.kept, over: goes.kept, open: goes.kept });
+    for (const v of Object.values(goes.words)) expect({ v, tables: await tablesHolding(v) }).toEqual({ v, tables: [] });
+    const [r] = await env.admin.sql<{ n: number }[]>`
+      select count(*)::int as n from public.user_approvals
+       where user_id = ${goes.userId} and action = 'booking_send' and target_id = ${goes.bookingId} and details_hash = private.approval_hash(details)`;
+    expect(r!.n).toBe(3);
+
+    // The copy of somebody who stays shows theirs as it is held, and says what happens to it.
+    const { files } = await download(stays);
+    const doc = JSON.parse(files["plansy-data/data.json"]!) as { tables: Record<string, { id: string; details: unknown }[]> };
+    expect(doc.tables["user_approvals.user_id"]!.map((x) => x.details)).toEqual([stays.details, stays.details, stays.details]);
+    expect(files["plansy-data/README.txt"]!.replace(/\s+/g, " ")).toContain(APPROVALS_AFTER_DELETION);
   });
 
   it("without keepTakes, the Takes are deleted too", async () => {

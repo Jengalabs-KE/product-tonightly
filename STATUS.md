@@ -1,5 +1,9 @@
 # Status
 
+## Bookings keep no name of an account that is deleted (pxL2)
+
+When an account is deleted, its name and notes go from bookings too; an approval that is still open keeps what was approved until it is used or has run out. The privacy words say the same. Database step 20261224091000. Three rows for bookings made before the step stand in docs/OPEN-ITEMS.md. See `.handover/pxL2-fix4.md` and `.review/pxL2-r5.md`.
+
 ## 30 Dec 2026: phone tests that no longer fail by chance (pxsteady1)
 
 Tests of the phone app only. Where a test waited up to a second for a page to draw, it now waits for the thing itself: asked, answered, drawn. With every turn 100 ms late 9 of these tests were red before and none is now; where the app itself is late they are as strict as before. No app code, no setting, no saved picture and no new package. See `.handover/pxsteady1-fix2.md` and `.review/pxsteady1-r3.md`.

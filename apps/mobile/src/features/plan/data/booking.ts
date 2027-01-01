@@ -53,7 +53,7 @@ export interface Booking {
   decision: string | null;
   updatedAt: number;
   /** After a hand-off (a person on the desk, or a new organiser): the server's own words. */
-  handoff?: { withDesk: boolean; line: string; nameChange: { name: string; messageToSend: string } | null } | null;
+  handoff?: { withDesk: boolean; line: string; nameChange: { name: string; messageToSend: string } | null; newName?: true } | null;
   /** After a cancel: what the organiser sends the venue themselves. */
   venueWords?: string | null;
   /** The exact state on the server, so a line never says more than is so. Absent for the stand-in. */
@@ -99,7 +99,7 @@ export function mustBeRead(read: Booking, now: Booking, what: "counter" | "cance
 }
 
 /** The plan moved on from this request (the server's note says why), so it is no table for the plan as it is now. */
-export const planMovedOn = (b: Pick<Booking, "handoff">): boolean => !!b.handoff && !b.handoff.withDesk && !b.handoff.nameChange;
+export const planMovedOn = (b: Pick<Booking, "handoff">): boolean => !!b.handoff && !b.handoff.withDesk && !b.handoff.nameChange && !b.handoff.newName;
 
 /** The exact details shown on the sheet; the approval stores these and the sender must match them. */
 export function approvalDetails(d: BookingDetails, route: BookingRoute): Record<string, string | number> {
@@ -132,6 +132,8 @@ export interface BookingPort {
   stillAsRead?(planId: string, read: Booking): Promise<void>;
   /** A new organiser says the venue has their name now. Only bookings the server holds have this. */
   tellNameChange?(planId: string, read: Booking): Promise<Booking>;
+  /** A request not sent yet that is under this organiser's name since the last one deleted their account: the line to show. */
+  newNameLine?(planId: string): Promise<string | null>;
   subscribe(planId: string, cb: (b: Booking | null) => void): () => void;
 }
 

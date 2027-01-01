@@ -6,9 +6,10 @@
 // here starts a payment, and nothing asks for a card or an M-Pesa PIN.
 //
 // The views draw what they are given; SquareUpPage.tsx loads the data and sends the taps.
+import Link from "next/link";
 import { useId, useMemo, useRef, useState } from "react";
 import { billChangedWords, type SeenShare, type SquareUpView as View } from "@tonightly/contracts";
-import { Button, Chip, ChipRow, Notice, SegmentedControl, Text, TextField, Toggle } from "@tonightly/ui-web";
+import { Button, Chip, ChipRow, Icon, Notice, SegmentedControl, Text, TextField, Toggle } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { guestsLeftOut, type NightCard } from "./card";
 import { whatsappShareUrl } from "./links";
@@ -24,7 +25,7 @@ export function SquareHead({ card, planId }: { card: NightCard; planId: string }
   const sub = [card.venue?.name, card.title].filter(Boolean).join(" · ");
   return (
     <div className="nt-head">
-      <ButtonLink href={`/night/${planId}`} variant="ghost" size="xs" icon="caret-left">The night</ButtonLink>
+      <Link className="nt-back tn-focus" href={`/night/${planId}`}><Icon name="caret-left" size={16} />The night</Link>
       <Text variant="title-1" as="h1">Square up</Text>
       {sub ? <Text variant="body" color="text-2" as="p">{sub}</Text> : null}
     </div>
@@ -148,7 +149,7 @@ export function SetupView({ card, guests = [], guestsError = null, busy, error, 
             <div className="c-stack">
               <SegmentedControl label="How to split" value={mode} onChange={(v) => setMode(v as SplitMode)} options={[{ value: "even", label: "Even" }, { value: "by_item", label: "By item" }, { value: "custom", label: "Custom" }]} />
               {mode !== "by_item" ? (
-                <TextField label="Bill total (KSh)" inputMode="decimal" placeholder="11,680" outline value={total} onChange={(e) => setTotal(e.target.value)} maxLength={14} />
+                <TextField label="Bill total (KSh)" inputMode="decimal" placeholder="0" outline value={total} onChange={(e) => setTotal(e.target.value)} maxLength={14} />
               ) : (
                 <div className="c-stack" data-testid="items">
                   {items.map((it, i) => (
@@ -241,7 +242,9 @@ export function SetupView({ card, guests = [], guestsError = null, busy, error, 
                 <Toggle checked={showNumber} onChange={setShowNumber} label="Post this number in the plan chat" description={`Everyone in the plan can see it there, with each person's amount, so they can send it to you.${guestsIn ? " Guests in the split see it on the plan link." : ""}`} />
                 {problem ? <Notice tone="error">{problem}</Notice> : null}
                 {error && !confirm ? <Notice tone="error">{error}</Notice> : null}
-                <Button full disabled={!answer.ok} onClick={review}>Share the split</Button>
+                {/* The question below has the filled button while it is asked. */}
+                <Button full variant={confirm && answer.ok && payTo ? "secondary" : "primary"} disabled={!answer.ok} aria-describedby={answer.ok ? undefined : `${uid}-why`} onClick={review}>Share the split</Button>
+                {answer.ok ? null : <Text variant="caption" color="muted" as="p" id={`${uid}-why`} className="c-center">{answer.empty && mode !== "by_item" && members.length ? "Add the bill total first." : answer.message}</Text>}
                 <Text variant="caption" color="muted" as="p" className="c-center">Nobody pays through Plansy. Each person sends their part from their own M-Pesa.</Text>
               </div>
             </Section>
@@ -328,7 +331,7 @@ export function CollectorView(p: CollectorProps) {
                     </span>
                     <span className="c-wrap-row">
                       <Text variant="label" as="span" className="nt-num">{formatKsh(l.due)}</Text>
-                      {tappable ? <Button size="xs" variant={l.state === "marked_paid" ? "primary" : "secondary"} onClick={() => { setRow(l.userId); setWaiving(false); }} aria-label={`${name(l.userId)}, ${formatKsh(l.due)}: check this payment`}>{l.state === "marked_paid" ? "Check" : "Open"}</Button> : null}
+                      {tappable ? <Button size="xs" variant="secondary" onClick={() => { setRow(l.userId); setWaiving(false); }} aria-label={`${name(l.userId)}, ${formatKsh(l.due)}: check this payment`}>{l.state === "marked_paid" ? "Check" : "Open"}</Button> : null}
                     </span>
                   </li>
                 );

@@ -47,6 +47,7 @@ test.describe("F-4 Group plan", () => {
   });
 
   test("the organiser can change when voting closes", async () => {
+    await organiser.getByRole("heading", { name: "Plan settings" }).click();
     await organiser.getByLabel("New deadline").selectOption("In 3 hours");
     await organiser.getByRole("button", { name: "Change", exact: true }).click();
     await expect(organiser.getByText("Voting deadline changed. The crew sees the new time.")).toBeVisible();
@@ -60,7 +61,11 @@ test.describe("F-4 Group plan", () => {
     await friend.getByRole("button", { name: "Join" }).click();
     await expect(friend.getByRole("heading", { level: 1, name: "Test dinner" })).toBeVisible();
     await friend.getByRole("button", { name: "Works for me" }).click();
-    await expect(friend.getByText("Works for me")).toHaveAttribute("aria-pressed", "true");
+    // Once answered it is one line, with "Change".
+    await expect(friend.getByText("You said the time works")).toBeVisible();
+    await expect(friend.getByRole("button", { name: /^Change your answer/ })).toBeVisible();
+
+    await friend.getByRole("heading", { name: "Your private needs" }).click();
 
     await friend.getByLabel("Most I want to spend a head (KSh)").fill("4321");
     await friend.getByRole("group", { name: "Not tonight" }).getByRole("button", { name: "Seafood" }).click();

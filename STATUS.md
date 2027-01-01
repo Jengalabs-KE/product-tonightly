@@ -1,5 +1,9 @@
 # Status
 
+## The plan pages and the night page on the website (pxU1)
+
+On the night page no button or link takes a press that was meant for another one: what has just come to stand where another stood is pale and takes no press for a second. The keyboard and a screen reader are not held, and the way to say "I'm home safe" and the venue's numbers are not held when they have not moved. A copy from before the crew chose is not shown while the night is on. Four small points stand in docs/OPEN-ITEMS.md. See `.handover/pxU1-fix4.md` and `.review/pxU1-r5.md`.
+
 ## Today on the website after midnight, and the look of the web pages (pxU3)
 
 The day on Today runs until 5am: the buttons, the cards and the sentences under them use the same words for the time. An event that the chosen button does not show is named under "At other times" with its day and hour, so none is lost and no line says something else than its card. What stays open stands in docs/OPEN-ITEMS.md. See `.handover/pxU3-fix4.md` and `.review/pxU3-r5.md`.

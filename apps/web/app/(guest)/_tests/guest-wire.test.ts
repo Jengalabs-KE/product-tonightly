@@ -221,7 +221,7 @@ describe("a link turned off, a closed plan and an error each show their own stat
     expect(el.type).toBe(Message);
     expect(el.props.kind).toBe("bad_token");
   });
-  it("an outage, a network error and a malformed card show 'can't open this right now', never a plan", async () => {
+  it("an outage, a network error and a malformed card show 'couldn't load this plan', never a plan", async () => {
     for (const answer of [() => err(503, "unavailable"), () => ({ status: 200, body: { planId: 1 } })]) {
       fakeApi(answer);
       expect((await page("FRIDINNER")).props.kind).toBe("unavailable");
@@ -258,7 +258,7 @@ describe("loading and error states", () => {
     expect(html).toContain('role="status"');
     expect(html).not.toMatch(/Test Kitchen|Nia|Dinner/);
   });
-  it("a page that breaks while loading shows the 'can't open this right now' message", async () => {
+  it("a page that breaks while loading shows the 'couldn't load this plan' message", async () => {
     const { default: Failed } = await import("../p/[code]/error");
     const el = Failed() as ReactElement<Record<string, unknown>>;
     expect(el.type).toBe(Message);

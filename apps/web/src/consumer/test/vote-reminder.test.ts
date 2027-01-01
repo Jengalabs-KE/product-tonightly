@@ -38,8 +38,13 @@ describe("vote reminder message and link", () => {
 });
 
 describe("the invite card on the plan page", () => {
+  const friends = [{ userId: "u1", firstName: "Zawadi", state: "in", joinApproved: true }, { userId: "u2", firstName: "Baraka", state: "in", joinApproved: true }] as unknown as Plan["members"];
+  it("shows no reminder while nobody else is in: there is nobody to remind", () => {
+    expect(html(plan())).toContain("Share on WhatsApp");
+    expect(html(plan())).not.toContain("Remind them to vote");
+  });
   it("shows both the invite and the reminder while voting is open", () => {
-    const h = html(plan());
+    const h = html(plan({ members: friends }));
     expect(h).toContain("Share on WhatsApp");
     expect(h).toContain("Remind them to vote");
     const links = waLinks(h);
@@ -50,15 +55,14 @@ describe("the invite card on the plan page", () => {
 
   it("hides the reminder once the plan is decided or called off", () => {
     for (const status of ["locked", "booked", "cancelled"] as const) {
-      const h = html(plan({ status }));
+      const h = html(plan({ status, members: friends }));
       expect(h, status).toContain("Share on WhatsApp");
       expect(h, status).not.toContain("Remind them to vote");
     }
   });
 
   it("names no member in the reminder", () => {
-    const members = [{ userId: "u1", firstName: "Zawadi" }, { userId: "u2", firstName: "Baraka" }] as unknown as Plan["members"];
-    const links = waLinks(html(plan({ members })));
+    const links = waLinks(html(plan({ members: friends })));
     const reminder = decodeURIComponent((links[1] as string).slice("https://wa.me/?text=".length));
     expect(reminder).not.toMatch(/Zawadi|Baraka|\+?\d{9,}/);
   });

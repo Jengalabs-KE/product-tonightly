@@ -165,7 +165,7 @@ describe("the page and the route", () => {
     answers(404, err("link_gone"));
     expect(await page()).toContain("Nothing of yours to show here");
     answers(500, err("internal"));
-    expect(await page()).toContain("can't open this right now");
+    expect(await page()).toContain("couldn't load this plan");
   });
   it("deletes once, forgets the cookie, and a second tap is told there is nothing left", async () => {
     answers(200, { deleted: true, nameStays: false });

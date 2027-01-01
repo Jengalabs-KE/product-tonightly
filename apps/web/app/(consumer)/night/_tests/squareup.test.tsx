@@ -380,7 +380,7 @@ describe("Square up has loading, empty, offline and error states", () => {
     const bad = await loadSquareUp(world.api(ME), PLAN);
     expect(bad).toMatchObject({ kind: "error", offline: false });
     expect(JSON.stringify(bad)).not.toContain("stack trace");
-    expect(text(html(<ProblemBlock offline={false} message={(bad as { message: string }).message} onRetry={() => undefined} />))).toContain("Something went wrong");
+    expect(text(html(<ProblemBlock offline={false} message={(bad as { message: string }).message} onRetry={() => undefined} />))).toContain("Your votes and plans are safe.");
   });
 
   it("a person not in the plan gets no Square up and no plan data", async () => {

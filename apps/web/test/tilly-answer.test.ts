@@ -667,7 +667,7 @@ describe("a browser that keeps no new note", () => {
 
   it("a yes that is saved with no older no here tells the others nothing about a no: one they have just noted would go with it", async () => {
     const a = await tab();
-    full(false, true);
+    full(true);
     const heard: string[] = [];
     const other = new BroadcastChannel("tilly");
     other.onmessage = ({ data }) => void heard.push(data[0]);

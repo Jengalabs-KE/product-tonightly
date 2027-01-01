@@ -52,6 +52,23 @@ export function allergyCaution(allergen: string): string {
   return `Allergen info for ${foodName(allergen)} not confirmed. Tell the venue before you order.`;
 }
 
+/** A listing's own word that a food is not in its dishes ("gluten-free"), by allergen. */
+const FREE_OF: Record<string, string> = {
+  nuts: '(?:pea|tree )?nut', peanut: '(?:pea)?nut', tree_nut: '(?:tree )?nut', dairy: 'dairy|lactose|milk', eggs: 'egg', egg: 'egg', gluten: 'gluten|wheat',
+  fish: 'fish', shellfish: 'shellfish|fish', sesame: 'sesame', soy: 'soya?', [OTHER_ALLERGY]: '(?:pea|tree )?nut|dairy|lactose|milk|egg|gluten|wheat|fish|shellfish|sesame|soya?|allergen',
+};
+/**
+ * A card that carries the caution for a food does not carry the listing's "free of it" as well: the two would
+ * read as opposites. The name of the place stays as it is.
+ */
+export function withoutDietWord<O extends { why: string; subtitle?: string; cautions: string[] }>(o: O): O {
+  const codes = Object.keys(FREE_OF).filter((a) => o.cautions.includes(allergyCaution(a)));
+  if (!codes.length) return o;
+  const word = new RegExp(`^(?:${codes.map((a) => FREE_OF[a]).join('|')})s?[\\s_-]?free\\b|^(?:co?eliac)`, 'i');
+  const clean = (line: string) => line.split(' · ').map((part) => part.split(', ').filter((w) => !word.test(w.trim())).join(', ')).filter(Boolean).join(' · ');
+  return { ...o, why: clean(o.why), ...(o.subtitle !== undefined ? { subtitle: clean(o.subtitle) || undefined } : {}) };
+}
+
 /** A tag about alcohol: nothing somebody under 18 is offered, at a bar or anywhere else. */
 export function isAlcoholTag(tag: string): boolean {
   return /(?:^|[ _-])(?:cocktails?|happy[ _-]?hour|wine|wines|beers?|craft[ _-]?beer|whisk(?:e)?y|gin|rum|vodka|tequila|spirits|shots|brewery|taproom|sundowners?|bottomless|alcohol)(?:$|[ _-])/i.test(tag);

@@ -13,7 +13,7 @@
  * from the database) when it has one.
  */
 import { NAIROBI_AREAS } from '../fixtures/areas.js';
-import { ageSaid, allergySaid, withoutAllergyWords } from '../guardrails/said.js';
+import { ageSaid, allergySaid, withoutAllergyWords, withoutChildSayings, withoutWalkHome } from '../guardrails/said.js';
 import type { Category, Diet, ThingKind } from '../types.js';
 import { WEEKDAYS } from '../util/clock.js';
 import { EXPLORE_KINDS, type ExploreKind } from './explore.js';
@@ -161,7 +161,7 @@ export function noAlcoholFromText(text: string): boolean {
  * confident-read check must not count "bila nyama" or "no pork" as understood when no limit came of it.
  */
 function withoutLimitPhrases(text: string, onlyApplied = false): string {
-  const all = withoutAllergyWords(text);
+  const all = withoutWalkHome(withoutChildSayings(withoutAllergyWords(text)));
   return (kidsStayHome(all) ? all.replace(KIDS_AT_HOME, ' ') : NOT_KIDS.test(all) ? all.replace(NOT_KIDS, ' ') : all)
     .replace(NO_ALCOHOL, ' ')
     .replace(/\b(sili|sikuli|hatuli|no|without|bila)\s+(nyama|meat|samaki|fish|pork|beef)\b/gi, (whole) =>
@@ -381,8 +381,16 @@ export const THING_WORDS: ThingWord[] = [
   { kind: 'views_and_sundowners', tag: 'sundowner', words: ['sundowner', 'sundowners', 'sunset', 'machweo'] },
 ];
 
-export function kidsFromText(text: string): boolean {
+export function kidsFromText(words: string): boolean {
+  const text = withoutChildSayings(words);
   return KIDS.test(text) && !NOT_KIDS.test(text) && !kidsStayHome(text);
+}
+
+/** Do the words themselves name a bar, a club or drinks that are wanted? Beside "with my kids" the parse reads a family day only. */
+export function namesBars(text: string): boolean {
+  const { rest, avoid } = refusedFromText(text);
+  const night = withoutLimitPhrases(rest).toLowerCase().replace(NOT_NIGHTLIFE, ' ');
+  return (!avoid.includes('drinks') && DRINKS_WORDS.test(night)) || (!avoid.includes('nightlife') && NIGHTLIFE_WORDS.test(night));
 }
 
 export function settingFromText(text: string): 'indoor' | 'outdoor' | undefined {
@@ -411,7 +419,7 @@ export interface ExploreWords {
 /** `wanted`: the Ask without what it refuses ("not a museum"), when the caller has read that already. */
 export function exploreWordsFromText(text: string, wanted = refusedFromText(text).rest): ExploreWords {
   // "Walk-in" is how you book, and a car park is not a park.
-  const lower = wanted.toLowerCase().replace(/\bwalk[ -]ins?\b|\bwalking distance\b|\bcar park\b/g, ' ');
+  const lower = withoutWalkHome(wanted.toLowerCase()).replace(/\bwalk[ -]ins?\b|\bwalking distance\b|\bcar park\b/g, ' ');
   const things = THING_WORDS.filter((t) => t.words.some((w) => hasWord(lower, w)));
   const kinds = new Set<ExploreKind>();
   for (const t of things) {
@@ -448,7 +456,9 @@ export function withExploreWords(q: StructuredQuery, text: string): StructuredQu
   const filters: AskFilters = { ...w.filters, ...q.filters };
   if (w.filters.kids) filters.kids = true;
   if (w.filters.free) filters.free = true;
-  const tags = [...new Set([...q.tags, ...w.tags])].slice(0, 6);
+  // Somebody's walk home is no wish for a walk, whoever read it.
+  const walksHome = withoutWalkHome(text) !== text && !w.tags.includes('walk');
+  const tags = [...new Set([...q.tags.filter((t) => !(walksHome && t === 'walk')), ...w.tags])].slice(0, 6);
   const out: StructuredQuery = { ...q, tags };
   // A model that missed the "no" is put right: what is refused is never what is asked for.
   const avoid = [...new Set([...(q.avoid ?? []), ...refusedFromText(text).avoid])].slice(0, 12);

@@ -35,8 +35,11 @@ const IN_DANGER: RegExp[] = [
   /\b(?:(?:being|getting|am|i'?m) (?:followed|stalked|attacked|harassed|threatened)|(?:following|stalking|attacking|threatening|harassing|hurting) (?:me|us)|(?:got|been|was|were|just) (?:robbed|mugged|assaulted|raped|attacked|groped)|nimeibiwa|tumeibiwa|ananifuata|wananifuata|nimeshambuliwa|siko salama|hatuko salama)\b/i,
   /\b(?:(?:i|we)(?:'m| am| are|'re)? (?:not safe|unsafe|in danger)|(?:don'?t|do not) feel safe|feel(?:ing)? unsafe|kill myself|end my life|suicidal|hurt myself|want to die|nataka kujiua)\b/i,
 ];
+/** Friends who will not let up about the plan: "my friends are harassing me to find a bar". Nobody else, and nothing else they want. */
+const JUST_TEASED =
+  /\b(?:friends|mates|crew|squad|girls|boys|guys|besties|mabeshte|cousins|team|colleagues|workmates)(?:'re)?\s+(?:(?:is|are|keep|have been|been|just|all|now|always|really|literally)\s+)*(?:harassing|attacking|threatening)\s+(?:me|us)\s+(?:to\s+(?:(?:find|pick|choose|plan|book|organi[sz]e|suggest|recommend|sort)\s+(?:a|an|the|some|somewhere|where|us|them|our|dinner|lunch|drinks|something)|decide|go out)\b|(?:about|for)\s+(?:where|which|plans?|the plan|dinner|lunch|brunch|drinks|a (?:bar|place|plan|spot))\b|with\s+(?:karaoke|tequila|shots|dad jokes)\b)/gi;
 export function inDanger(text: string): boolean {
-  const t = text.replace(/[‘’`´]/g, "'");
+  const t = text.replace(/[‘’`´]/g, "'").replace(JUST_TEASED, ' ');
   return IN_DANGER.some((re) => re.test(t)) && !/\b(?:last (?:year|month|week|time)|years? ago|months? ago|weeks? ago|once|mwaka jana|wiki jana|on (?:instagram|insta|tiktok|twitter|x))\b/i.test(t);
 }
 
@@ -72,6 +75,11 @@ export const COPY = {
 /** A number that can be an age or how many people there are was held as an age. */
 export function ageOrPeople(n: number): string {
   return `I read ${n} as an age, so bars and anything for 18 and over are left out. If ${n} is how many you are, ask again with "${n} people".`;
+}
+
+/** Is this the note that says why bars were left out? */
+export function saysWhyNoBars(note: string): boolean {
+  return note === COPY.under18 || note === COPY.childAlong || /^I read \d+ as an age, /.test(note);
 }
 
 export function offTopicCopy(channel: Channel): string {

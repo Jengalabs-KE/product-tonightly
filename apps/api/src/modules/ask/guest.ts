@@ -22,6 +22,7 @@ import {
   ruleParse,
   asksInSwahili,
   goodToKnow,
+  saysWhyNoBars,
   type FinderAnswer, type FinderOption,
   type ModelProvider,
   type StructuredQuery,
@@ -139,13 +140,15 @@ export async function askForPlan(deps: Deps, setting: PlanSetting, question: str
   // The way home is said also when it was asked for together with a place.
   /** The lines under the picks, from the picks that are shown. */
   const under = (shown: FinderOption[]) => {
-    const lines = goodToKnow(shown, "notes" in answer ? answer.notes : [], asksInSwahili(question));
+    const lines = goodToKnow(shown, "notes" in answer ? answer.notes : [], asksInSwahili(question), question);
     return lines.length ? { goodToKnow: lines } : {};
   };
   const ride = "notes" in answer && answer.notes.includes(COPY.goingHome) ? ` ${COPY.goingHome}` : "";
+  // Why no bar is among the picks, when somebody under 18 comes along.
+  const age = ("notes" in answer ? answer.notes : []).filter(saysWhyNoBars).map((n) => ` ${n}`).join("");
   if (answer.kind === "options") {
     const picks = hubOnly(answer.options);
-    if (picks.length > 0) return { kind: "picks", message: `${answer.intro}${ride}`, picks, ...under(hubOptions(answer.options)) };
+    if (picks.length > 0) return { kind: "picks", message: `${answer.intro}${ride}${age}`, picks, ...under(hubOptions(answer.options)) };
   }
   if (answer.kind === "options" || answer.kind === "no_results") {
     const where = area ? ` around ${area}` : "";
@@ -153,8 +156,9 @@ export async function askForPlan(deps: Deps, setting: PlanSetting, question: str
     const from = setting.start ?? (setting.date ? new Date(`${setting.date}T18:00:00+03:00`) : now);
     const hidden = area ? await rt.catalog.hiddenArea([area], { from, to: setting.end ?? from }) : undefined;
     const none = guestNothing(answer, where);
-    return { kind: "nothing", message: `${hidden ? hidden.sentence : none.message}${ride}`, picks: none.picks, ...under(answer.kind === "no_results" ? [...(answer.toCheck ?? []), ...answer.closest].filter((o) => none.picks.some((p) => p.refId === o.refId)) : []) };
+    return { kind: "nothing", message: `${hidden ? hidden.sentence : none.message}${ride}${age}`, picks: none.picks, ...under(answer.kind === "no_results" ? [...(answer.toCheck ?? []), ...answer.closest].filter((o) => none.picks.some((p) => p.refId === o.refId)) : []) };
   }
   if (answer.kind === "off_topic" || answer.kind === "refused") return { kind: "refused", message: answer.message, picks: [] };
-  return { kind: "unsure", message: UNSURE, picks: [] };
+  const ownWords = under([]).goodToKnow;
+  return { kind: "unsure", message: ownWords ? `${UNSURE} ${ownWords[0]}` : UNSURE, picks: [] };
 }

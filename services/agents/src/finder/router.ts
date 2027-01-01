@@ -14,7 +14,7 @@ import { AuditLog } from '../audit/log.js';
 import { areaWithNeighbours } from '../fixtures/areas.js';
 import { CostLedger } from '../guardrails/cost.js';
 import { GroundingLedger } from '../guardrails/grounding.js';
-import { AREA_NOT_CONFIRMED, allergyCaution, checkEvent, checkPlace, foodName, forGrownUps, isAlcoholTag, isForEating, servesAllergen } from '../guardrails/hard-limits.js';
+import { AREA_NOT_CONFIRMED, allergyCaution, checkEvent, checkPlace, foodName, forGrownUps, isAlcoholTag, isForEating, servesAllergen, withoutDietWord } from '../guardrails/hard-limits.js';
 import { redactPII } from '../guardrails/pii.js';
 import { asksInSwahili, goodToKnow, withGoodToKnow } from '../guardrails/good-to-know.js';
 import { ageSaid, allergySaid, besidesTheRide, goingHomeSaid, heldFrom, stillHeld, type Held } from '../guardrails/said.js';
@@ -35,7 +35,7 @@ import { BudgetBreaker, MVP_LIMITS, STEP_ESTIMATE, UserQuota, byService, totalUs
 import { ALCOHOL_FLAG, EXPLORE_TIME, ageFromFlags, hoursKnown, hoursStale, openIn, openStretches, withSources, type ExploreCard, type ExploreReply, type ExploreRequest } from './explore.js';
 import { exploreWhen, resolveWindow, toExploreRequest, type StructuredQuery, type Window } from './query.js';
 import { ruleTopic } from './level1.js';
-import { DEFAULT_VOCABULARY, SOFT_TAGS, allergiesFromText, confidentRead, isRefused, kidsStayHome, noAlcoholFromText, ruleParse, searchable, wantsNightlife as nightlifeWanted, withExploreWords, withTypedLimits, type RuleVocabulary } from './rules.js';
+import { DEFAULT_VOCABULARY, SOFT_TAGS, allergiesFromText, confidentRead, isRefused, kidsStayHome, namesBars, noAlcoholFromText, ruleParse, searchable, wantsNightlife as nightlifeWanted, withExploreWords, withTypedLimits, type RuleVocabulary } from './rules.js';
 
 export interface FinderDeps {
   model: ModelProvider;
@@ -189,6 +189,8 @@ interface ReqStats {
   /** The same limits without the asker's saved food needs, and whether a live find was left out only by those needs. */
   withoutNeeds?: HardLimits;
   needsHid?: boolean;
+  /** A place or an event was left out only because it is for grown-ups. */
+  forGrownUps?: boolean;
 }
 
 const SOURCE_RELIABILITY: Record<ExtractedPage['sourceType'], number> = {
@@ -262,7 +264,7 @@ export class Finder {
     const notes = new NoteList();
     const emit = (e: FinderEvent) => {
       try {
-        opts.onEvent?.(e.type === 'options' ? { ...e, goodToKnow: goodToKnow(e.options, notes.list(), asksInSwahili(text, parsed?.language)) } : e);
+        opts.onEvent?.(e.type === 'options' ? { ...e, goodToKnow: goodToKnow(e.options, notes.list(), asksInSwahili(text, parsed?.language), text) } : e);
       } catch {
         // A listener's problem never stops the answer.
       }
@@ -377,21 +379,25 @@ export class Finder {
 
     // Limits typed into the Ask count even if the parse missed them (G3).
     query = withTypedLimits(query, text);
+    // An age in the words, by the finder's own clock: a year of birth ("born 2008") is counted from it.
+    // Only this one is spoken of: an age saved in a profile never is.
+    const age = ageSaid(text, localParts(clock.now(), this.tz).year);
+    if (age.years !== undefined) query = { ...query, ageYears: Math.min(age.years, query.ageYears ?? age.years) };
     // The Explore words (things to do, with kids, outdoors, free, late, sundowner) are read by rules,
     // whoever parsed the Ask: the model's prompt does not know them.
     query = withExploreWords(query, text);
     // A chip ("Cheaper") is the question before, asked again: its age and allergies come back through `held`.
-    if (chip) query = { ...query, ageYears: ageSaid(text).years, allergies: allergySaid(text).allergens };
+    if (chip) query = { ...query, ageYears: age.years, allergies: allergySaid(text).allergens };
     parsed = query;
     const said = { ageYears: query.ageYears, allergies: query.allergies };
     // An age or an allergy said earlier in this talk still steers this search. It is not recorded a second time.
     query = withHeld(query, held);
-    // Said only for an age in the words: one saved in a profile is never spoken of.
-    const age = ageSaid(text, localParts(clock.now(), this.tz).year);
-    const ageNote = age.child ? (wantsNightlife(query) ? COPY.childAlong : undefined) : age.unsure ? ageOrPeople(age.years!) : query.ageYears !== undefined && query.ageYears < 18 ? COPY.under18 : undefined;
-    if (ageNote) notes.add(ageNote);
     // A plan for drinks or a night out asks for bars and clubs, whatever the words say.
     if (opts.planId && !wantsNightlife(query) && (await this.d.tools.places.planAsksNightlife?.(opts.planId))) query = { ...query, planNight: true } as PlanQuery;
+    // Children who come along, with or without an age: bars are left out for them (mergeLimits), and it is said.
+    const children = Boolean(query.filters?.kids && !kidsStayHome(text)) || age.child === true;
+    const ageNote = age.child || (children && !(query.ageYears !== undefined && query.ageYears < 18)) ? (wantsNightlife(query) || namesBars(text) ? COPY.childAlong : undefined) : age.unsure ? ageOrPeople(age.years!) : query.ageYears !== undefined && query.ageYears < 18 ? COPY.under18 : undefined;
+    if (ageNote) notes.add(ageNote);
     const limits = mergeLimits(user.limits, query, text);
     // The asker's saved food needs, when this answer is theirs alone; without them the search might find more.
     const withoutNeeds = mergeLimits({ ...user.limits, diet: [], allergies: [], noAlcohol: false }, query, text);
@@ -411,7 +417,7 @@ export class Finder {
     // Answer cache.
     // ps30: an answer made before an advisory was raised or lifted (or before its day began) is never served.
     const advisoryVersion = await this.advisoryVersion();
-    const cacheKey = this.answerKey(user, query, limits, window, explore, advisoryVersion, [savedNeeds, [...withoutNeeds.diet].sort(), [...withoutNeeds.allergies].sort(), [...(ageNote ? [ageNote] : []), ...(rideToo ? [COPY.goingHome] : [])]]);
+    const cacheKey = this.answerKey(user, query, limits, window, explore, advisoryVersion, [savedNeeds, [...withoutNeeds.diet].sort(), [...withoutNeeds.allergies].sort(), [...(ageNote ? [ageNote] : children ? ['children'] : []), ...(rideToo ? [COPY.goingHome] : [])]]);
     const hit = this.answerCache.get(cacheKey);
     // ps30: whatever the answer came from (rules, model, parse cache), each saved option is checked again.
     const cachedAnswer = hit ? ({ ...hit, requestId, cached: true, cost: ledger.summary() } as FinderAnswer) : undefined;
@@ -456,7 +462,7 @@ export class Finder {
     const advisoryStop = Boolean(areaHidden) || explore?.reply?.empty?.reason === 'area_advisory';
     let levelReached: 1 | 2 | 3 = 1;
     audit.write({ subjectId: requestId, userId: user.userId, actor: 'agent', action: 'finder.level1', detail: { candidates: candidates.size, good: goodCount() } });
-    if (candidates.size) emit({ type: 'options', level: 1, options: preview() });
+    if (candidates.size) emit({ type: 'options', level: 1, options: preview().map(withoutDietWord) });
 
     // 4. Escalate only if needed, and only if the person is still there.
     /** This person's no, or their going away, cut the search short: the answer is theirs alone, not kept for others. */
@@ -482,7 +488,7 @@ export class Finder {
         else {
           if (step.value === 'slow') notes.add(COPY.sourcesSlow);
           audit.write({ subjectId: requestId, userId: user.userId, actor: 'agent', action: 'finder.level2', detail: { candidates: candidates.size }, costUsd: ledger.byLevel(2) });
-          emit({ type: 'options', level: 2, options: preview() });
+          emit({ type: 'options', level: 2, options: preview().map(withoutDietWord) });
         }
       }
     }
@@ -514,7 +520,7 @@ export class Finder {
         else if (!step.value) theirsAlone = true; // Their other question took the last one.
         else {
           audit.write({ subjectId: requestId, userId: user.userId, actor: 'agent', action: 'finder.level3', detail: { candidates: candidates.size }, costUsd: ledger.byLevel(3) });
-          emit({ type: 'options', level: 3, options: preview() });
+          emit({ type: 'options', level: 3, options: preview().map(withoutDietWord) });
         }
       }
     }
@@ -536,6 +542,8 @@ export class Finder {
     const picked = pool.slice(0, max).map((c) => c.option);
     const searched = searchedLine(levelReached, stats.pagesRead);
     const leftOut = leftOutLine(stats.leftOut, limits);
+    // No bar was asked for, and one was still left out because of the children: then that is said too.
+    if (children && !ageNote && stats.forGrownUps) notes.add(COPY.childAlong);
 
     if (picked.length === 0) {
       // find_things came back empty: its closest things, and "I couldn't find ...".
@@ -1139,12 +1147,16 @@ export class Finder {
     const check = checkPlace(p, limits);
     if (!check.ok) {
       if (stats) stats.leftOut++;
+      if (stats && onlyForGrownUps(check.reasons)) stats.forGrownUps = true;
       return undefined;
     }
     // Somebody under 18 who asks for cocktails is not sent to a food place for its cocktails.
     const under18 = limits.ageYears !== undefined && limits.ageYears < 18;
     if (under18 && q.tags.some((t) => isAlcoholTag(t) && p.tags.includes(t))) {
-      if (stats) stats.leftOut++;
+      if (stats) {
+        stats.leftOut++;
+        stats.forGrownUps = true;
+      }
       return undefined;
     }
     const shown = under18 ? p.tags.filter((t) => !isAlcoholTag(t)) : p.tags;
@@ -1195,6 +1207,7 @@ export class Finder {
     if (!check.ok) {
       // Cancelled and sold-out events are not "left out for your needs".
       if (stats && e.status === 'scheduled') stats.leftOut++;
+      if (stats && onlyForGrownUps(check.reasons)) stats.forGrownUps = true;
       return undefined;
     }
     // ps30: a warned area's message shows on its events, with or without a venue.
@@ -1462,7 +1475,7 @@ export class Finder {
       detail: { kind: a.kind, level: a.levelReached, options: a.kind === 'options' ? a.options.length : 0, cached: a.cached, parsedBy: run.parsedBy },
       costUsd: total,
     });
-    return withGoodToKnow(a, run.text);
+    return withGoodToKnow(plainCards(a), run.text);
   }
 }
 
@@ -1513,6 +1526,16 @@ function savedNeedsOf(user: UserContext, typed: HardLimits, opts: AskOptions): s
   if (user.limits.noAlcohol && !typed.noAlcohol) needs.push('No alcohol');
   return needs;
 }
+
+/** The answer with no diet word of a listing beside the caution for the same food. */
+function plainCards(a: FinderAnswer): FinderAnswer {
+  if (a.kind === 'options') return { ...a, options: a.options.map(withoutDietWord) };
+  if (a.kind === 'no_results') return { ...a, closest: a.closest.map(withoutDietWord), ...(a.toCheck ? { toCheck: a.toCheck.map(withoutDietWord) } : {}) };
+  return a;
+}
+
+/** Was the age the only thing in the way of this place or event? */
+const onlyForGrownUps = (reasons: string[]): boolean => reasons.length > 0 && reasons.every((r) => /^\d+\+/.test(r));
 
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 

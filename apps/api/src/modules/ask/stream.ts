@@ -79,8 +79,12 @@ const recordIds = (opts: FinderOption[]) => opts.filter((o) => o.origin === "dat
 
 /** The lines under a list that still speak of something in it. */
 function stillApplies(lines: string[] | undefined, options: FinderOption[]): string[] {
-  const about = [...(options.some((o) => o.grownUps) ? Object.values(GOOD_TO_KNOW.grownUps) : []), ...(options.some((o) => o.eats) ? Object.values(GOOD_TO_KNOW.eats) : [])] as string[];
-  return (lines ?? []).filter((l) => about.includes(l));
+  const about = [...(options.some((o) => o.grownUps) ? [...Object.values(GOOD_TO_KNOW.grownUps), ...Object.values(GOOD_TO_KNOW.grownUpsAge)] : []), ...(options.some((o) => o.eats) ? Object.values(GOOD_TO_KNOW.eats) : [])] as string[];
+  const kept = (lines ?? []).filter((l) => about.includes(l));
+  if (kept.length) return kept;
+  // With no bar and no place to eat left, the ride stands alone: where it did already, and where a bar's line went.
+  const lang = (["en", "sw"] as const).find((k) => lines?.some((l) => l === GOOD_TO_KNOW.ride[k] || l === GOOD_TO_KNOW.grownUps[k]));
+  return lang ? [GOOD_TO_KNOW.ride[lang]] : [];
 }
 
 /**
@@ -152,7 +156,7 @@ export async function stillShowable(deps: Deps, a: FinderAnswer): Promise<Finder
   if (keep.length) return { ...a, options: keep, goodToKnow: stillApplies(a.goodToKnow, keep) };
   return {
     requestId: a.requestId, cost: a.cost, levelReached: a.levelReached, cached: a.cached, intent: a.intent, meta: a.meta,
-    kind: "no_results", message: "What I found earlier isn't listed any more. Try again in a moment.", closest: [], notes: a.notes,
+    kind: "no_results", message: "What I found earlier isn't listed any more. Try again in a moment.", closest: [], notes: a.notes, goodToKnow: stillApplies(a.goodToKnow, []),
     offerAlert: true, feedback: a.feedback, followUps: a.followUps, searched: a.searched,
   };
 }

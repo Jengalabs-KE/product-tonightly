@@ -32,7 +32,7 @@ import duckdb
 
 from .areas import BBox
 from .categories import CATEGORIES, OTHER, is_kept_out
-from .going_out import SOURCE_CATEGORY, keep_rule, refresh_run
+from .going_out import SOURCE_CATEGORY, after_load
 from .match import MatchResult, Pair, Venue, group_duplicates, match
 from .osm import (
     ADD_FIELD_VALUES,
@@ -440,6 +440,7 @@ class LoadReport:
     closed_twin: int = 0  # closed records of a place with an open record: stored, no closure asked
     hidden_by_rule: int = 0  # no place to go out to: hidden after this load (going_out.py)
     shown_again: int = 0  # hidden before; a second source or a person brought it back
+    needs_person: int = 0  # the rule on places to go out to fits, but a person has to look; not changed
 
     def lines(self) -> list[str]:
         return [f"  {k:<16} {v:>7,}" for k, v in self.__dict__.items()]
@@ -768,8 +769,7 @@ def load_fsq(conn, places: list[FsqPlace], bbox: BBox, version: str) -> tuple[Lo
             cur.execute(INSERT_QUEUE, {"cand": cur.fetchone()[0], "reasons": ["mid_confidence", "new_source"]})
             report.unsure += 1
         _set(cur, "tonightly.source", "")
-    rule = keep_rule(conn, refresh_run("fsq"), bbox)
-    report.hidden_by_rule, report.shown_again = rule.changed()
+    after_load(conn, "fsq", bbox, report)
     return report, result
 
 

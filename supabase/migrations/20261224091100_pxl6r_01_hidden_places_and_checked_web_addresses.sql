@@ -11,10 +11,12 @@
 --        holds the place still opens and says its name;
 --      * place_rule_hides says why, holds what was there before, and keeps it off the Everyday list and the map as well;
 --      * place_rule_changes lists what each run changed, so a run can be undone exactly.
---    Nothing is deleted. A person's choice always wins.
+--    Nothing is deleted. A person's choice always wins (private.place_rule_person says which acts are one).
+-- The ticket link of an event follows 1 when it is on the web site of its place (private.event_link_may_show).
 --
--- It changes no row when it is put in. Locks on places are short (two foreign keys and one trigger). The program that
--- runs beside it does not know the new tables and goes on as before. Safe to run again.
+-- It changes no row when it is put in. Locks on places are short (two foreign keys and one trigger); three small indexes
+-- hold off writing to the log and to two staff tables while they are made. The program that runs beside it does not know
+-- the new tables and goes on as before. Safe to run again.
 
 -- 1. Web addresses -----------------------------------------------------------------------------------
 
@@ -113,6 +115,63 @@ begin
   return jsonb_build_object('id', p_place, 'shown', private.place_website_shown(p_place) is not null);
 end $$;
 
+-- The same for an event's ticket link. A venue's own page is often where the event was read, so the link can be the very
+-- address nobody checked. Two addresses are on one site when one host is the other or a part of it ('www.' aside). On a
+-- site many share (a ticket seller, a social network) only the place's own page there, and what is under it, is the place's.
+create or replace function private.web_same_site(p_url text, p_site text) returns boolean
+language sql immutable set search_path = '' as $$
+  with x as (
+    select lower(substring(p_url from '(?i)^\s*https?://(?:[^/?#@]*@)?(?:www\.)?([^/?#:\s]+)')) as uh,
+           lower(substring(p_site from '(?i)^\s*https?://(?:[^/?#@]*@)?(?:www\.)?([^/?#:\s]+)')) as sh,
+           lower(rtrim(coalesce(substring(p_url from '(?i)^\s*https?://[^/?#\s]+([^?#\s]*)'), ''), '/')) as up,
+           lower(rtrim(coalesce(substring(p_site from '(?i)^\s*https?://[^/?#\s]+([^?#\s]*)'), ''), '/')) as sp)
+  select coalesce(case
+    when uh ~ shared and sh ~ shared then uh = sh and (up = sp or (sp <> '' and starts_with(up, sp || '/')))
+    else uh = sh or right(uh, length(sh) + 1) = '.' || sh or right(sh, length(uh) + 1) = '.' || uh end, false)
+  from x, (select '(^|\.)(ticketsasa\.com|mookh\.com|quicket\.co\.ke|quicket\.com|lu\.ma|luma\.com|hustlesasa\.com|tikiti\.co\.ke|'
+    || 'eventbrite\.[a-z.]+|meetup\.com|allevents\.in|facebook\.com|fb\.com|fb\.me|instagram\.com|tiktok\.com|twitter\.com|x\.com|'
+    || 'youtube\.com|linktr\.ee|google\.com|goo\.gl|forms\.gle|bit\.ly)$' as shared) k
+$$;
+
+-- May this link of the event be shown? Yes, unless it is on its place's web address and nobody vouches for that one. A
+-- link that staff typed, or that came from the venue or a partner (who sells the tickets) itself, may.
+create or replace function private.event_link_may_show(p_event uuid, p_url text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.events e left join public.places p on p.id = e.place_id
+     where e.id = p_event and e.listing_status <> 'removed'
+       and (p.website is null or not private.web_same_site(p_url, p.website)
+            or private.place_website_shown(p.id) is not null
+            or exists (select 1 from public.event_sources es join public.sources s on s.id = es.source_id
+                        where es.event_id = e.id and s.type in ('venue', 'partner') and not s.paused and not s.opted_out
+                          and e.ticket_url = p_url
+                          and (es.url = p_url or es.evidence ? 'ticket_url' or es.evidence -> 'where' ? 'ticket_url'))
+            or exists (select 1 from public.audit_log a
+                        where a.target_table = 'events' and a.target_id = e.id::text and a.action = 'admin.event.edit'
+                          and a.detail -> 'changes' ->> 'ticket_url' = p_url)
+            or exists (select 1 from public.audit_log a
+                        where a.action = 'admin.queue.decide' and a.detail #>> '{published,id}' = e.id::text
+                          and a.detail -> 'edits' ->> 'ticket_url' = p_url)))
+$$;
+
+create or replace function private.event_ticket_shown(p_event uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select e.ticket_url from public.events e where e.id = p_event and private.event_link_may_show(e.id, e.ticket_url)
+$$;
+
+-- The feeds' event cards carry the ticket link too.
+do $$
+declare
+  def text := pg_catalog.pg_get_functiondef('ranking.event_display(ranking.edoc, ranking.erow, ranking.ctx)'::regprocedure);
+  new_def text;
+begin
+  if def not like '%event_ticket_shown%' then
+    new_def := replace(def, '''ticket_url'', e.ticket_url', '''ticket_url'', private.event_ticket_shown(e.id)');
+    if new_def = def then raise exception 'pxl6r: the event card is not as expected'; end if;
+    execute new_def;
+  end if;
+end $$;
+
 -- 2. Places hidden by the rule ------------------------------------------------------------------------
 
 create table if not exists public.place_rule_hides (
@@ -134,14 +193,26 @@ create table if not exists public.place_rule_hides (
 create table if not exists public.place_rule_changes (
   run_id     text not null,
   place_id   uuid not null references public.places (id) on delete cascade,
-  change     text not null check (change in ('hidden', 'shown')),
+  -- needs_person: the rule fits and the place stays as it is; somebody has to look (`why`).
+  change     text not null check (change in ('hidden', 'shown', 'needs_person')),
   rule       text not null,
   word       text,
+  -- clear_kind: its source says restaurant, bar, cafe, club or hotel. left_over: an old value stands in the way.
+  why        text check (why in ('clear_kind', 'left_over', 'error')),
+  -- The run that had hidden it before this one, if any: an undo gives the place back to that run.
+  hid_by     text,
   at         timestamptz not null default now(),
   undone_at  timestamptz,
-  primary key (run_id, place_id)
+  primary key (run_id, place_id),
+  check ((change = 'needs_person') = (why is not null))
 );
 create index if not exists place_rule_changes_place_idx on public.place_rule_changes (place_id);
+
+-- For private.place_rule_person, which is asked for each place the rule could touch.
+create index if not exists audit_log_published_idx on public.audit_log ((detail #>> '{published,id}'))
+  where action = 'admin.queue.decide';
+create index if not exists hand_check_items_place_idx on public.hand_check_items (place_id);
+create index if not exists trending_entries_staff_idx on ranking.trending_entries (item_id) where decided_how = 'staff';
 
 alter table public.place_rule_hides enable row level security;
 alter table public.place_rule_changes enable row level security;
@@ -159,18 +230,81 @@ language sql stable security definer set search_path = '' as $$
                   where h.place_id = p_place and h.state = 'hidden' and p.category = 'other')
 $$;
 
--- Has a person spoken about this place? Then the rule keeps its hands off.
+-- Has a person said that this place is right? Then the rule keeps its hands off, also when a run is undone. It counts when
+-- staff or the venue chose the place itself or kept it before people. What they say about a thing that hangs on it (its web
+-- address, its hours from a page, a deal, a chip, a booking, a report that was turned down) does not.
 create or replace function private.place_rule_person(p_place uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.place_kinds k where k.place_id = p_place and k.method = 'person')
-      or exists (select 1 from public.places p where p.id = p_place and p.claimed_by is not null)
+  with recursive ids(id) as (  -- the place, and the records staff or the job joined to it
+    select p_place
+    union
+    select m.merged_id from ids join public.merges m on m.kept_id = ids.id and m.kind = 'place' and m.undone_at is null
+  )
+  select
+      -- Staff said what kind it is, or set its category.
+      exists (select 1 from public.place_kinds k where k.place_id = p_place and k.method = 'person')
       or exists (select 1 from public.place_field_values v join public.sources s on s.id = v.source_id
                   where v.place_id = p_place and v.field in ('category', 'subcategory')
-                    and (s.key = 'venue' or (s.key = 'staff' and (v.field = 'subcategory' or coalesce(v.confidence, 0) >= 1))))
-      or exists (select 1 from public.audit_log a
-                  where a.target_table = 'places' and a.target_id = p_place::text
-                    and a.action = 'admin.listing.status' and a.detail ->> 'to' = 'live')
+                    and s.key = 'staff' and (v.field = 'subcategory' or coalesce(v.confidence, 0) >= 1))
+      -- The venue claimed it, or wrote anything on its page.
+      or exists (select 1 from public.places p where p.id = p_place and p.claimed_by is not null)
+      or exists (select 1 from public.venue_claims c where c.place_id = p_place and c.status = 'verified')
+      or exists (select 1 from public.place_field_values v join public.sources s on s.id = v.source_id
+                  where v.place_id = p_place and s.key = 'venue')
+      -- Staff published it from the queue, as it was or with an edit.
+      or exists (select 1 from ids join public.audit_log a on a.detail #>> '{published,id}' = ids.id::text
+                  where a.action = 'admin.queue.decide' and a.detail #>> '{published,table}' = 'places'
+                    and a.detail ->> 'decision' in ('publish', 'edit_publish')
+                    -- Hours or a closure that were approved for a place we had are no word on the place.
+                    and not exists (select 1 from public.candidates c
+                                     where c.id::text = a.detail ->> 'candidate_id' and c.kind <> 'place'))
+      -- Staff put its listing back, on its page or from a report.
+      or exists (select 1 from ids join public.audit_log a on a.target_table = 'places' and a.target_id = ids.id::text
+                  where a.action = 'admin.listing.status' and a.detail ->> 'to' = 'live')
+      or exists (select 1 from ids join public.reports r on r.target_table = 'places' and r.target_id = ids.id
+                  where r.decision = 'restore')
+      -- Staff chose it: it stands in a collection, among the editors' picks or on the trending list they published.
+      or exists (select 1 from public.curated_collections c
+                  where c.items @> jsonb_build_array(jsonb_build_object('place_id', p_place)))
+      or exists (select 1 from public.editorial_picks e where e.place_id = p_place)
+      or exists (select 1 from ranking.trending_entries t
+                  where t.kind = 'place' and t.item_id = p_place and t.decided_how = 'staff' and t.status = 'published')
+      -- These can be done to a place that is hidden now, by somebody who sees that it is: then they do not show it.
+      or (not exists (select 1 from public.place_rule_hides h where h.place_id = p_place and h.state = 'hidden')
+          and (-- Staff corrected any other field, its point on the map too.
+               exists (select 1 from public.place_field_values v join public.sources s on s.id = v.source_id
+                        where v.place_id = p_place and s.key = 'staff' and v.field <> 'category' and coalesce(v.confidence, 0) >= 1)
+               -- Staff checked it by hand and said that its kind is right (the last check counts).
+               or coalesce((select h.right_category from public.hand_check_items h
+                             where h.place_id = p_place and h.checked_at is not null order by h.checked_at desc limit 1), false)
+               -- Staff put an event there themselves.
+               or exists (select 1 from public.events e join public.audit_log a on a.target_table = 'events' and a.target_id = e.id::text
+                           where e.place_id = p_place and a.action = 'admin.event.edit'
+                             and a.detail -> 'changes' ->> 'place_id' = p_place::text)
+               or exists (select 1 from public.events e join public.audit_log a on a.detail #>> '{published,id}' = e.id::text
+                           where e.place_id = p_place and a.action = 'admin.queue.decide'
+                             and a.detail -> 'edits' ->> 'place_id' = p_place::text)))
 $$;
+
+-- A category value of ours that the sorting job left behind without its row in place_kinds (two records were joined).
+-- Nothing says whose word it is, so nothing can be written over it: a person has to say what the place is.
+create or replace function private.place_rule_left_over(p_place uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.place_field_values v join public.sources s on s.id = v.source_id
+                  where v.place_id = p_place and v.field = 'category' and s.key = 'staff')
+     and not coalesce((select k.category_written from public.place_kinds k where k.place_id = p_place), false)
+$$;
+
+-- The rule fits but the place stays as it is: it goes on the run's list for a person. Nothing else changes.
+create or replace function private.place_rule_ask(p_place uuid, p_rule text, p_word text, p_run text, p_why text)
+returns text language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.place_rule_changes as c (run_id, place_id, change, rule, word, why)
+  values (p_run, p_place, 'needs_person', p_rule, left(p_word, 100), p_why)
+  on conflict (run_id, place_id) do update set rule = excluded.rule, word = excluded.word, why = excluded.why, at = now()
+    where c.change = 'needs_person';
+  return 'needs_person';
+end $$;
 
 -- Hide one place. 'hidden' when it changed something; else why not. p_again: also one whose hiding was undone.
 create or replace function private.place_rule_hide(p_place uuid, p_rule text, p_word text, p_run text, p_again boolean default false)
@@ -181,6 +315,7 @@ declare
   h public.place_rule_hides;
   before jsonb;
   answer text;
+  v_hid text;
 begin
   select id, category, subcategory, listing_status into pl from public.places where id = p_place for update;
   if not found or pl.listing_status <> 'live' then
@@ -199,6 +334,9 @@ begin
   if not private.is_going_out(pl.category, pl.subcategory) then
     return 'not_shown';
   end if;
+  if private.place_rule_left_over(p_place) then
+    return private.place_rule_ask(p_place, p_rule, p_word, p_run, 'left_over');
+  end if;
   select jsonb_build_object('kind', to_jsonb(k), 'category', pl.category,
            'ours', (select v.value from public.place_field_values v
                      where v.place_id = p_place and v.source_id = staff_src and v.field = 'category'
@@ -215,8 +353,17 @@ begin
   values (p_place, p_rule, p_word, 'hidden', null, p_run, before, now(), now())
   on conflict (place_id) do update set rule = excluded.rule, word = excluded.word, state = 'hidden', shown_why = null,
     run_id = excluded.run_id, was = excluded.was, hidden_at = now(), updated_at = now();
-  insert into public.place_rule_changes as c (run_id, place_id, change, rule, word) values (p_run, p_place, 'hidden', p_rule, p_word)
-  on conflict (run_id, place_id) do update set change = 'hidden', rule = excluded.rule, word = excluded.word, at = now(), undone_at = null;
+  -- A run's list holds what it changed against the state before it. Shown and hidden again in one run is no change.
+  delete from public.place_rule_changes where run_id = p_run and place_id = p_place and change = 'shown' and undone_at is null
+    returning hid_by into v_hid;
+  if found then
+    update public.place_rule_hides set run_id = coalesce(v_hid, run_id) where place_id = p_place;
+  else
+    insert into public.place_rule_changes as c (run_id, place_id, change, rule, word, hid_by)
+    values (p_run, p_place, 'hidden', p_rule, p_word, nullif(h.run_id, p_run))
+    on conflict (run_id, place_id) do update set change = 'hidden', rule = excluded.rule, word = excluded.word, why = null,
+      hid_by = coalesce(excluded.hid_by, c.hid_by), at = now(), undone_at = null;
+  end if;
   return 'hidden';
 end $$;
 
@@ -229,6 +376,7 @@ declare
   h public.place_rule_hides;
   k public.place_kinds;
   old public.place_kinds;
+  v_hid text;
 begin
   if p_why is null or p_why not in ('rule', 'undo', 'person') then
     raise exception 'unknown reason %', p_why using errcode = '22023';
@@ -259,28 +407,45 @@ begin
   end if;
   update public.place_rule_hides set state = 'shown', shown_why = p_why, updated_at = now() where place_id = p_place;
   if p_run is not null then
-    insert into public.place_rule_changes as c (run_id, place_id, change, rule, word) values (p_run, p_place, 'shown', h.rule, h.word)
-    on conflict (run_id, place_id) do update set change = 'shown', rule = excluded.rule, word = excluded.word, at = now(), undone_at = null;
+    -- The same: hidden and shown again in one run is no change.
+    delete from public.place_rule_changes where run_id = p_run and place_id = p_place and change = 'hidden' and undone_at is null
+      returning hid_by into v_hid;
+    if found then
+      update public.place_rule_hides set run_id = coalesce(v_hid, run_id) where place_id = p_place;
+    else
+      insert into public.place_rule_changes as c (run_id, place_id, change, rule, word, hid_by)
+      values (p_run, p_place, 'shown', h.rule, h.word, h.run_id)
+      on conflict (run_id, place_id) do update set change = 'shown', rule = excluded.rule, word = excluded.word, why = null,
+        hid_by = excluded.hid_by, at = now(), undone_at = null;
+    end if;
   end if;
   return 'shown';
 end $$;
 
--- Undo what one run changed, up to p_limit places at a time; answers how many it went through (0: done).
+-- Undo what one run changed, up to p_limit places at a time; answers how many it went through (0: done). Each place goes
+-- back to the state before that run. What a person said since stands.
 create or replace function private.place_rule_undo(p_run text, p_limit integer default 500)
 returns integer language plpgsql security definer set search_path = '' as $$
 declare
   c record;
   n integer := 0;
 begin
-  for c in select * from public.place_rule_changes where run_id = p_run and undone_at is null
+  for c in select * from public.place_rule_changes where run_id = p_run and undone_at is null and change <> 'needs_person'
             order by place_id limit greatest(coalesce(p_limit, 500), 1) for update loop
     -- A later run may have spoken about the place since: then this run's change is no longer the one in force.
     if c.change = 'hidden' then
       if exists (select 1 from public.place_rule_hides where place_id = c.place_id and run_id = p_run) then
         perform private.place_rule_show(c.place_id, 'undo');
+        update public.place_rule_hides set run_id = coalesce(c.hid_by, run_id) where place_id = c.place_id;
       end if;
     else
-      perform private.place_rule_hide(c.place_id, c.rule, c.word, p_run || ':undo', true);
+      -- Hidden again under the run that had hidden it, so that one can still be undone after this one. Shown by a run
+      -- after this one, for a reason of its own: that is the state in force.
+      if not exists (select 1 from public.place_rule_changes x
+                                where x.place_id = c.place_id and x.change = 'shown' and x.undone_at is null
+                                  and x.run_id <> p_run and x.at > c.at) then
+        perform private.place_rule_hide(c.place_id, c.rule, c.word, coalesce(c.hid_by, p_run || ':undo'), true);
+      end if;
     end if;
     update public.place_rule_changes set undone_at = now() where run_id = p_run and place_id = c.place_id;
     n := n + 1;
@@ -288,7 +453,8 @@ begin
   return n;
 end $$;
 
--- A person in admin gives the place a kind that is for going out: the rule's row says so.
+-- A person in admin says what the place is: the rule's row goes. Also for 'everyday': it is then an everyday place like
+-- the others, on the Everyday list, and no longer one the rule keeps off it.
 create or replace function private.place_rule_person_chose() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -298,7 +464,7 @@ begin
 end $$;
 drop trigger if exists pxl6r_person_chose on public.place_kinds;
 create trigger pxl6r_person_chose after insert or update on public.place_kinds for each row
-  when (new.method = 'person' and new.kind is distinct from 'everyday') execute function private.place_rule_person_chose();
+  when (new.method = 'person') execute function private.place_rule_person_chose();
 
 -- The sorting job leaves a place the rule hid alone; else a changed source word would show it until the next refresh.
 create or replace function private.place_kind_record(
@@ -426,18 +592,22 @@ $$;
 revoke execute on function
   private.place_website_shown(uuid), private.place_website_mark_off(),
   private.admin_place_website_check(uuid, uuid, text, boolean, text),
+  private.web_same_site(text, text), private.event_link_may_show(uuid, text), private.event_ticket_shown(uuid),
   private.place_rule_hidden(uuid), private.place_rule_person(uuid),
+  private.place_rule_left_over(uuid), private.place_rule_ask(uuid, text, text, text, text),
   private.place_rule_hide(uuid, text, text, text, boolean), private.place_rule_show(uuid, text, text),
   private.place_rule_undo(text, integer), private.place_rule_person_chose()
   from public, anon, authenticated, service_role;
 
--- The app reads as the caller: both answers are about what anybody may see.
-grant execute on function private.place_website_shown(uuid), private.place_rule_hidden(uuid)
+-- The app reads as the caller: these answers are about what anybody may see.
+grant execute on function private.place_website_shown(uuid), private.place_rule_hidden(uuid),
+  private.event_link_may_show(uuid, text), private.event_ticket_shown(uuid)
   to anon, authenticated, service_role;
 -- The discovery job asks before it reads a place's own page again.
 grant execute on function private.place_website_shown(uuid) to tonightly_discovery;
 grant execute on function
   private.admin_place_website_check(uuid, uuid, text, boolean, text), private.place_rule_person(uuid),
+  private.place_rule_left_over(uuid), private.place_rule_ask(uuid, text, text, text, text),
   private.place_rule_hide(uuid, text, text, text, boolean), private.place_rule_show(uuid, text, text),
   private.place_rule_undo(text, integer)
   to service_role;

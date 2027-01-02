@@ -3,6 +3,10 @@ DATABASE_URL is not set (the db_conn fixture). Made-up places only, in an empty 
 
 from __future__ import annotations
 
+import os
+import threading
+import time
+
 import pytest
 
 from tonightly_ingest import going_out
@@ -68,6 +72,34 @@ def osm(num: int, name: str, category: str, kind: str, step=0) -> OsmPlace:
     )
 
 
+STAFF = "00000000-0000-4000-8000-0000000a1601"
+
+
+def staff(conn) -> str:
+    conn.execute(
+        "INSERT INTO auth.users (id, email) VALUES (%s, 'pxl6r-staff@test.invalid') ON CONFLICT DO NOTHING", (STAFF,)
+    )
+    conn.execute(
+        "INSERT INTO public.users (id, first_name, status) VALUES (%s, 'Test', 'active') ON CONFLICT DO NOTHING",
+        (STAFF,),
+    )
+    conn.execute(
+        "INSERT INTO public.staff_roles (user_id, role) VALUES (%s, 'founder') ON CONFLICT DO NOTHING", (STAFF,)
+    )
+    return STAFF
+
+
+def last_run(conn) -> str:
+    """The list of the last run. One transaction has one clock, so it goes by where the row stands."""
+    return conn.execute("SELECT run_id FROM public.place_rule_changes ORDER BY ctid DESC LIMIT 1").fetchone()[0]
+
+
+def changes(conn, run: str) -> list:
+    return conn.execute(
+        "SELECT place_id::text, change, why FROM public.place_rule_changes WHERE run_id = %s ORDER BY 1", (run,)
+    ).fetchall()
+
+
 def ids(conn) -> dict[str, str]:
     return {
         k.removeprefix("pxl6r-"): v
@@ -116,14 +148,11 @@ def conn(db_conn):
 def unfiltered(conn) -> None:
     """The places as they were before the rule was there."""
     conn.execute("DELETE FROM public.places WHERE source_ids ->> 'overture' LIKE 'pxl6r-%'")
-    going_out_keep, load_overture.__globals__["keep_rule"] = (
-        load_overture.__globals__["keep_rule"],
-        lambda *a, **k: going_out.Report(),
-    )
+    after, load_overture.__globals__["after_load"] = load_overture.__globals__["after_load"], lambda *a: None
     try:
         load_overture(conn, ROWS, "r0")
     finally:
-        load_overture.__globals__["keep_rule"] = going_out_keep
+        load_overture.__globals__["after_load"] = after
     assert hidden(conn) == set()
 
 
@@ -145,8 +174,192 @@ def test_a_load_hides_them_at_once_and_the_same_file_again_changes_nothing(conn)
 
 def test_a_source_that_changes_its_word_does_not_show_a_hidden_place_again(conn):
     load_overture(conn, ROWS, "r1")
-    load_overture(conn, [row("flats", "Madeup Baobab Court", "food", "restaurant")], "r2")
+    an_hour_ago(conn)
+    load_overture(conn, [row("flats", "Madeup Baobab Court", "culture", "theatre_venue")], "r2")
     assert "flats" in hidden(conn)
+
+
+def an_hour_ago(conn) -> None:
+    """One transaction has one clock: what was loaded so far gets an older time, as in real life."""
+    conn.execute(
+        "UPDATE public.place_field_values SET fetched_at = fetched_at - interval '1 hour' WHERE place_id IN "
+        "(SELECT id FROM public.places WHERE source_ids ->> 'overture' LIKE 'pxl6r-%')"
+    )
+
+
+def test_a_source_that_says_restaurant_shows_the_place_and_puts_it_on_the_list_for_a_person(conn, capsys):
+    """pxl6r-fix1, finding 8."""
+    load_overture(conn, ROWS, "r1")
+    capsys.readouterr()
+    an_hour_ago(conn)
+    report = load_overture(conn, [row("flats", "Madeup Baobab Court", "food", "restaurant")], "r2")
+    assert (report.shown_again, report.needs_person) == (1, 1)
+    assert hidden(conn) == HIDDEN - {"flats"}
+    place = ids(conn)["flats"]
+    out = capsys.readouterr().out
+    assert "needs a person" in out and f"Madeup Baobab Court {place}" in out and "needs person 1" in report.note()
+    run = last_run(conn)
+    assert f"list {run}" in out
+    an_hour_ago(conn)
+    # It is shown by this run; the list of a place that only waits is the next run's.
+    load_overture(conn, [row("flats", "Madeup Baobab Court", "food", "restaurant")], "r3")
+    assert changes(conn, last_run(conn)) == [(place, "needs_person", "clear_kind")]
+    # Once a person has spoken it waits no more.
+    conn.execute("SELECT private.admin_place_kind_set(%s, %s, 'restaurant', 'looked at it')", (staff(conn), place))
+    done = load_overture(conn, [row("flats", "Madeup Baobab Court", "food", "restaurant")], "r4")
+    assert (done.needs_person, done.hidden_by_rule) == (0, 0)
+
+
+def left_over(conn, key: str) -> str:
+    """A value of the sorting job without its row, as a join of two records leaves it."""
+    place = ids(conn)[key]
+    conn.execute(
+        "INSERT INTO public.place_field_values (place_id, field, value, source_id, licence_class, confidence) "
+        "SELECT %s, 'category', '\"events\"', id, 'ours', 0.9 FROM public.sources WHERE key = 'staff'",
+        (place,),
+    )
+    conn.execute("SELECT private.recompute_place_fields(%s, '{}', false)", (place,))
+    return place
+
+
+def test_a_place_that_cannot_be_hidden_is_skipped_and_named_and_the_load_goes_on(conn, capsys):
+    """pxl6r-fix1, finding 3."""
+    unfiltered(conn)
+    place = left_over(conn, "school")
+    before = state(conn)
+    dry = keep_rule(conn, "none", BOX, dry_run=True)
+    assert state(conn) == before
+    assert sum(dry.hidden.values()) == 2
+    assert dry.needs_person == [("left_over", "school_name", "school", place, "Madeup Testville School")]
+    print_report("test", dry, True)
+    out = capsys.readouterr().out
+    assert "needs a person: 1" in out and f"Madeup Testville School (school) {place}" in out
+
+    report = load_overture(conn, [*ROWS, row("new", "Madeup New Grill", "food", "restaurant", 9)], "r1")
+    assert (report.upserted, report.hidden_by_rule, report.needs_person) == (7, 2, 1)
+    assert hidden(conn) == HIDDEN - {"school"} and "new" in ids(conn)
+    run = last_run(conn)
+    assert (place, "needs_person", "left_over") in changes(conn, run)
+    # Nothing of it was touched, and an undo of the run leaves it alone as well.
+    assert conn.execute("SELECT count(*) FROM public.place_kinds WHERE place_id = %s", (place,)).fetchone() == (0,)
+    assert undo(NoCommit(conn), run) == 2
+    assert hidden(conn) == set()
+
+
+def test_a_step_the_database_refuses_for_one_place_stops_no_load(conn):
+    unfiltered(conn)
+    place = ids(conn)["flats"]
+    conn.execute(
+        f"""CREATE FUNCTION pg_temp.refuse() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF new.place_id = '{place}' THEN RAISE EXCEPTION 'no' USING errcode = '55000'; END IF;
+          RETURN new;
+        END $$"""
+    )
+    conn.execute(
+        "CREATE TRIGGER refuse BEFORE INSERT ON public.place_rule_hides FOR EACH ROW EXECUTE FUNCTION pg_temp.refuse()"
+    )
+    report = load_overture(conn, ROWS, "r1")
+    assert (report.hidden_by_rule, report.needs_person) == (2, 1)
+    assert hidden(conn) == HIDDEN - {"flats"}
+    assert (place, "needs_person", "error") in changes(conn, last_run(conn))
+
+
+def test_an_undo_gives_back_the_state_before_that_run_also_on_one_day(conn):
+    """pxl6r-fix1, finding 6: one load hides it, a second shows it again, both today."""
+    load_overture(conn, ROWS, "r1")
+    first = last_run(conn)
+    load_osm(conn, [osm(1, "Madeup Baobab Court", "events", "event_venue", 0)], BOX, "v1")
+    second = last_run(conn)
+    load_overture(conn, [row("flats", "Madeup Baobab Hall")], "r2")  # a third one that changes nothing here
+    assert first != second and hidden(conn) == HIDDEN - {"flats"}
+    # Undone in the order they were made: the first has nothing left to do for the place, it is shown already.
+    conn.execute("SAVEPOINT before")
+    undo(NoCommit(conn), first)
+    assert hidden(conn) == set()
+    conn.execute("ROLLBACK TO before")
+    # The last one first: hidden again, and then shown as it was before all.
+    undo(NoCommit(conn), second)
+    assert hidden(conn) == HIDDEN
+    undo(NoCommit(conn), first)
+    assert hidden(conn) == set()
+    place = ids(conn)["flats"]
+    assert conn.execute("SELECT category FROM public.places WHERE id = %s", (place,)).fetchone() == ("events",)
+
+
+def test_hidden_and_shown_again_in_one_run_is_no_change(conn):
+    unfiltered(conn)
+    place = ids(conn)["flats"]
+    hide = {"ids": [place], "rules": ["home_name"], "words": ["court"], "run": "pxl6r-one", "again": False}
+    conn.execute(HIDE_SQL, hide)
+    conn.execute("SELECT private.place_rule_show(%s, 'rule', 'pxl6r-one')", (place,))
+    assert changes(conn, "pxl6r-one") == []
+    assert undo(NoCommit(conn), "pxl6r-one") == 0
+    assert hidden(conn) == set()
+
+
+def test_two_runs_at_once_the_second_finds_it_done_and_goes_on():
+    """pxl6r-fix1, finding 7. Two connections, so this one commits; it takes its places away again."""
+    psycopg = pytest.importorskip("psycopg")
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        pytest.skip("DATABASE_URL not set")
+    spot = BBox(LNG + 0.3, LAT - 0.05, LNG + 0.4, LAT + 0.05)
+    with psycopg.connect(url) as one, psycopg.connect(url) as two, psycopg.connect(url, autocommit=True) as watch:
+        try:
+            place = one.execute(
+                "INSERT INTO public.places (name, category, subcategory, location, source_ids, listing_status) "
+                "VALUES ('Madeup Twice Court', 'events', 'event_venue', extensions.st_setsrid("
+                'extensions.st_makepoint(%s, %s), 4326)::extensions.geography, \'{"overture": "pxl6r-twice"}\', '
+                "'live') RETURNING id::text",
+                (LNG + 0.35, LAT),
+            ).fetchone()[0]
+            one.commit()
+            assert keep_rule(one, "pxl6r-at-once-1", spot).changed() == (1, 0)  # not committed yet
+            second: list = []
+            thread = threading.Thread(target=lambda: second.append(keep_rule(two, "pxl6r-at-once-2", spot)))
+            pid = two.info.backend_pid
+            thread.start()
+            for _ in range(200):  # until it stands still behind the first
+                if watch.execute(
+                    "SELECT wait_event_type = 'Lock' FROM pg_stat_activity WHERE pid = %s", (pid,)
+                ).fetchone()[0]:
+                    break
+                time.sleep(0.05)
+            one.commit()
+            thread.join(30)
+            assert second, "the second run failed"
+            assert (second[0].changed(), second[0].already, second[0].needs_person) == ((0, 0), 1, [])
+            two.commit()
+            assert watch.execute(
+                "SELECT run_id FROM public.place_rule_hides WHERE place_id = %s", (place,)
+            ).fetchone() == ("pxl6r-at-once-1",)
+        finally:
+            one.rollback()
+            two.rollback()
+            watch.execute("DELETE FROM public.places WHERE source_ids ->> 'overture' = 'pxl6r-twice'")
+
+
+def test_the_names_of_the_runs_and_their_lists_can_be_printed(conn, capsys, monkeypatch):
+    unfiltered(conn)
+    place = left_over(conn, "school")
+    keep_rule(conn, "pxl6r-names", BOX)
+    psycopg = pytest.importorskip("psycopg")
+
+    class Same:
+        def __enter__(self):
+            return conn
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(psycopg, "connect", lambda url: Same())
+    assert going_out.main(["--runs", "--db-url", "x"]) == 0
+    assert "pxl6r-names\thidden 2\tshown 0\tneeds a person 1" in capsys.readouterr().out
+    assert going_out.main(["--list", "pxl6r-names", "--db-url", "x"]) == 0
+    out = capsys.readouterr().out
+    assert f"needs_person\tschool_name\tschool\t{place}\tMadeup Testville School\tan old value" in out
+    assert "2 changes in pxl6r-names; 1 places need a person" in out
 
 
 def test_a_second_source_that_comes_later_brings_the_place_back(conn):
@@ -186,30 +399,25 @@ def test_a_historic_site_from_the_open_map_alone_is_shown(conn):
 def test_a_person_wins_and_the_next_refresh_leaves_it(conn, how):
     load_overture(conn, ROWS, "r1")
     place = ids(conn)["school"]
-    staff = "00000000-0000-4000-8000-0000000a1601"
-    conn.execute(
-        "INSERT INTO auth.users (id, email) VALUES (%s, 'pxl6r-staff@test.invalid') ON CONFLICT DO NOTHING", (staff,)
-    )
-    conn.execute(
-        "INSERT INTO public.users (id, first_name, status) VALUES (%s, 'Test', 'active') ON CONFLICT DO NOTHING",
-        (staff,),
-    )
-    conn.execute("INSERT INTO public.staff_roles (user_id, role) VALUES (%s, 'founder')", (staff,))
     if how == "kind":
-        conn.execute("SELECT private.admin_place_kind_set(%s, %s, 'event_venue', 'looked at it')", (staff, place))
+        conn.execute("SELECT private.admin_place_kind_set(%s, %s, 'event_venue', 'looked at it')", (staff(conn), place))
     elif how == "category":
         conn.execute(
-            "SELECT private.admin_place_edit(%s, %s, '{\"category\":\"events\"}', 'looked at it')", (staff, place)
+            "SELECT private.admin_place_edit(%s, %s, '{\"category\":\"events\"}', 'looked at it')", (staff(conn), place)
         )
     elif how == "listing":
-        conn.execute("SELECT private.admin_listing_status(%s, 'places', %s, 'hidden', 'looked at it')", (staff, place))
+        conn.execute(
+            "SELECT private.admin_listing_status(%s, 'places', %s, 'hidden', 'looked at it')", (staff(conn), place)
+        )
         load_overture(conn, ROWS, "r2")
         assert conn.execute("SELECT listing_status FROM public.places WHERE id = %s", (place,)).fetchone() == (
             "hidden",
         )
-        conn.execute("SELECT private.admin_listing_status(%s, 'places', %s, 'live', 'it is a hall')", (staff, place))
+        conn.execute(
+            "SELECT private.admin_listing_status(%s, 'places', %s, 'live', 'it is a hall')", (staff(conn), place)
+        )
     else:
-        conn.execute("UPDATE public.places SET claimed_by = %s WHERE id = %s", (staff, place))
+        conn.execute("UPDATE public.places SET claimed_by = %s WHERE id = %s", (staff(conn), place))
     for release in ("r3", "r4"):
         load_overture(conn, ROWS, release)
         assert hidden(conn) == HIDDEN - {"school"}

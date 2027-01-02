@@ -5,20 +5,25 @@ The source's kind is not always enough. A block of flats can come in as a hotel,
 shows, and hides it when
 
   historic_site  its kind is "historic site", only one source says so, and it is not in the open map (OpenStreetMap);
-  home_name      its name says flats, apartments, estate, court or villas (English or Swahili);
-  school_name    its name says school or academy (English or Swahili).
+  home_name      its name says flats, apartments, estate, court, villas, residences or hostel (English or Swahili);
+  school_name    its name says school, academy, university, college, kindergarten, nursery or day care (the same).
 
 It is NOT hidden when
   - the name also says a place to go ("Court Grill", "Old School Bar", "Food Court", "Tennis Court");
   - a second source, or the open map, gives it a kind that is shown;
   - flats are what is offered: serviced apartments, holiday rentals, guest houses;
-  - a person spoke: a kind or category set in admin, a place shown again in admin, or a place its venue claimed.
+  - a person spoke: private.place_rule_person says which acts of staff or the venue count, such as an approval in the
+    queue, a claim, an edit or a place in a collection.
+
+It is not hidden either, but goes on the list for a person ("needs a person", in the report and in --list), when
+  - only the name fits and its source itself says restaurant, bar, cafe, club or hotel;
+  - an old value of ours stands in the way, or the step fails for that one place. The load goes on.
 
 Hidden is stored in the database (private.place_rule_hide): the kind 'everyday', our category value 'other', and a row
 in place_rule_hides with the reason and what was there before. The place, its facts and its sources stay, and so does
 listing_status, so a plan or a save that holds the place still opens.
 
-Every loader calls `keep_rule` at its end, inside its own transaction: a new place that the rule hides is never shown,
+Every loader calls `after_load` at its end, inside its own transaction: a new place that the rule hides is never shown,
 a refresh does not bring a hidden one back, and a second source that comes later does. What somebody undid stays shown.
 
 The command, for the places that are there already:
@@ -26,7 +31,8 @@ The command, for the places that are there already:
   python -m tonightly_ingest.going_out --area nairobi --dry-run      # count by rule and kind, 20 names of each
   python -m tonightly_ingest.going_out --area nairobi                # do it, in parts; prints the run's name
   python -m tonightly_ingest.going_out --area nairobi --run NAME     # it was stopped: go on, in the same list
-  python -m tonightly_ingest.going_out --list NAME                   # what that run changed
+  python -m tonightly_ingest.going_out --runs                        # the names of the last runs, refreshes too
+  python -m tonightly_ingest.going_out --list NAME                   # what that run changed, and what needs a person
   python -m tonightly_ingest.going_out --undo NAME                   # undo exactly that
   python -m tonightly_ingest.going_out --show PLACE_ID               # bring one back
   python -m tonightly_ingest.going_out --file places.ndjson          # try it on a file in Overture's shape; no database
@@ -44,8 +50,10 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from itertools import islice
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from .areas import AREAS, BBox
 from .categories import CATEGORIES
@@ -54,6 +62,7 @@ HISTORIC, HOME, SCHOOL = "historic_site", "home_name", "school_name"
 RULES = (HISTORIC, HOME, SCHOOL)
 OPEN_MAP = "osm"
 SAMPLES = 20
+LISTED = 500  # places for a person that the report names
 PAGE = 1000
 
 HISTORIC_KINDS = frozenset({"historic_site", "historic_sites", "historical_site"})
@@ -78,6 +87,10 @@ STAY_KINDS = frozenset(
         "staycation",
     }
 )
+# The source itself says a place to eat, drink, dance or stay: a name alone hides none of these.
+CLEAR_KIND = re.compile(
+    r"(?:^|_)(?:restaurants?|bars?|pubs?|gastropubs?|cafes?|coffee_shops?|(?:night)?clubs?|hotels?)(?:_|$)"
+)
 # For a file without a database; private.is_going_out is the real answer, and a test holds the two together.
 NOT_SHOWN_KINDS = frozenset({"coworking", "coworking_space", "business_center", "business_centre"})
 
@@ -98,8 +111,30 @@ HOME_WORDS = _words(
     r"fleti",
     r"maghorofa",
     rf"(?:nyumba|vyumba|chumba|fleti|ghorofa)\s+{_TO_RENT}",
+    r"residences",
+    r"hostels?",
+    r"makazi",
+    r"hosteli",
+    r"(?:ma)?bweni",
 )
-SCHOOL_WORDS = _words(r"schools?", r"academy", r"academies", r"shule", r"akademi", r"akademia", r"chekechea")
+SCHOOL_WORDS = _words(
+    r"schools?",
+    r"academy",
+    r"academies",
+    r"universit(?:y|ies)",
+    r"colleges?",
+    r"kindergartens?",
+    r"nursery",
+    r"nurseries",
+    r"day[\s-]?cares?",
+    r"shule",
+    r"akademi",
+    r"akademia",
+    r"chekechea",
+    r"chuo",
+    r"vyuo",
+    r"kituo\s+cha\s+(?:kulelea\s+)?watoto",
+)
 
 # The word is part of a place to go: these are taken out of the name before the rule reads it.
 _SPORTS = (
@@ -117,6 +152,9 @@ PARTS_OF_A_PLACE = (
     _words(rf"{_LESSONS}\s+(?:schools?|academy|academies)"),
     _words(r"(?:wine|coffee|tea|vineyard|safari|game)\s+estates?"),
     _words(r"(?:salt|mud)\s+flats"),
+    _words(r"(?:college|university)\s+(?:arms|green|parks?|gardens?|squares?|way|road|street|avenue|lane|hill)"),
+    _words(r"(?:plant|tree|garden|flower|orchid|rose|cactus)\s+nurser(?:y|ies)", r"nursery\s+gardens?"),
+    _words(r"(?:youth|backpackers?|travell?ers?|surf(?:ers)?|beach|safari)\s+hostels?"),
 )
 # The name also says what one goes there for, or that the flats are let by the night.
 PLACE_WORDS = _words(
@@ -160,7 +198,7 @@ PLACE_WORDS = _words(
     r"resorts?",
     r"lodges?",
     r"inn",
-    r"hostels?",
+    r"backpackers?",
     r"motels?",
     r"guest\s?houses?",
     r"b\s?&\s?b",
@@ -178,6 +216,8 @@ PLACE_WORDS = _words(
     r"karaoke",
     r"disco",
     r"bowling",
+    r"comedy",
+    r"concerts?",
     r"arcade",
     r"mkahawa",
     r"mikahawa",
@@ -230,7 +270,8 @@ class Verdict:
     hide: bool
     rule: str | None = None
     word: str | None = None
-    # Why a place whose name or kind fits the rule is kept: second_source | open_map | stay | ''.
+    # Why a place whose name or kind fits the rule is kept: second_source | open_map | stay | clear_kind | ''.
+    # clear_kind: kept, and named for a person.
     kept: str = ""
 
 
@@ -255,6 +296,8 @@ def decide(name: str | None, kind: str | None, sources: Sequence[SourceKind]) ->
         return Verdict(False, rule, word, "open_map")
     if len(shown) >= 2:
         return Verdict(False, rule, word, "second_source")
+    if CLEAR_KIND.search(key) or any(s.shown and CLEAR_KIND.search(kind_key(s.kind)) for s in sources):
+        return Verdict(False, rule, word, "clear_kind")
     return Verdict(True, rule, word)
 
 
@@ -300,9 +343,8 @@ GROUP BY v.place_id, s.key
 
 PERSON_SQL = """
 SELECT x.id::text, private.place_rule_person(x.id),
-       EXISTS (SELECT 1 FROM public.place_kinds k
-                WHERE k.place_id = x.id AND k.method = 'person' AND k.kind = 'everyday'),
-       EXISTS (SELECT 1 FROM public.place_rule_hides h WHERE h.place_id = x.id AND h.shown_why = 'undo')
+       EXISTS (SELECT 1 FROM public.place_rule_hides h WHERE h.place_id = x.id AND h.shown_why = 'undo'),
+       private.place_rule_left_over(x.id)
 FROM unnest(%(ids)s::uuid[]) x(id)
 """
 
@@ -313,6 +355,10 @@ FROM unnest(%(ids)s::uuid[], %(rules)s::text[], %(words)s::text[]) WITH ORDINALI
 SHOW_SQL = """
 SELECT x.id::text, private.place_rule_show(x.id, x.why, %(run)s)
 FROM unnest(%(ids)s::uuid[], %(whys)s::text[]) x(id, why)
+"""
+ASK_SQL = """
+SELECT x.id::text, private.place_rule_ask(x.id, x.rule, x.word, %(run)s, x.why)
+FROM unnest(%(ids)s::uuid[], %(rules)s::text[], %(words)s::text[], %(whys)s::text[]) x(id, rule, word, why)
 """
 
 WHOLE_WORLD = BBox(-180, -90, 180, 90)
@@ -325,6 +371,7 @@ class Report:
     hidden: Counter = field(default_factory=Counter)  # (rule, category, kind) -> places
     shown_again: Counter = field(default_factory=Counter)  # rule or person -> places
     kept: Counter = field(default_factory=Counter)  # second_source | open_map | stay | person | undone
+    needs_person: list[tuple[str, str, str, str, str]] = field(default_factory=list)  # why, rule, word, place, name
     already: int = 0
     names: dict[tuple[str, str, str], list[str]] = field(default_factory=lambda: defaultdict(list))
     seconds: float = 0.0
@@ -403,49 +450,100 @@ def _part(cur: Any, rows: list, run: str, rep: Report, dry_run: bool, again: boo
     cur.execute(PERSON_SQL, {"ids": ids})
     people = {r[0]: r[1:] for r in cur.fetchall()}
 
-    hide: list[tuple[str, str, str]] = []
-    show: list[tuple[str, str]] = []
+    hide: list[dict] = []
+    show: list[dict] = []
+    ask: list[dict] = []
+    about: dict[str, tuple] = {}
     for pid, name, category, kind, hidden, category_was in maybe:
-        person, person_everyday, undone = people[pid]
+        person, undone, left_over = people[pid]
         if person:
             rep.kept["person"] += 1
-            if hidden and not person_everyday:
-                show.append((pid, "person"))
-                rep.shown_again["person"] += 1
+            if hidden:
+                show.append({"ids": pid, "whys": "person"})
             continue
         verdict = decide(name, kind, sources[pid])
+        about[pid] = (verdict.rule, verdict.word, category_was if hidden else category, kind, name)
         if not verdict.hide:
-            if verdict.kept:
+            if verdict.kept == "clear_kind":
+                ask.append({"ids": pid, "rules": verdict.rule, "words": verdict.word, "whys": "clear_kind"})
+            elif verdict.kept:
                 rep.kept[verdict.kept] += 1
             if hidden:
-                show.append((pid, "rule"))
-                rep.shown_again["rule"] += 1
+                show.append({"ids": pid, "whys": "rule"})
         elif hidden and category == "other":
             rep.already += 1
         elif undone and not again:
             rep.kept["undone"] += 1
+        elif left_over and dry_run:
+            ask.append({"ids": pid, "rules": verdict.rule, "words": verdict.word, "whys": "left_over"})
         else:
-            rep.add(verdict.rule, category_was if hidden else category, kind, name)
-            hide.append((pid, verdict.rule, verdict.word))
+            hide.append({"ids": pid, "rules": verdict.rule, "words": verdict.word})
+
+    def needs_person(pid: str, why: str) -> None:
+        rule, word, _, _, name = about.get(pid, (None, None, None, None, names[pid]))
+        rep.needs_person.append((why, rule or "", word or "", pid, name))
+
+    names = {r[0]: r[1] for r in maybe}
     if dry_run:
+        for h in hide:
+            rule, _, category, kind, name = about[h["ids"]]
+            rep.add(rule, category, kind, name)
+        for s in show:
+            rep.shown_again[s["whys"]] += 1
+        for a in ask:
+            needs_person(a["ids"], a["whys"])
         return
-    if hide:
-        cur.execute(
-            HIDE_SQL,
-            {
-                "ids": [h[0] for h in hide],
-                "rules": [h[1] for h in hide],
-                "words": [h[2] for h in hide],
-                "run": run,
-                "again": again,
-            },
-        )
-        other = [r for r in cur.fetchall() if r[1] != "hidden"]
-        if other:
-            raise RuntimeError(f"{len(other)} places could not be hidden, the first: {other[0]}")
-    if show:
-        cur.execute(SHOW_SQL, {"ids": [s[0] for s in show], "whys": [s[1] for s in show], "run": run})
-        cur.fetchall()
+    # Another run may have been here since this one looked: 'already' and the like are fine, its word stands.
+    for pid, answer in _each(cur, HIDE_SQL, hide, {"run": run, "again": again}):
+        if answer == "hidden":
+            rule, _, category, kind, name = about[pid]
+            rep.add(rule, category, kind, name)
+        elif answer == "already":
+            rep.already += 1
+        elif answer == "needs_person":
+            needs_person(pid, "left_over")
+        elif answer is None:
+            ask.append({"ids": pid, "rules": about[pid][0], "words": about[pid][1], "whys": "error"})
+    for (pid, answer), s in zip(_each(cur, SHOW_SQL, show, {"run": run}), show, strict=True):
+        if answer == "shown":
+            rep.shown_again[s["whys"]] += 1
+        elif answer is None:
+            needs_person(pid, "error")
+    for (pid, _), a in zip(_each(cur, ASK_SQL, ask, {"run": run}), ask, strict=True):
+        needs_person(pid, a["whys"])
+
+
+def _each(cur: Any, sql: str, items: list[dict], more: dict) -> list[tuple[str, str | None]]:
+    """(place, answer) for each item, in order, all in one statement. When that fails, one by one: a place that the
+    database refuses gets the answer None and the others go on. A load never fails because of one place."""
+    if not items:
+        return []
+    from psycopg import Error
+
+    # The connection, a deadlock, no room, a stop: not about one place, so the caller hears of it.
+    def not_one_place(exc: Error) -> bool:
+        return cur.connection.closed or (exc.sqlstate or "08")[:2] in ("08", "40", "53", "57", "58")
+
+    def run(part: list[dict]) -> dict[str, str]:
+        with cur.connection.transaction():  # inside a transaction this is a savepoint
+            cur.execute(sql, {k: [i[k] for i in part] for k in part[0]} | more)
+            return dict(cur.fetchall())
+
+    try:
+        said = run(items)
+        return [(i["ids"], said[i["ids"]]) for i in items]
+    except Error as exc:
+        if not_one_place(exc):
+            raise
+    out: list[tuple[str, str | None]] = []
+    for item in items:
+        try:
+            out.append((item["ids"], run([item])[item["ids"]]))
+        except Error as exc:
+            if not_one_place(exc):
+                raise
+            out.append((item["ids"], None))
+    return out
 
 
 def box_of(points: Iterable[tuple[float, float]], pad: float = 0.0001) -> BBox | None:
@@ -457,13 +555,29 @@ def box_of(points: Iterable[tuple[float, float]], pad: float = 0.0001) -> BBox |
     return BBox(min(xs) - pad, min(ys) - pad, max(xs) + pad, max(ys) + pad)
 
 
-def refresh_run(source: str, version: str | None = None) -> str:
-    """The list a refresh writes its changes to: one for each source and day."""
-    return f"refresh-{source}-{datetime.now(UTC):%Y-%m-%d}"[:80]
+def refresh_run(source: str) -> str:
+    """The list a refresh writes to. Each run has its own, so an undo gives back the state before that run."""
+    return f"refresh-{source[:40]}-{datetime.now(UTC):%Y%m%d-%H%M%S}-{uuid4().hex[:6]}"
+
+
+def after_load(conn: Any, source: str, bbox: BBox | None, report: Any) -> None:
+    """What every loader calls at its end, in its own transaction. Fills the report's counts and, when there is
+    something to say, prints the run's name: --list and --undo take it."""
+    run = refresh_run(source)
+    rule = keep_rule(conn, run, bbox)
+    report.hidden_by_rule, report.shown_again = rule.changed()
+    report.needs_person = len(rule.needs_person)
+    if any(rule.changed()) or rule.needs_person:
+        print(f"  no place to go out to: list {run}")
+    for why, _, _, place, name in rule.needs_person[:SAMPLES]:
+        print(f"    needs a person ({WHY[why]}): {name} {place}")
+    if report.needs_person > SAMPLES:
+        print(f"    and {report.needs_person - SAMPLES:,} more: python -m tonightly_ingest.going_out --list {run}")
 
 
 def undo(conn: Any, run: str, page: int = 500) -> int:
-    """Undo exactly what `run` changed, in parts. A place a later run or a person spoke about since is left."""
+    """Undo exactly what `run` changed, in parts: each place is as it was before that run. A place a later run
+    or a person spoke about since is left."""
     total = 0
     while True:
         with conn.cursor() as cur:
@@ -497,12 +611,21 @@ def from_file(path: Path) -> Report:
         verdict = decide(row.name, row.subcategory, [SourceKind("overture", row.subcategory, True)])
         if verdict.hide:
             rep.add(verdict.rule, row.category, row.subcategory, row.name)
+        elif verdict.kept == "clear_kind":
+            rep.needs_person.append(("clear_kind", verdict.rule, verdict.word, row.overture_id, row.name))
         elif verdict.kept:
             rep.kept[verdict.kept] += 1
     return rep
 
 
 # Command ----------------------------------------------------------------------------------------------
+
+
+WHY = {
+    "clear_kind": "the name fits the rule, but the source says restaurant, bar, cafe, club or hotel",
+    "left_over": "an old value of ours stands in the way",
+    "error": "the database refused the step",
+}
 
 
 def print_report(title: str, rep: Report, dry_run: bool, out=None) -> None:
@@ -515,7 +638,7 @@ def print_report(title: str, rep: Report, dry_run: bool, out=None) -> None:
     )
     print(
         f"  {say}: {sum(rep.hidden.values()):,}   already hidden: {rep.already:,}   "
-        f"shown again: {sum(rep.shown_again.values()):,}",
+        f"shown again: {sum(rep.shown_again.values()):,}   needs a person: {len(rep.needs_person):,}",
         file=out,
     )
     for reason in sorted(rep.kept):
@@ -529,6 +652,16 @@ def print_report(title: str, rep: Report, dry_run: bool, out=None) -> None:
             print(f"    {key[1]} / {key[2] or 'no kind'}: {n:,}", file=out)
             for name in rep.names[key]:
                 print(f"      - {name}", file=out)
+    for why, text in WHY.items():
+        rows = sorted((r for r in rep.needs_person if r[0] == why), key=lambda r: (r[4] or "", r[3]))
+        if not rows:
+            continue
+        print(f"\n  needs a person, {text}: {len(rows):,}", file=out)
+        print("  Not changed. Open the place in admin and say what it is.", file=out)
+        for _, _, word, place, name in islice(rows, LISTED):
+            print(f"      - {name} ({word or 'no word'}) {place}", file=out)
+        if len(rows) > LISTED:
+            print(f"      and {len(rows) - LISTED:,} more: --list names them all after a real run", file=out)
 
 
 def main(argv: Iterable[str] | None = None, env: Mapping[str, str] = os.environ) -> int:
@@ -540,7 +673,8 @@ def main(argv: Iterable[str] | None = None, env: Mapping[str, str] = os.environ)
     parser.add_argument("--run", help="Go on with a run that was stopped, in the same list")
     parser.add_argument("--again", action="store_true", help="Also hide places whose hiding was undone before")
     parser.add_argument("--part", type=int, default=PAGE, help=f"Places read and kept at a time (default {PAGE})")
-    parser.add_argument("--list", metavar="RUN", help="Print what a run changed")
+    parser.add_argument("--runs", action="store_true", help="Print the last 30 runs, refreshes too")
+    parser.add_argument("--list", metavar="RUN", help="Print what a run changed, and the places that need a person")
     parser.add_argument("--undo", metavar="RUN", help="Undo exactly what a run changed")
     parser.add_argument("--show", metavar="PLACE_ID", help="Bring one hidden place back")
     parser.add_argument("--file", help="Try the rule on a file in Overture's shape; needs no database")
@@ -559,16 +693,27 @@ def main(argv: Iterable[str] | None = None, env: Mapping[str, str] = os.environ)
     import psycopg
 
     with psycopg.connect(db_url) as conn:
+        if args.runs:
+            for run, at, hidden, shown, waiting in conn.execute(
+                "SELECT run_id, max(at), count(*) FILTER (WHERE change = 'hidden' AND undone_at IS NULL), "
+                "count(*) FILTER (WHERE change = 'shown' AND undone_at IS NULL), "
+                "count(*) FILTER (WHERE change = 'needs_person') "
+                "FROM public.place_rule_changes GROUP BY run_id ORDER BY 2 DESC, 1 LIMIT 30"
+            ):
+                print(f"{at:%Y-%m-%d %H:%M}\t{run}\thidden {hidden:,}\tshown {shown:,}\tneeds a person {waiting:,}")
+            return 0
         if args.list:
             rows = conn.execute(
-                "SELECT c.change, c.rule, c.word, c.place_id::text, p.name, c.undone_at IS NOT NULL "
+                "SELECT c.change, c.rule, c.word, c.place_id::text, p.name, c.undone_at IS NOT NULL, c.why "
                 "FROM public.place_rule_changes c JOIN public.places p ON p.id = c.place_id "
                 "WHERE c.run_id = %s ORDER BY c.change, c.rule, p.name, c.place_id",
                 (args.list,),
             ).fetchall()
-            for change, rule, word, pid, name, undone in rows:
-                print(f"{change}\t{rule}\t{word or ''}\t{pid}\t{name}" + ("\tundone" if undone else ""))
-            print(f"{len(rows):,} changes in {args.list}")
+            for change, rule, word, pid, name, undone, why in rows:
+                end = "\tundone" if undone else f"\t{WHY[why]}" if why else ""
+                print(f"{change}\t{rule}\t{word or ''}\t{pid}\t{name}{end}")
+            waiting = sum(r[0] == "needs_person" for r in rows)
+            print(f"{len(rows) - waiting:,} changes in {args.list}; {waiting:,} places need a person")
             return 0
         if args.undo:
             print(f"{args.undo}: {undo(conn, args.undo):,} changes undone")

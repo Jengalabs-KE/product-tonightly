@@ -24,7 +24,7 @@ from pathlib import Path
 
 from .areas import BBox
 from .categories import is_kept_out
-from .going_out import SOURCE_CATEGORY, keep_rule, refresh_run
+from .going_out import SOURCE_CATEGORY, after_load
 from .match import MatchResult, Venue, match
 from .switch import SourceStopped, source_state
 
@@ -380,6 +380,7 @@ class LoadReport:
     skipped_removed: int = 0  # linked to a place we took down; not touched
     hidden_by_rule: int = 0  # no place to go out to: hidden after this load (going_out.py)
     shown_again: int = 0  # hidden before; a second source or a person brought it back
+    needs_person: int = 0  # the rule on places to go out to fits, but a person has to look; not changed
 
     def lines(self) -> list[str]:
         return [f"  {k:<16} {v:>7,}" for k, v in self.__dict__.items()]
@@ -621,6 +622,5 @@ def load_osm(conn, places: list[OsmPlace], bbox: BBox, version: str,
             cur.execute(INSERT_QUEUE, {"cand": cur.fetchone()[0], "reasons": reasons})
         report.unsure = len(result.unsure)
         _set(cur, "tonightly.source", "")
-    rule = keep_rule(conn, refresh_run("osm"), bbox)
-    report.hidden_by_rule, report.shown_again = rule.changed()
+    after_load(conn, "osm", bbox, report)
     return report, result

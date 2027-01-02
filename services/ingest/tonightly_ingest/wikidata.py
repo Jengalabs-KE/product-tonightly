@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from .areas import BBox
-from .going_out import SOURCE_CATEGORY, keep_rule, refresh_run
+from .going_out import SOURCE_CATEGORY, after_load
 from .match import CLOSED, MatchResult, Venue, match
 
 SOURCE = "wikidata"
@@ -522,6 +522,7 @@ class LoadReport:
     skipped_removed: int = 0  # joined to, or the certain twin of, a place we took down: not touched
     hidden_by_rule: int = 0  # no place to go out to: hidden after this load (going_out.py)
     shown_again: int = 0  # hidden before; a second source or a person brought it back
+    needs_person: int = 0  # the rule on places to go out to fits, but a person has to look; not changed
 
 
 def _fetched(p: WikidataPlace) -> str | None:
@@ -663,6 +664,5 @@ def load_wikidata(conn: Any, places: list[WikidataPlace], bbox: BBox) -> LoadRep
                            "id": pair.other.key, "name": pair.other.name, "removed_or_held": blocked}})
         report.unsure = len(result.unsure)
         _set(cur, "tonightly.source", "")
-    rule = keep_rule(conn, refresh_run("wikidata"), bbox)
-    report.hidden_by_rule, report.shown_again = rule.changed()
+    after_load(conn, "wikidata", bbox, report)
     return report

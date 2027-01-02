@@ -104,9 +104,10 @@ async function openNight(o: { from: number; checkOn?: boolean; off?: boolean; de
   const ports = { device, now: () => clock };
   const api = night.routed(h.client, ME);
   /** How often the crew was told: the calls that got through. */
-  const told = { times: 0 };
+  const told = { times: 0, answerAfter: 0 };
   const call = api.call.bind(api) as (...a: unknown[]) => Promise<unknown>;
   const deps = { ...h.deps, api: { ...api, call: async (...a: unknown[]) => {
+    if (a[0] === "nightHomeSafe" && told.answerAfter) await new Promise((go) => setTimeout(go, told.answerAfter));
     const r = await call(...a);
     if (a[0] === "nightHomeSafe") told.times++;
     return r;
@@ -678,6 +679,24 @@ describe("Home safe, when the phone does not save", () => {
     expect(at("home-done-line")!.textContent).toContain("We'll keep trying while Plansy is open");
     n.night.setOffline(false);
     await n.wait(61_000);
+    expect(n.told.times).toBe(1);
+  });
+
+  it("\"I'm home\" on its way while the page is opened again: what is said is so", async () => {
+    const n = await openNight({ from: 5 * MIN, store: "slow" });
+    await n.open();
+    n.told.answerAfter = 8_000;
+    n.night.setOffline(true);
+    fireEvent.click(at("im-home")!);
+    await n.wait(100);
+    cleanup();
+    await n.open();
+    expect(at("home-done-line")!.textContent).toBe("Sending to your crew…");
+    await n.wait(8_000);
+    expect(at("home-note")!.textContent).toBe("Still couldn't reach Plansy. We'll keep trying while Plansy is open.");
+    expect(n.written()!.homeAt).not.toBeNull();
+    n.night.setOffline(false);
+    await n.wait(75_000);
     expect(n.told.times).toBe(1);
   });
 

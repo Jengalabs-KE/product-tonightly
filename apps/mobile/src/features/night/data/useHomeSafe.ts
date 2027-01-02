@@ -24,6 +24,8 @@ export const HERE_ONLY = ", on this page only";
 /** How long "Sending" stays for the phone to say whether it kept the tap, once the crew could not be told. */
 const KEPT_WAIT_MS = 1_000;
 
+const STILL_NOT = "Still couldn't reach Plansy. We'll keep trying while Plansy is open.";
+
 /** The phone would not keep a change. What it kept before holds, and this says so. Null when nothing is different. */
 function notKept(kept: HomeSafeSettings, wanted: HomeSafeSettings): HomeNote | null {
   const say = (text: string): HomeNote => ({ text, tone: "error", check: true });
@@ -196,7 +198,7 @@ export function useHomeSafe(card: Pick<NightCard, "myId" | "planId" | "planDate"
       const h = unsaved ? heldCheck(myId, planId) : null;
       const saved = h ? saveHomeSafe(kv, myId, planId, h.s) : undefined;
       saved?.catch(() => undefined);
-      await tell(() => s?.homeAt ?? null, "Still couldn't reach Plansy. We'll keep trying while Plansy is open.", saved);
+      await tell(() => s?.homeAt ?? null, STILL_NOT, saved);
     } finally {
       setBusy(false);
     }
@@ -209,7 +211,7 @@ export function useHomeSafe(card: Pick<NightCard, "myId" | "planId" | "planDate"
       if (busy) return;
       setBusy(true);
       try {
-        await tell(() => s?.homeAt ?? null, "");
+        await tell(() => s?.homeAt ?? null, STILL_NOT);
       } finally {
         setBusy(false);
       }

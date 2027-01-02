@@ -64,6 +64,14 @@ async function tap(who: Person, action: string, bookingId: string, details: unkn
   const r = await ok(who, "POST", "/approvals", { action, targetTable: "bookings", targetId: bookingId, details }, 201);
   return r.approval.id;
 }
+/** A tap the API would not take, put on record by hand: what the gate does with it is what counts. */
+async function onRecord(who: Person, action: string, bookingId: string, details: Record<string, unknown>): Promise<string> {
+  const [r] = await env.admin.sql<{ id: string }[]>`
+    insert into public.user_approvals (user_id, action, target_table, target_id, details, details_hash, expires_at)
+    values (${who.userId}, ${action}, 'bookings', ${bookingId}, ${env.admin.sql.json(details as never)}, '', now() + interval '30 minutes') returning id`;
+  return r!.id;
+}
+
 
 /** Sends the draft after the organiser's tap. */
 async function send(c: Crew, b: { id: string; approvalDetails: { booking_send: unknown } }) {
@@ -152,7 +160,10 @@ describe("the booking agent on demo venues", () => {
 
     // No tap, or a tap for other details: nothing is sent.
     await refused(c.org, "POST", `${base(c.planId)}/${d.id}/send`, 409, "conflict", { approvalId: randomUUID() });
-    const wrong = await tap(c.org, "booking_send", d.id, { ...d.approvalDetails.booking_send, partySize: 9 });
+    // The tap itself is refused since pxL2; one that is on record all the same does not pass the gate.
+    const other = { ...d.approvalDetails.booking_send, partySize: 9 };
+    await refused(c.org, "POST", "/approvals", 409, "conflict", { action: "booking_send", targetTable: "bookings", targetId: d.id, details: other });
+    const wrong = await onRecord(c.org, "booking_send", d.id, other);
     await refused(c.org, "POST", `${base(c.planId)}/${d.id}/send`, 409, "conflict", { approvalId: wrong });
     expect((await rows(d.id)).outbound).toBe(0);
 
@@ -192,7 +203,8 @@ describe("the booking agent on demo venues", () => {
     const details = g.approvalDetails.counter_accept;
     expect(details.slot).toBe(new Date(Date.parse(c.slot) + 90 * 60_000).toISOString());
     // A send tap does not take the other time.
-    const sendTap = await tap(c.org, "booking_send", d.id, details);
+    await refused(c.org, "POST", "/approvals", 409, "conflict", { action: "booking_send", targetTable: "bookings", targetId: d.id, details });
+    const sendTap = await onRecord(c.org, "booking_send", d.id, details);
     await refused(c.org, "POST", `${base(c.planId)}/${d.id}/counter`, 409, "conflict", { accept: true, approvalId: sendTap });
     const approvalId = await tap(c.org, "counter_accept", d.id, details);
     await ok(c.org, "POST", `${base(c.planId)}/${d.id}/counter`, { accept: true, approvalId });

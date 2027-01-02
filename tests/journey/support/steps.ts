@@ -27,7 +27,11 @@ export async function askAndPick(page: Page, place: PlaceKey, insideTheApp = fal
   await page.goto("/");
   await page.locator("#hero-ask").fill("dinner in Westlands");
   await page.locator("#hero-ask").press("Enter");
-  await page.waitForURL(/\/ask\?q=/);
+  // The question is not in the address, only its number. It waits until the person has said yes to Tilly.
+  await page.waitForURL(/\/ask\?h=/);
+  const yes = page.getByRole("button", { name: "Allow and ask" });
+  await yes.or(page.locator("article.tn-card")).first().waitFor();
+  if (await yes.isVisible()) await yes.click();
   await ready(page);
   // A mark that survives only if "Plan this" changes the page inside the app, without a full load.
   await page.evaluate(() => Object.assign(window, { journeyMark: true }));

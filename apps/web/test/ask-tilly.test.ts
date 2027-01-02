@@ -1,7 +1,8 @@
 // The call to Tilly and the cards made from her answer (pex43). Fixtures only: no network, no model.
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { askTilly, readAnswer, readNdjson, type AskDeps } from "../src/consumer/lib/ask";
-import { MAX_CARDS, MAX_SOURCES, priceWords, toCard, toCards } from "../app/(consumer)/ask/model";
+import { MAX_CARDS, byArea, ksh, priceWords, toCard, toCards } from "../app/(consumer)/ask/model";
 import { EVENT_ID, GIG, GRILL, LIVE_FIND, NOW, PLACE_ID, ROOFTOP, RUN_ID, answerOf, chunked, ndjson, streamLines, tillyFetch } from "./ask-fixture";
 
 const BASE = "https://api.example.test";
@@ -50,6 +51,19 @@ describe("askTilly", () => {
     expect((await askTilly("grill", deps(net))).status).toBe("answer");
   });
 
+  it("marks what asking again will not help", async () => {
+    const final = async (r: Response) => ((await askTilly("grill", deps(tillyFetch(() => r)))) as { final?: true }).final;
+    expect(await final(new Response("{}", { status: 429 }))).toBe(true);
+    expect(await final(new Response("{}", { status: 403 }))).toBe(true);
+    expect(await final(new Response("boom", { status: 500 }))).toBeUndefined();
+  });
+
+  it("hands on how the question was read", async () => {
+    let read: string[] = [];
+    await askTilly("grill", { ...deps(tillyFetch(() => ndjson(streamLines(answerOf([GRILL]))))), onUnderstood: (s) => { read = s; } });
+    expect(read).toEqual(["Rooftop", "Tonight"]);
+  });
+
   it.each([
     ["a 500", () => new Response("boom", { status: 500 })],
     ["a 429", () => new Response("{}", { status: 429 })],
@@ -62,7 +76,7 @@ describe("askTilly", () => {
     const net = tillyFetch(reply);
     const r = await askTilly("rooftop", deps(net));
     expect(r.status).toBe("failed");
-    expect(r).toEqual({ status: "failed", message: expect.stringMatching(/\S/) });
+    expect(r).toEqual({ status: "failed", message: expect.stringMatching(/\S/), ...(_n === "a 429" ? { final: true } : {}) });
   });
 
   it("says the sign-in has ended on a 401, but only when one was sent", async () => {
@@ -129,22 +143,103 @@ describe("toCard", () => {
   });
 
   it("makes the source line from the source's own label, link and time", () => {
-    const c = toCard(ROOFTOP, NOW)!;
-    expect(c.sources).toEqual([
-      { name: "Venue page", checked: "2h ago", href: "https://example.test/test-rooftop" },
-      { name: "Map listing", checked: "30h ago", href: "https://example.test/maps/test-rooftop" },
-    ]);
-    expect(c.checked).toBe("Checked 2h ago");
+    expect(toCard(ROOFTOP, NOW)!.proof).toEqual({ text: "Checked 2h ago · the venue page", href: "https://example.test/test-rooftop" });
+    // The first has no link: the next one stands there, with the time that one was read, not the first one's.
+    const own = { url: "/places/x", label: "Plansy listing", seenAt: ROOFTOP.sources[0]!.seenAt };
+    expect(toCard({ ...ROOFTOP, sources: [own, { ...ROOFTOP.sources[1]!, label: "Their website" }] }, NOW)!.proof).toEqual({ text: "Checked 30h ago · their website", href: "https://example.test/maps/test-rooftop" });
+    expect(toCard({ ...ROOFTOP, sources: [own] }, NOW)!.proof).toEqual({ text: "Checked 2h ago · the Plansy listing", href: null });
+  });
+
+  // As apps/api/src/modules/ask/catalog.ts gives them: our listing with the date of the check, then a page with none.
+  const site = { url: "https://example.test/own-site", label: "Their website", seenAt: "" };
+  const listing = (label: string) => ({ url: `/places/${PLACE_ID}`, label, seenAt: ROOFTOP.freshness!.checkedAt });
+
+  it("gives our check date to the listing it is of, never to the website of a place, which has none", () => {
+    const o = { ...ROOFTOP, sources: [listing("OpenStreetMap"), site] };
+    expect(toCard(o, NOW)!.proof).toEqual({ text: "Checked 2h ago · OpenStreetMap", href: null });
+    const seen = { ...o, freshness: { ...ROOFTOP.freshness!, label: "not checked yet, seen in a source 3 Dec", seenOnly: true } };
+    expect(toCard(seen, NOW)!.proof).toEqual({ text: "Not checked yet, seen in a source 3 Dec · OpenStreetMap", href: null });
+  });
+
+  it("nor to the ticket page of an event", () => {
+    const sources = [{ url: `/events/${EVENT_ID}`, label: "Plansy listing", seenAt: GIG.freshness!.checkedAt }, { url: "https://example.test/tickets", label: "Ticket page", seenAt: "" }];
+    const proof = toCard({ ...GIG, sources }, NOW)!.proof;
+    expect(proof.text).toMatch(/^Checked .+ · the Plansy listing$/);
+    expect(proof.href).toBeNull();
+  });
+
+  it("a find on the web keeps its link, and takes the page that has a time", () => {
+    const page = { url: "https://example.test/found", label: "Web page", seenAt: LIVE_FIND.sources[0]!.seenAt };
+    expect(toCard({ ...LIVE_FIND, sources: [site, page] }, NOW)!.proof).toEqual({ text: "Found on the web page, 3h ago", href: "https://example.test/found" });
+  });
+
+  it.each([
+    ["Overture Maps", "Overture Maps"], ["OpenStreetMap", "OpenStreetMap"], ["Venue", "the venue"], ["Partner", "a partner of ours"], ["Plansy members", "Plansy members"],
+    ["Checked by Plansy", "the Plansy team"], ["Data partner", "a data partner"], ["Listing", "a listing"], ["Plansy listing", "the Plansy listing"],
+  ])("the server's label %s reads well after the date", (label, words) => {
+    expect(toCard({ ...ROOFTOP, sources: [listing(label), site] }, NOW)!.proof.text).toBe(`Checked 2h ago · ${words}`);
+  });
+
+  it("knows every label the server can give a record of ours", () => {
+    const code = readFileSync(new URL("../../api/src/modules/ask/catalog.ts", import.meta.url), "utf8");
+    const named = [...code.slice(code.indexOf("const SOURCE_LABELS"), code.indexOf("};", code.indexOf("const SOURCE_LABELS"))).matchAll(/^ {2}\w+: "(.+)",$/gm)].map((m) => m[1]!);
+    const others = [...code.matchAll(/(?:\?\? |label: )"([^"]+)"/g)].map((m) => m[1]!).filter((l) => /^[A-Z]/.test(l) && code.includes(`"${l}"`));
+    expect([...new Set([...named, ...others])].sort()).toEqual(["Checked by Plansy", "Data partner", "Foursquare", "Listing", "OpenStreetMap", "Overture Maps", "Partner", "Plansy listing", "Plansy members", "Their website", "Ticket page", "Venue"]);
+  });
+
+  it("says each fact once, in the words the rest of the app has", () => {
+    const why = "Street food · Westlands · about KES 300 a person · halal · fits 27 · usually open tonight 5pm to 11pm";
+    const c = toCard({ ...ROOFTOP, subtitle: "street-food", priceFromKes: 300, why }, NOW)!;
+    expect([c.meta, c.why]).toEqual(["Street food · Westlands · about KSh 300 a head", "Halal · fits 27 people · usually open tonight 5pm to 11pm"]);
+    // What the line above does not say stays in the reason, in our words.
+    expect(toCard({ ...ROOFTOP, area: undefined, priceFromKes: undefined, why }, NOW)!.why).toContain("Westlands · about KSh 300 a head · halal");
+    expect(toCard({ ...GIG, why: "Jazz · Sat 5 Dec, 8:00pm · Test Rooftop, Westlands · free entry" }, NOW)!.why).toBe("Jazz");
+    expect(toCard({ ...GIG, startsAt: undefined, why: "Sat 5 Dec, 8:00pm" }, NOW)!.why).toBe("Sat 5 Dec, 8:00pm");
+    expect(toCard({ ...ROOFTOP, why: "Westlands" }, NOW)!.why).toBe("");
+    // A whole sentence is kept as it is, also when it names the area.
+    expect(toCard({ ...ROOFTOP, why: "Westlands is left out for now. Try Kilimani. · Westlands" }, NOW)!.why).toBe("Westlands is left out for now. Try Kilimani.");
+    expect(ksh("Here are 2 picks under KES 2,000. KES is a currency.")).toBe("Here are 2 picks under KSh 2,000. KES is a currency.");
+  });
+
+  it("a find on a news page is not said to be from the news", () => {
+    const news = { ...LIVE_FIND, sources: [{ ...LIVE_FIND.sources[0]!, label: "News" }] };
+    expect(toCard(news, NOW)!.proof.text).toBe("Found on a news page, 3h ago");
+  });
+
+  it("a find on the web says so, and never that it was checked", () => {
+    const c = toCard(LIVE_FIND, NOW)!;
+    expect(c.proof).toEqual({ text: "Found on the organiser page, 3h ago", href: "https://example.test/pop-up" });
+    expect([c.meta, c.why]).toEqual(["Tomorrow · 10am · Test Garden · Karen", ""]);
+    expect(toCard({ ...LIVE_FIND, trust: "verified" }, NOW)!.proof.text).not.toMatch(/checked/i);
+  });
+
+  it("says Unconfirmed once", () => {
+    expect(toCard(LIVE_FIND, NOW)!.unsure).toBe(false); // its own caution says it
+    expect(toCard({ ...LIVE_FIND, cautions: [] }, NOW)!.unsure).toBe(true);
+    expect(toCard({ ...LIVE_FIND, cautions: ["18+"] }, NOW)!.unsure).toBe(true);
+    expect(toCard(GRILL, NOW)!.unsure).toBe(false);
+  });
+
+  it("puts what is in another area apart, only when an area was asked for", () => {
+    const cards = toCards([ROOFTOP, GRILL, { ...GIG, area: undefined }], NOW);
+    const names = (g: { title: string }[]) => g.map((c) => c.title);
+    const areas = ["Westlands", "Kilimani", "Karen"];
+    for (const said of ["Westlands", "Near Westlands", "near westlands"]) {
+      const { here, further } = byArea(cards, ["Rooftop", said], areas);
+      expect([names(here), names(further)]).toEqual([["Test Rooftop", "Test Jazz Night"], ["Test Grill"]]);
+    }
+    expect(byArea(cards, ["Rooftop", "Tonight"], areas).further).toEqual([]);
+    expect(byArea(cards, [], areas).further).toEqual([]);
   });
 
   it("keeps a source whose address is not a web address, without the link", () => {
     const c = toCard({ ...ROOFTOP, sources: [{ url: "data:text/html,x", label: "Venue page", seenAt: "not a date" }] }, NOW)!;
-    expect(c.sources).toEqual([{ name: "Venue page" }]);
+    expect(c.proof).toEqual({ text: "Checked 2h ago · the venue page", href: null });
   });
 
-  it(`lists at most ${MAX_SOURCES} sources and draws at most ${MAX_CARDS} cards`, () => {
+  it(`names one of many sources and draws at most ${MAX_CARDS} cards`, () => {
     const many = { ...ROOFTOP, sources: Array.from({ length: 9 }, (_, i) => ({ url: `https://example.test/${i}`, label: `Source ${i}`, seenAt: NOW.toISOString() })) };
-    expect(toCard(many, NOW)!.sources).toHaveLength(MAX_SOURCES);
+    expect(toCard(many, NOW)!.proof.text.match(/·/g)).toHaveLength(1);
     const cards = toCards(Array.from({ length: 20 }, (_, i) => ({ ...GRILL, refId: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}` })), NOW);
     expect(cards).toHaveLength(MAX_CARDS);
   });
@@ -161,15 +256,18 @@ describe("toCard", () => {
   it("offers an action only when Tilly sent it", () => {
     const c = toCard({ ...ROOFTOP, actions: [] }, NOW)!;
     expect([c.planHref, c.save, c.directionsHref, c.ticketsHref, c.messageHref]).toEqual([null, null, null, null, null]);
-    const msg = toCard({ ...GRILL, actions: [{ kind: "message_venue", url: "https://wa.me/254700000000?text=Hello" }] }, NOW)!;
-    expect(msg.messageHref).toBe("https://wa.me/254700000000?text=Hello");
-    expect(toCard({ ...GRILL, actions: [{ kind: "message_venue", url: "javascript:void(0)" }] }, NOW)!.messageHref).toBeNull();
+    const more = [{ kind: "message_venue" as const, url: "https://wa.me/254700000000?text=Hello" }, { kind: "directions" as const, url: "https://example.test/way" }];
+    // Ours have both on their own page; a find from the web has no page here.
+    expect([toCard({ ...GRILL, actions: more }, NOW)!].map((x) => [x.messageHref, x.directionsHref])).toEqual([[null, null]]);
+    const msg = toCard({ ...LIVE_FIND, actions: more }, NOW)!;
+    expect([msg.messageHref, msg.directionsHref]).toEqual(["https://wa.me/254700000000?text=Hello", "https://example.test/way"]);
+    expect(toCard({ ...LIVE_FIND, actions: [{ kind: "message_venue", url: "javascript:void(0)" }] }, NOW)!.messageHref).toBeNull();
   });
 
   it("reads an event's time, a place never gets one", () => {
-    expect(toCard(GIG, NOW)!.when).toBe("Tonight · 8pm");
-    expect(toCard({ ...GIG, startsAt: "garbage" }, NOW)!.when).toBeNull();
-    expect(toCard({ ...ROOFTOP, startsAt: GIG.startsAt }, NOW)!.when).toBeNull();
+    expect(toCard(GIG, NOW)!.meta).toBe("Tonight · 8pm · Test Rooftop · Westlands · Free");
+    expect(toCard({ ...GIG, startsAt: "garbage" }, NOW)!.meta).toBe("Test Rooftop · Westlands · Free");
+    expect(toCard({ ...ROOFTOP, startsAt: GIG.startsAt }, NOW)!.meta).toBe("Rooftop bar · Westlands · about KSh 1,500 a head");
   });
 
   it("words the price", () => {

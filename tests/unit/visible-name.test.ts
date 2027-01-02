@@ -57,7 +57,11 @@ const CODE_NAMES_IN: Record<string, RegExp[]> = {
   "apps/mobile/src/shell/push.ts": [/"tonightly\.push(?:-stop)?"/g],
   "apps/web/src/consumer/session/SessionProvider.tsx": [/"tonightly\.web\.answers"/g],
   // The pattern that picks which stored keys to clear at sign-out.
-  "apps/web/src/consumer/session/browserKeys.ts": [/\/\^\(tn\|tonightly\|plansy\)\\\.\//g],
+  "apps/web/src/consumer/session/browserKeys.ts": [/\/\^\(tn\|tonightly\|plansy\)\\\.\//g, /\/\^tonightly\\\.terms\\\.\//g],
+  // More storage keys, each only as written.
+  "apps/mobile/src/features/tonight/planHeld.ts": [/`tonightly\.today\.plan\.\$\{userId\}`/g],
+  "apps/web/app/(guest)/_lib/store.ts": [/`tonightly\.terms\.\$\{userId\}`/g],
+  "apps/web/src/consumer/me/tillyAnswer.ts": [/"tonightly\.tilly-known"/g],
 };
 
 /** Not read by anyone outside the team: tests, developer tools and developer notes. */

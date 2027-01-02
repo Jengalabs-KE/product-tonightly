@@ -1,17 +1,24 @@
 /** What the person sees, on any screen, when the session ended with an "I'm home" the crew never had. */
 import { ThemeProvider } from "@tonightly/ui-native/v2";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { stopHomeSafeRetries } from "@/src/features/night/data/homeSafeTell";
 import { keepLateTap, loadNotTold } from "@/src/features/night/data/notTold";
-import { saveHomeSafe } from "@/src/features/night/data/store";
+import { nightKeys, saveHomeSafe } from "@/src/features/night/data/store";
 import { SettingsHome } from "@/src/features/settings/Home";
 import { memoryKv } from "../kv.web";
 import { NotToldBanner } from "../NotToldBanner";
 import { bootShell, ShellProvider } from "../Shell";
 import { router } from "./setup";
 import { hookedUp } from "@/src/shell/__tests__/listening";
+
+/** Runs once, in the moment before the next page starts to listen for "the crew was told". */
+const gap = vi.hoisted(() => ({ before: null as (() => void) | null }));
+vi.mock("@/src/features/night/data/homeSafeTell", async (real) => {
+  const all = await real<typeof import("@/src/features/night/data/homeSafeTell")>();
+  return { ...all, onHomeSafeTold: (fn: () => void) => { const f = gap.before; gap.before = null; f?.(); return all.onHomeSafeTold(fn); } };
+});
 
 const A = "aaaaaaaa-0000-4000-8000-000000000001";
 const PLAN = "cccccccc-0000-4000-8000-000000000001";
@@ -122,6 +129,37 @@ describe("the crew hasn't been told", () => {
     await act(async () => void (await tellCrew(p.deps.api, p.deps.kv, A, PLAN)));
     await waitFor(() => expect(screen.queryByTestId("crew-not-told")).toBeNull());
     expect(p.deps.session.getState().status).toBe("signedIn");
+  });
+
+  it("told in the moment before the question starts to listen: the question goes away too", async () => {
+    const p = await phone();
+    p.net.home = 503;
+    const at = Date.now();
+    await saveHomeSafe(p.deps.kv, A, PLAN, { ...tapped, homeAt: at });
+    p.draw(<SettingsHome />);
+    let ran = 0;
+    // As another try writes it, and tells whoever listens: nobody does yet.
+    gap.before = () => { ran++; p.data.data[nightKeys.homeSafe(A, PLAN)] = JSON.stringify({ ...tapped, homeAt: at, told: true }); };
+    fireEvent.click(screen.getByTestId("sign-out"));
+    await waitFor(() => expect(ran).toBe(1));
+    await waitFor(() => expect(screen.queryByTestId("crew-not-told")).toBeNull());
+    expect(p.deps.session.getState().status).toBe("signedIn");
+  });
+
+  it.each([["refused", 409, 0], ["too old by now", 503, 1]])("%s: that look leaves the question where it is", async (_n, status, old) => {
+    const p = await phone();
+    p.net.home = status;
+    const at = Date.now();
+    await saveHomeSafe(p.deps.kv, A, PLAN, { ...tapped, homeAt: at });
+    p.draw(<SettingsHome />);
+    let ran = 0;
+    gap.before = () => { ran++; if (old) p.data.data[nightKeys.homeSafe(A, PLAN)] = JSON.stringify({ ...tapped, homeAt: at - 48 * 3600_000 }); };
+    fireEvent.click(screen.getByTestId("sign-out"));
+    await screen.findByTestId("crew-not-told");
+    await waitFor(() => expect(ran).toBe(1));
+    await hookedUp();
+    await hookedUp();
+    expect(screen.getByTestId("crew-not-told")).toBeTruthy();
   });
 
   it("refused by the try before a sign-out: asks first, says why, and does not promise to keep trying", async () => {

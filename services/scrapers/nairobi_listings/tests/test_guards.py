@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from conftest import NOW, Web, run, site_result
@@ -80,7 +81,8 @@ def test_page_memory_keeps_no_page_or_feed_body(fixture_sites, web, store):
     first = run(fixture_sites, web, store, dry_run=False)
     rows = store.db.execute("select url, body from discovery_page_state").fetchall()
     assert any(r["url"] == FEED for r in rows) and all(r["body"] is None for r in rows)
-    again = run(fixture_sites, Web(), store, dry_run=False)  # unchanged pages replay from the cleaned records
+    later = lambda: datetime.now(timezone.utc) + timedelta(hours=2)  # noqa: E731 (past the hour of the first read)
+    again = run(fixture_sites, Web(), store, dry_run=False, read_clock=later)  # unchanged pages replay from the cleaned records
     assert again.pipeline.raw_count == first.pipeline.raw_count > 0
 
 

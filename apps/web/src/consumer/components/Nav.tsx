@@ -1,6 +1,7 @@
 "use client";
 // Top bar on every consumer page; on phones, the tab bar at the bottom.
 // Both read their items from lib/nav.ts (the kit's tab set), so every label is the phone app's word.
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { LowDataSwitch } from "./LowDataSwitch";
 import { usePathname } from "next/navigation";
@@ -9,16 +10,16 @@ import { ASK_TILLY, BOTTOM_TABS, section, TOP_LINKS, topBarCurrent } from "../li
 import { LinkWait } from "../lib/LinkWait";
 import { useSession } from "../session/SessionProvider";
 import { useHere } from "../session/useHere";
-import { AskForm } from "./AskForm";
 import { ButtonLink } from "./links";
 import { Logo } from "./Logo";
 
-/** Drawn only once the session has loaded and nobody is signed in. */
+/** Drawn only once the session has loaded and nobody is signed in. Tinted: the filled button is the page's own action. */
 function SignInButton() {
-  return <ButtonLink href={`/sign-in?next=${encodeURIComponent(useHere())}`} size="sm">Sign in</ButtonLink>;
+  return <ButtonLink href={`/sign-in?next=${encodeURIComponent(useHere())}`} variant="secondary" size="sm">Sign in</ButtonLink>;
 }
 
-export function TopBar() {
+/** `ask`: the Ask field. The layout hands it over, so its code reaches the browser once: the "not found" page has it too. */
+export function TopBar({ ask }: { ask: ReactNode }) {
   const path = usePathname() ?? "/";
   const current = topBarCurrent(path);
   const { state } = useSession();
@@ -38,7 +39,7 @@ export function TopBar() {
             <LinkWait />
           </Link>
         </nav>
-        <div className="c-top-ask"><AskForm id="top-ask" /></div>
+        <div className="c-top-ask">{ask}</div>
         <div className="c-top-end">
           <ButtonLink href="/get-the-app" variant="secondary" size="sm" icon="device-mobile" className="c-top-app">About the app</ButtonLink>
           {state.status === "signed-in" ? (

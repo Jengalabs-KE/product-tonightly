@@ -16,6 +16,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "eval": "vitest run eval --reporter=verbose",
+    "ask50": "vitest run --config eval/ask50/vitest.config.ts",
     "bakeoff": "vitest run --config vitest.bakeoff.config.ts eval/bakeoff/live.bakeoff.ts",
     "bakeoff:hosts": "vitest run --config vitest.bakeoff.config.ts eval/bakeoff/live.hosts.bakeoff.ts",
     "eval:tilly": "vitest run eval/tilly --reporter=verbose",

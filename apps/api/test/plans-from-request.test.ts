@@ -81,6 +81,10 @@ describe("sources", () => {
   it("a place links its own https page and is credited to where we found it", () => {
     expect(sourcesOf(place())).toEqual([{ label: "OpenStreetMap", url: "https://kito.example/", seenAt: "2026-12-01T08:00:00.000Z" }]);
   });
+  it("a place from Foursquare's open places is credited to Foursquare by name, also beside OpenStreetMap", () => {
+    expect(sourcesOf(place({ sources: ["fsq"] }))[0]!.label).toBe("Foursquare");
+    expect(sourcesOf(place({ sources: ["fsq", "osm"] }))[0]!.label).toBe("Foursquare");
+  });
   it("a place with no page links its own listing; no recorded source is credited to Plansy", () => {
     expect(sourcesOf(place({ website: null, sources: [] }))).toEqual([{ label: "Plansy listing", url: `/places/${id(1)}`, seenAt: "2026-12-01T08:00:00.000Z" }]);
   });

@@ -83,7 +83,9 @@ describe("each onboarding screen renders in light and dark", () => {
         expect(pages[theme]).toMatchSnapshot(theme);
         cleanup();
       }
-      expect(pages.light).not.toBe(pages.dark);
+      // The first moment stands on the brand's dark panel in both, as the top of Welcome does (lookSmall.test.tsx).
+      if (s.name === "First open") expect(pages.light).toBe(pages.dark);
+      else expect(pages.light).not.toBe(pages.dark);
       expect(words(pages.light!)).toEqual(words(pages.dark!));
     });
   }

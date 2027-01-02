@@ -1,7 +1,7 @@
 // Walk 4, M5: the place closes after the decision. A guest has no account and gets no message, so the
 // link page is all they have: it says so.
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("../_components/guest/SquareUp", () => ({ GuestSquareUpSection: () => null }));
 
@@ -18,6 +18,9 @@ const draw = (c: GuestCard) =>
     .replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
 
 describe("the guest's page when the place closed after the decision", () => {
+  // Three weeks before the made-up plan's day.
+  beforeAll(() => { vi.setSystemTime(new Date("2026-12-04T12:00:00Z")); });
+  afterAll(() => { vi.useRealTimers(); });
   it.each([["closed_temporarily", "closed for now"], ["closed_permanently", "closed for good"], ["opening_soon", "not open yet"]])("%s: says so, and no longer \"It's on\"", (status, word) => {
     expect(isGuestCard(card(status))).toBe(true);
     const out = draw(card(status));
@@ -40,6 +43,7 @@ describe("the guest's page when the place closed after the decision", () => {
   });
 
   it("after the night the warning goes away", () => {
+    vi.setSystemTime(new Date("2026-12-26T12:00:00Z"));
     const out = draw(card("closed_permanently", { status: "happened" }));
     expect(out).toContain("That was the night.");
     expect(out).not.toMatch(/closed for/);

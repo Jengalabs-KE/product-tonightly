@@ -187,8 +187,14 @@ test('delete-account words: what is called off, what stays, and the album goes w
   const page = text(read('delete-account/index.html')).replace(/ ([.,:])/g, '$1');
   assert.match(app, /If nobody else in it can run it, it is called off when your account is deleted\./);
   assert.match(app, /We also keep some records, such as proof of your consents/);
-  assert.match(app, /records of what you approved, as we showed it to you, and of what Plansy did for you \(7 years\)/);
-  assert.match(app, /What you approved for a table booking can include the name and notes you gave, even after the booking itself no longer has them\./);
+  assert.match(app, /records of what you approved and of what Plansy did for you \(7 years\)/);
+  // pxL2: what is left of an approval, once in the table of keep times, once where deletion is told, and on the delete-account page.
+  const approvals = 'After your account is deleted, a record of what you approved keeps only that you approved it, for what and when: our nightly clean-up removes the name and notes you typed, once the approval is used or has run out.';
+  assert.equal(app.split(approvals).length, 3);
+  assert.equal(page.split(approvals).length, 2);
+  // pxL2-fix1: beside it, that the random ID stays.
+  assert.equal(app.split(`${approvals} Your account's random ID stays in the record.`).length, 3);
+  assert.ok(!/even after the booking itself no longer has them/.test(app + page), 'a page still says the name and notes stay');
   assert.match(app, /Records of what you approved, as we showed it to you, such as a table booking with its name and notes 7 years/);
   assert.match(read('privacy/app/index.html'), /<a href="\/delete-account\/#what-we-keep"/);
   assert.match(app, /Things you typed for others, such as a plan's title, a crew's name, a note on a suggestion or a friend's name, can stay in their plans and crews\./);
@@ -227,7 +233,11 @@ test('the app notice covers Plansy in a browser', () => {
   assert.match(app, /a cookie says so for up to 60 days/);
   assert.match(app, /When a map loads, it gets your internet address and the part of the map you look at\./);
   assert.match(app, /It never asks your browser for your position/);
-  assert.match(app, /The website does not ask you first\./);
+  // What a sign-out leaves (apps/web/src/consumer/me/tillyAnswer.ts, `noteFor`).
+  assert.match(app, /Signing out clears your account's details from the browser\. If we are not sure yet that your yes or no to Tilly was saved, a note of it stays in this browser after you sign out, without your name or your account number, until we can check it\./);
+  assert.match(app, /The website asks you before your first question to Tilly/);
+  // The one place where nobody is asked first; the web app's own page says it in the same words.
+  assert.match(app, /On a plan link it is different: a guest who is not signed in can ask Tilly there without being asked first\. So can you while you are signed in, if this browser is a guest on that plan, also after a no to Tilly\. Our own fixed rules answer there, and no AI provider gets the question\./);
 });
 
 test('the keep times the nightly clean-up holds are all in the table', () => {
@@ -246,7 +256,8 @@ test('the words on AI providers hold with live answers on and off, and everyone 
   assert.match(app, /If you said no, have not answered or are signed out, your question does not go to one\./);
   assert.match(app, /help with writing a review: the words you give for it can go to the same providers, only after you say yes to Tilly\./);
   assert.match(app, /a venue's answer to your table request, the same providers can get that answer and the date, the time and how many people\./);
-  assert.match(app, /Until you say yes, Tilly answers there by fixed rules only, and no AI provider gets your question\./);
+  assert.match(app, /The website asks you before your first question to Tilly, and the question waits for your answer\. Until you say yes, no AI provider gets your question\./);
+  assert.match(app, /If you are not signed in, Tilly answers there by fixed rules only, and no AI provider gets your question\./);
   assert.match(app, /only if we switch on live search, and only after you say yes to Tilly\./);
   assert.match(app, /Only if we switch on live answers, and only after you say yes to Tilly\./);
   assert.match(app, /if we switch on live web search, and only after you say yes to Tilly/);
@@ -255,7 +266,7 @@ test('the words on AI providers hold with live answers on and off, and everyone 
 test('what a browser keeps, and that picks made for you need a yes, are said in full', () => {
   const app = text(read('privacy/app/index.html'));
   assert.match(app, /the plan's title, its day and when you opened it\./);
-  assert.match(app, /places and events you save .*? the plan links you opened, and small settings and marks that make the site work, and, until you close the tab, what you typed before you sign in\./);
+  assert.match(app, /places and events you save .*? the plan links you opened, and small settings and marks that make the site work, and, until you close the tab, what you typed before you sign in and your questions to Tilly\./);
   assert.match(app, /Only with your yes\. We also use the tastes you pick and the places you have been\./);
 });
 

@@ -42,11 +42,11 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 from urllib.parse import parse_qsl, urlsplit
 
 from .config import CityConfig, SourceConfig
-from .fetch import Blocked, FetchError, PoliteFetcher, RobotsUnread, SourceBlocked
+from .fetch import Blocked, FetchError, PoliteFetcher, ReadRecently, RobotsUnread, SourceBlocked
 from .optout import OptOutList, host_of, norm_name
 
 ADAPTER = "search_trends"
@@ -491,10 +491,14 @@ def why_not_run(settings: TrendSettings, store, city: CityConfig, now: datetime,
     return None
 
 
+SHORT_WAIT_S = 120  # an hourly job may wait this long for the hour since the last read to be over
+
+
 def run_once(city: CityConfig, store, fetcher: PoliteFetcher, optout: OptOutList, now: datetime, *,
              state: RunState, dry_run: bool = False, force: bool = False, notifier=None,
-             source_id: str | None = None) -> TrendRun:
-    """One hourly run. Never raises for a fetch problem: it is recorded, and the next run tries again."""
+             source_id: str | None = None, clock: Callable[[], datetime] | None = None) -> TrendRun:
+    """One hourly run. Never raises for a fetch problem: it is recorded, and the next run tries again.
+    `clock`: the time for the shared limit of one read an hour (default: `now`)."""
     settings = settings_for(city, source_id)
     db = store.db
     ensure_table(db)
@@ -514,15 +518,22 @@ def run_once(city: CityConfig, store, fetcher: PoliteFetcher, optout: OptOutList
         raise RouteRefused(settings.url)
     if isinstance(fetcher, PoliteFetcher):
         fetcher.transport = only_the_feed(fetcher.transport, settings.url)
-        if not dry_run:
-            fetcher.cooldowns.update(store.host_blocks(now))
-            fetcher.on_block = store.block_host
+        store.join(fetcher, clock or (lambda: now))
     result = TrendRun(status="ok", removed=removed)
     before = len(fetcher.log) if isinstance(fetcher, PoliteFetcher) else 0
     try:
         check_feed_url(settings.url)
-        resp = fetcher.get(settings.url)
+        try:
+            resp = fetcher.get(settings.url)
+        except ReadRecently as e:  # an hourly job that started some seconds early: wait for the hour, once
+            wait = (e.last.again_at - fetcher.reads.clock()).total_seconds() if isinstance(fetcher, PoliteFetcher) else 999
+            if wait > SHORT_WAIT_S:
+                raise
+            fetcher.sleep(max(0.0, wait) + 1)
+            resp = fetcher.get(settings.url)
         entries = parse_feed(resp.text)
+    except ReadRecently as e:
+        result.status, result.message = "already", _short(e)
     except RobotsUnread as e:  # a network fault, not a refusal: the job may try again
         result.status, result.message = "failed", _short(e)
     except (Blocked, SourceBlocked) as e:
@@ -605,7 +616,7 @@ def takedown_term(store, optout: OptOutList, term: str, reason: str, now: dateti
 
 
 def _cmd_run(args) -> int:
-    from .cli import DEFAULT_OPTOUT, PACKAGE_ROOT, _now, _store
+    from .cli import DEFAULT_OPTOUT, PACKAGE_ROOT, live_store, _now, _store, database_url
     from .config import load_city
     from .fetch import fixture_transport, urllib_transport
     from .monitor import Notifier
@@ -616,12 +627,11 @@ def _cmd_run(args) -> int:
     optout = OptOutList.load(args.optout or DEFAULT_OPTOUT)
     if args.fixtures:
         optout.path = None
-    store = _store(args)
+    if args.fixtures or args.print_status:
+        store = _store(args)
+    else:
+        store = live_store(args, database_url(getattr(args, "database_url", None)), args.db)
     store.load_optouts_into(optout)
-    if store.db.is_pg:
-        from .writer import LiveWriter
-
-        LiveWriter(store, city).load_optouts(optout)
     state_path = var / f"search-trends-{city.id}.json"
     if args.print_status:
         st = RunState.load(state_path)
@@ -638,7 +648,8 @@ def _cmd_run(args) -> int:
             print("Another search-trends run holds the lock; this one does nothing.")
             return 0
         res = run_once(city, store, fetcher, optout, now, state=RunState.load(None if args.dry_run else state_path),
-                       dry_run=args.dry_run, force=args.force, notifier=Notifier(var / "alerts.log"))
+                       dry_run=args.dry_run, force=args.force, notifier=Notifier(var / "alerts.log"),
+                       clock=None if args.fixtures else (lambda: datetime.now(timezone.utc)))
     print(json.dumps(res.as_dict(), indent=2) if args.json else f"{res.status}: {res.message}"
           + (f" ({res.removed} rows removed after a takedown)" if res.removed else ""))
     if res.status == "blocked":

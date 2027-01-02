@@ -38,6 +38,8 @@ export const consentHandlers: Handlers = {
   }),
 
   /**
+   * The person's last word counts: with `lastKnownAt` a yes is refused when a no it did not know of is the latest answer.
+   *
    * Consents are proof (append-only). Withdrawing takes effect at once (Kenya Data Protection Act
    * 2019, s.32): sensitive_profile clears the sensitive profile and the diet and allergies saved in
    * your Plans (your other limits stay); location clears the start points saved in your Plans (the
@@ -53,7 +55,12 @@ export const consentHandlers: Handlers = {
       // alongside a save that needs this consent (latestConsent).
       await lockConsent(tx, user.userId, body.type);
       const onWhatsapp = body.type === "whatsapp_reminders" || body.type === "marketing";
-      const before = onWhatsapp && body.granted ? await readConsent(tx, user.userId, body.type) : null;
+      const before = body.granted && (onWhatsapp || body.lastKnownAt !== undefined) ? await readConsent(tx, user.userId, body.type) : null;
+      // A yes that was still on its way when the person said no on another device. Only here are the two in order. The no
+      // must be the very answer the client knew: a clock can step back, so "older" cannot be read from the times.
+      if (body.lastKnownAt !== undefined && before?.granted === false && (body.lastKnownAt === null || Date.parse(before.at) !== Date.parse(body.lastKnownAt))) {
+        throw new ApiError(409, "answered_since", "You said no to this in the meantime, so that no stands. To change it, answer again.");
+      }
       const [r] = await tx<Row[]>`
         insert into public.consents (user_id, type, granted, wording_version, surface)
         values (${user.userId}, ${body.type}, ${body.granted}, ${body.wordingVersion}, ${body.surface})
@@ -68,7 +75,7 @@ export const consentHandlers: Handlers = {
         await clearAfterNo(tx, user.userId, body.type, body.wordingVersion);
       }
       // On again after a no: the job links the number, and takes the marketing yes, that were there before.
-      if (before?.granted === false) {
+      if (onWhatsapp && before?.granted === false) {
         await tellWhatsapp(tx, { name: "contact_again", userId: user.userId, noticeVersion: body.wordingVersion });
       }
       return r!;

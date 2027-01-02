@@ -3,8 +3,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
-import { Badge, CredentialMark, EmptyState, Illustration, Notice, Text, TrustLabel } from "@tonightly/ui-web";
-import { EventTile, PlaceCheckedLine, placeChecked } from "@/src/consumer/components/cards";
+import { Badge, EmptyState, Illustration, Notice, Text, TrustLabel } from "@tonightly/ui-web";
+import { EventTile, placeChecked } from "@/src/consumer/components/cards";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { ClaimThisPage, DirectionsLink, ReportProblem, SaveButton, ShareButton, SuggestToPlan } from "@/src/consumer/components/PlaceActions";
 import { FreedAlertButton } from "@/src/consumer/components/FreedAlert";
@@ -18,7 +18,7 @@ import { placeTag } from "@/src/consumer/lib/place-tag";
 import { orNotFound, orUnavailable, serverApi, viewerHeaders } from "@/src/consumer/lib/server-api";
 import { safeHttpUrl } from "@/src/consumer/lib/safe-url";
 import { placeJsonLd } from "@/src/consumer/lib/structured";
-import { placeDishes, placeRatings, placeTakes } from "../../../_lib/takes";
+import { placeDishes, placeRatings, placeTakes, ratingsLink } from "../../../_lib/takes";
 import { PopularHere, RatingsRows, TakesPanel } from "../../../_lib/TakesPanel";
 import { PlaceVibes } from "../../../_lib/Vibes";
 import { placePhotoHref } from "../../_lib/photo";
@@ -96,6 +96,14 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
   const gone = place.status === "closed_permanently";
   const call = gone ? null : telHref;
 
+  const unconfirmed = placeTrust(place) === "unconfirmed";
+  // A rating nobody gave is not drawn; one that could not be read says so.
+  const r = ratings.ratings;
+  const rated = ratings.failed || !!r?.friends || !!r?.tonightly.count || !!r?.outside || !!r?.removedForRules || !!ratingsLink(r);
+  // What is known about this page and where it is from, with its date. Nothing about what is not known.
+  const check = placeChecked(place, now);
+  const source = place.credits.length ? `${place.credits.length > 1 ? "Sources" : "Source"}: ${place.credits.map((c) => c.attribution ?? c.source).join(", ")}` : "";
+
   const callAhead = place.bookingNote ? "" : " Call ahead.";
 
   const overview = (
@@ -129,15 +137,21 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
           <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.5rem" }}>{place.lastVerified ? `Last ${placeChecked(place, now).text.replace("Checked", "checked")}. They may have changed${place.bookingNote ? "." : ": call ahead."}` : `We haven't checked these hours.${callAhead}`}</Text>
         ) : null}
       </section>}
-      {gone && !website && !place.instagram ? null : <section aria-labelledby="contact-h">
+      {!call && !website && !place.instagram && (gone || !place.bookingNote) ? null : <section aria-labelledby="contact-h">
         <Text variant="title-3" as="h2" id="contact-h">Contact</Text>
         <div className="c-mini-actions" style={{ marginTop: "0.5rem" }}>
           {call ? <ButtonLink href={call} variant="ghost" size="sm" icon="device-mobile">Call</ButtonLink> : null}
           {website ? <ButtonLink href={website} variant="ghost" size="sm" icon="link" external>Website</ButtonLink> : null}
           {place.instagram ? <ButtonLink href={`https://www.instagram.com/${encodeURIComponent(place.instagram.replace(/^@/, ""))}/`} variant="ghost" size="sm" icon="link" external>Instagram</ButtonLink> : null}
-          {!call && !website && !place.instagram ? <Text variant="body" color="muted">{place.bookingNote ? "Hidden in this test." : "No contact details yet."}</Text> : null}
+          {!call && !website && !place.instagram ? <Text variant="body" color="muted">Hidden in this test.</Text> : null}
         </div>
       </section>}
+      <div data-testid="place-trust">
+        {/* An old check, or none, is a warning here as on the event page. */}
+        <Text variant="caption" color={check.stale ? "warning" : "muted"} as="p">
+          {place.isClaimed ? "Claimed by the venue · " : ""}{check.text}{check.stale ? <span className="tn-sr"> (may be out of date)</span> : null}{source ? ` · ${source}` : ""}
+        </Text>
+      </div>
     </div>
   );
 
@@ -160,16 +174,11 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
         </div>
       </div>
 
-      {/* ps204: the first free photo (venue, venue website, Take), credited; art fills the rest. */}
+      {/* ps204: the first free photo (venue, venue website, Take), credited; with none, one drawing on the phone. */}
       <PlaceGallery
         photo={hero ? { src: placePhotoHref(place.id, hero.id), alt: `Photo of ${place.name}. Photo: ${hero.credit}`, credit: hero.credit } : null}
-        lead={<Illustration kind={art} variant={v} />}
-      >
-        <Illustration kind={art} variant={(v + 1) % 3} />
-        <Illustration kind={art} variant={(v + 2) % 3} />
-        <Illustration kind={artFor(place.category === "food" ? "drinks" : "food")} variant={v} />
-        <Illustration kind="music" variant={(v + 1) % 3} />
-      </PlaceGallery>
+        art={<Illustration kind={art} variant={v} />}
+      />
 
       <div className="c-two" style={gone ? { gridTemplateColumns: "minmax(0, 1fr)" } : undefined}>
         <div className="c-stack-lg">
@@ -182,11 +191,10 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
           ) : null}
 
           <div className="c-wrap-row">
-            {place.isClaimed ? <CredentialMark pill>Claimed by the venue</CredentialMark> : <TrustLabel kind="not-claimed" />}
-            <TrustLabel kind={placeTrust(place)} />
-            <PlaceCheckedLine place={place} now={now} />
+            {/* One tag here: that it is unconfirmed, else its hours. What we know of the page's source ends the overview. */}
+            {unconfirmed ? <TrustLabel kind="unconfirmed" /> : null}
+            {open ? unconfirmed ? <Text variant="label" as="span">{open.text}</Text> : <Badge tone={open.open ? "success" : "promo"} icon="clock">{open.text}</Badge> : null}
             {isMadeUpVenueName(place.name) ? <Badge tone="new">{MADE_UP_VENUE}</Badge> : null}
-            {open ? <Badge tone={open.open ? "success" : "promo"} icon="clock">{open.text}</Badge> : null}
           </div>
 
           {/* pt4: a real place in the friends' test. The server has already taken its number and links out. */}
@@ -197,7 +205,6 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
             {takesPlans && askOn ? <ButtonLink href={`/plans/ask?placeId=${place.id}`} prefetch={false} variant="secondary" size="sm" className="c-phone-only">Ask the group</ButtonLink> : null}
             {takesPlans ? <SuggestToPlan target={target} name={place.name} /> : null}
             <DirectionsLink lat={place.location.lat} lng={place.location.lng} name={place.name} />
-            <ButtonLink href={`/takes/new?placeId=${place.id}`} variant="ghost" size="sm" icon="pencil-simple-line">Write a take</ButtonLink>
           </div>
 
           <PlaceVibes vibes={place.vibes} />
@@ -207,18 +214,23 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
           {/* pt28: only on places that take Plansy bookings (DECISIONS #50). */}
           {takesPlansyBookings(place) ? <FreedAlertButton target={{ kind: "table", placeId: place.id }} name={place.name} /> : null}
 
-          <section aria-labelledby="ratings-h">
+          {rated ? <section aria-labelledby="ratings-h">
             <Text variant="title-3" as="h2" id="ratings-h">Ratings by source</Text>
             <RatingsRows ratings={ratings.ratings} failed={ratings.failed} />
             <Text variant="caption" color="muted" as="p" style={{ marginTop: 6 }}>We show each source on its own, never blended.</Text>
-          </section>
+          </section> : null}
 
           <Tabs
             label={`About ${place.name}`}
             tabs={[
               { key: "overview", label: "Overview", panel: overview },
               { key: "menu", label: "Menu", panel: <EmptyState kind="no-results" title="No menu yet." body="Menus and allergy info appear when the venue adds them or our team checks them. We never guess allergens." /> },
-              { key: "reviews", label: `Takes${takes.takes.length ? ` (${takes.takes.length})` : ""}`, panel: <TakesPanel takes={takes.takes} failed={takes.failed} outside={ratings.ratings?.outside} /> },
+              { key: "reviews", label: `Takes${takes.takes.length ? ` (${takes.takes.length})` : ""}`, panel: (
+                <div className="c-stack">
+                  <TakesPanel takes={takes.takes} failed={takes.failed} outside={ratings.ratings?.outside} />
+                  <div className="c-mini-actions"><ButtonLink href={`/takes/new?placeId=${place.id}`} variant="secondary" size="sm" icon="pencil-simple-line">Write a take</ButtonLink></div>
+                </div>
+              ) },
               {
                 key: "events",
                 label: `Events${ev.events.length ? ` (${ev.events.length})` : ""}`,
@@ -231,10 +243,10 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
             ]}
           />
 
+          {/* The Takes tab opens with scripts only: without them its way to write one is here. */}
+          <noscript><ButtonLink href={`/takes/new?placeId=${place.id}`} variant="secondary" size="sm" icon="pencil-simple-line">Write a take</ButtonLink></noscript>
+
           <div className="c-stack" style={{ gap: 4, alignItems: "flex-start" }}>
-            {place.credits.length ? (
-              <Text variant="caption" color="muted" as="p">Sources: {place.credits.map((c) => c.attribution ?? c.source).join(" · ")}</Text>
-            ) : null}
             <ReportProblem name={place.name} target={{ kind: "place", id: place.id }} />
             {place.isClaimed ? null : <ClaimThisPage placeId={place.id} name={place.name} />}
           </div>
@@ -244,10 +256,10 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
         {gone ? null : <aside className="c-aside" aria-labelledby="book-h">
           <div className="c-panel" style={{ padding: "1.375rem" }}>
             <Text variant="title-3" as="h2" id="book-h">Go with friends</Text>
-            <Text variant="caption" color="muted" as="p" style={{ marginTop: 2 }}>{place.bookingNote ?? (place.bookingMethod ? BOOKING[place.bookingMethod] : "Booking method not known yet")}</Text>
+            {place.bookingNote || place.bookingMethod ? <Text variant="caption" color="muted" as="p" style={{ marginTop: 2 }}>{place.bookingNote ?? BOOKING[place.bookingMethod!]}</Text> : null}
             <div className="c-stack" style={{ marginTop: "1rem", gap: "0.5rem" }}>
-              {takesPlans ? <ButtonLink href={`/plans/new?placeId=${place.id}`} variant="glow" icon="users-three" full>Start a plan with friends</ButtonLink> : <Text variant="body" color="muted" as="p">Not taking plans while it&apos;s closed.</Text>}
-              {takesPlans && askOn ? <ButtonLink href={`/plans/ask?placeId=${place.id}`} prefetch={false} variant="secondary" full>Ask the group</ButtonLink> : null}
+              {takesPlans ? <ButtonLink href={`/plans/new?placeId=${place.id}`} variant="glow" icon="users-three" full className="c-wide-only">Start a plan with friends</ButtonLink> : <Text variant="body" color="muted" as="p">Not taking plans while it&apos;s closed.</Text>}
+              {takesPlans && askOn ? <ButtonLink href={`/plans/ask?placeId=${place.id}`} prefetch={false} variant="secondary" full className="c-wide-only">Ask the group</ButtonLink> : null}
               {bookable && place.bookingMethod === "whatsapp" && waDigits ? (
                 <ButtonLink href={`https://wa.me/${waDigits}?text=${encodeURIComponent(`Hi ${place.name}, I found you on Plansy. Do you have a table for `)}`} variant="whatsapp" icon="whatsapp-logo" full external>Message them on WhatsApp</ButtonLink>
               ) : null}

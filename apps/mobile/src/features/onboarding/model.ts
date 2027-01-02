@@ -74,10 +74,10 @@ export const TASTES: Array<{ key: string; label: string; icon: IconName }> = [
  * of the band, which the huddle engine reads as the everyday spend.
  */
 export const BUDGET_BANDS = [
-  { key: "under_1000", short: "Under 1,000", label: "Under KSh 1,000", usual: 1000 },
-  { key: "1000_2000", short: "1–2,000", label: "KSh 1,000 – 2,000", usual: 2000 },
-  { key: "2000_4000", short: "2–4,000", label: "KSh 2,000 – 4,000", usual: 4000 },
-  { key: "4000_plus", short: "More", label: "KSh 4,000+", usual: 8000 },
+  { key: "under_1000", short: "Under 1k", label: "Under KSh 1,000", usual: 1000 },
+  { key: "1000_2000", short: "1k–2k", label: "KSh 1,000 – 2,000", usual: 2000 },
+  { key: "2000_4000", short: "2k–4k", label: "KSh 2,000 – 4,000", usual: 4000 },
+  { key: "4000_plus", short: "4k+", label: "KSh 4,000+", usual: 8000 },
 ] as const;
 export type BudgetKey = (typeof BUDGET_BANDS)[number]["key"];
 

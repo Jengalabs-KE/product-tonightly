@@ -12,9 +12,10 @@ import { guestClient } from "../../../app/(guest)/_lib/guest/client";
 import { clearLinkPlans, readLinkPlans } from "../../../app/(guest)/_lib/linkPlans";
 import { clearKeptPlans } from "../kept/keptList";
 import { API_URL } from "../lib/config";
-import { createLazyClient } from "../lib/lazy-client";
+import { SIGN_OUT_MS, createLazyClient } from "../lib/lazy-client";
 import { browserStore, clearBrowserSaves } from "./browserKept";
 import { clearBrowser } from "./browserKeys";
+import { sendUnsavedNo } from "./unsavedNo";
 
 type Session = ResponseOf<"otpVerify">;
 export type Me = Session["user"];
@@ -34,8 +35,9 @@ const toStored = ({ sessionId: _id, isNewAccount: _new, askTerms: _ask, ...s }: 
 
 const msLeft = (s: Stored) => Date.parse(s.expiresAt) - Date.now();
 
-/** A session ended, however it did: the next person at this browser must not get what this one opened, kept or saved. */
-function endSession(userId?: string) {
+/** A session ended, however it did: the next person at this browser must not get what this one opened, kept or saved.
+ * `left`: it ended by itself, and the person did not sign out. */
+function endSession(userId?: string, left?: boolean) {
   write(null);
   // And not be the same guest on those links. If one cannot be reached, its list entry still goes.
   for (const p of readLinkPlans()) void guestClient.forget(p.code).catch(() => {});
@@ -44,7 +46,7 @@ function endSession(userId?: string) {
   clearLinkPlans();
   put("tonightly.web.answers", null); // the usual spend and areas given at sign-up (SignIn.tsx)
   // Nor stay signed in on a plan link. Loaded only then: this file is on every page.
-  const link = clearBrowser(userId);
+  const link = clearBrowser(userId, left);
   if (link) void import("../../../app/(guest)/_lib/api").then((m) => m.endLinkSession(link)).catch(() => {});
 }
 
@@ -56,7 +58,7 @@ function read(): Stored | null {
     if (!s.refreshToken || !s.user?.id) return null;
     put(HAD_KEY, "1");
     if (Date.parse(s.sessionEndsAt) < Date.now()) {
-      endSession(s.user.id);
+      endSession(s.user.id, true);
       return null;
     }
     return s;
@@ -188,7 +190,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // Only our API's own refusal ends the session (the phone's rule, shell/session.ts): 401 session_ended, or 400
         // bad_request for a malformed token. A proxy's 401, 403 or 404 keeps it, to try again later, whatever its body.
         if (!(e instanceof ApiCallError && ((e.status === 401 && e.code === "session_ended") || (e.status === 400 && e.code === "bad_request")))) return now;
-        endSession(latest.user.id);
+        endSession(latest.user.id, true);
         over.current = true;
         return null;
       }
@@ -208,7 +210,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!s?.user.deleteAt || s.accessToken === token || window.location.pathname === "/me/privacy") return s;
     // Already ended by another refused call, or somebody signed in since.
     if (current.current?.accessToken !== s.accessToken) return current.current;
-    endSession(s.user.id);
+    endSession(s.user.id, true);
     over.current = true;
     adopt(null);
     return null;
@@ -286,6 +288,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     leaving.current = true;
     try {
+      const id = accountId();
+      // A no to Tilly that waits to be saved: once more, while the API still takes this sign-in. Not for ever.
+      if (id) await Promise.race([sendUnsavedNo(api, id, () => accountId() === id), new Promise((r) => setTimeout(r, SIGN_OUT_MS))]);
       if (current.current) await api.call("signOut");
     } catch {
       // Signed out here either way; the API ends the session when the token expires.
@@ -296,7 +301,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     over.current = false;
     adopt(null);
     leaving.current = false;
-  }, [adopt, api]);
+  }, [accountId, adopt, api]);
 
   const setMe = useCallback(
     (me: Me) => {
@@ -318,10 +323,13 @@ export function useSession(): Ctx {
 
 /** Plain-English message for an API error, safe to show. */
 export function errorText(e: unknown): string {
+  const general = "That didn't work on our side. Try again in a moment.";
   if (e instanceof ApiCallError) {
     if (e.code === "network") return "We can't reach Plansy right now. Check your connection and try again.";
+    // An answer with no words of its own, as a gateway gives: the client's note is not for people.
+    if (!e.message || /^HTTP \d+(: not a JSON answer)?$/.test(e.message)) return general;
     if (e.code === "rate_limited") return e.retryAfterSeconds ? `${e.message} Try again in ${Math.ceil(e.retryAfterSeconds / 60)} min.` : e.message;
     return e.message;
   }
-  return "That didn't work on our side. Try again in a moment.";
+  return general;
 }

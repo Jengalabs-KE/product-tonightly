@@ -1,7 +1,11 @@
-// cardLines.ts holds two lines of present.ts apart from the schemas. They must stay the same words.
+// cardLines.ts holds lines of the guest page apart from the schemas. Every page says the same words: there is one of each.
 import { describe, expect, it } from "vitest";
 import * as light from "../_lib/guest/cardLines";
 import * as present from "../_lib/guest/present";
+
+it("the guest page takes them from the same place", () => {
+  expect([present.heroTitle, present.closesLine, present.guestStage]).toEqual([light.heroTitle, light.closesLine, light.guestStage]);
+});
 
 describe("the two lines the Plans and Activity pages show", () => {
   it("titles an opened plan as the guest page does", () => {
@@ -21,6 +25,6 @@ describe("the two lines the Plans and Activity pages show", () => {
     const now = Date.parse("2026-12-04T08:00:00Z");
     for (const cutoff of [null, "2026-12-04T15:00:00Z", "2026-12-05T15:00:00Z", "2026-12-09T15:00:00Z", "2026-12-04T08:00:00Z", "2026-12-04T07:00:00Z"])
       expect(light.closesLine({ cutoff }, now)).toBe(present.closesLine({ cutoff }, now));
-    expect(light.closesLine({ cutoff: "2026-12-04T15:00:00Z" }, now)).toBe("Picks close 6pm");
+    expect(light.closesLine({ cutoff: "2026-12-04T15:00:00Z" }, now)).toBe("Picks close at 6pm");
   });
 });

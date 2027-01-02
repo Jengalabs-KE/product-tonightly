@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from conftest import SITES, FakeWeb, NoWeb
 from discovery.fetch import Blocked, Response, SourceBlocked
+from discovery.page_reads import PageReads
 
 from venue_crawl import sites
 from venue_crawl.fetching import NotCleared, PageMemory, fetch_if_changed, make_fetcher
@@ -140,7 +141,9 @@ def test_unchanged_pages_are_not_read_again():
     web = FakeWeb({"https://jiko.example/hours": "<p>Mon 10:00-22:00</p>"})
     f = fetcher_for(s, web)
     assert fetch_if_changed(f, "https://jiko.example/hours", memory).status == "changed"
+    f.reads = PageReads()  # another night: a page is asked for at most once an hour
     assert fetch_if_changed(f, "https://jiko.example/hours", memory).status == "unchanged"  # same hash
+    f.reads = PageReads()
     web.pages["https://jiko.example/hours"] = Response(url="https://jiko.example/hours", status=304, text="")
     memory.data["https://jiko.example/hours"]["etag"] = '"e1"'
     assert fetch_if_changed(f, "https://jiko.example/hours", memory).status == "unchanged"

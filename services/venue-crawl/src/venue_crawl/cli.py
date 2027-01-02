@@ -12,8 +12,10 @@ import sys
 from contextlib import contextmanager
 from pathlib import Path
 
+from discovery.db import connect_postgres
 from discovery.fetch import fixture_transport
 from discovery.optout import OptOutList
+from discovery.store import Store
 
 from . import job, load, sites
 from .fetching import PageMemory, make_fetcher
@@ -35,11 +37,25 @@ def _connect(url: str):
     return connect
 
 
+def _shared_store(url: str) -> Store:
+    """The database as every other reader of outside pages uses it (discovery's own role): one read an hour per page,
+    the hosts that rest after a refusal, and the opt-outs."""
+    return Store(conn=connect_postgres(url))
+
+
+NO_SHARED_LIMIT = ("Not started: this job reads real pages, and the limit of one read an hour per page is kept in the "
+                   "database, where the nightly run and Tilly keep theirs. Set DATABASE_URL (a dry run needs it too), "
+                   "or use --fixtures.")
+
+
 def cmd_run(a: argparse.Namespace) -> int:
     site_list = sites.load(a.sites)
     data = Path(a.data)
     optout = OptOutList.load(data / "optout.json")
     url = a.database_url or os.environ.get("DATABASE_URL")
+    if not a.fixtures and not url and site_list.usable:  # a list that can not be used is asked nothing
+        print(NO_SHARED_LIMIT, file=sys.stderr)
+        return 2
     if url:  # database opt-outs (the admin console's takedowns) are read before any request
         try:
             with _connect(url)() as conn:
@@ -55,6 +71,13 @@ def cmd_run(a: argparse.Namespace) -> int:
         memory = PageMemory(None)
     else:
         fetcher = make_fetcher(site_list, optout=optout)
+        try:
+            if url:
+                _shared_store(url).join(fetcher)
+        except Exception as exc:  # noqa: BLE001 (no shared limit, no request)
+            print(f"Not started: the shared limit of one read an hour per page could not be opened ({type(exc).__name__}). "
+                  "No request made, nothing written.", file=sys.stderr)
+            return 3
         memory = PageMemory(data / "page-memory.json")
     connect = source_on = None
     if url:

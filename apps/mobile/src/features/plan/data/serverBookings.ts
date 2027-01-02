@@ -223,6 +223,10 @@ export function serverBookings(d: ServerBookingsDeps): BookingPort {
         if (r.messageToSend) words.set(b.id, r.messageToSend);
       }),
     tellNameChange: (planId, seen) => change(planId, async () => void (await d.call("tellNameChange", { params: { planId, bookingId: (await own(planId, seen, "name")).id } }))),
+    async newNameLine(planId) {
+      const b = await read(planId);
+      return b && unsent(b) && b.handoff?.newName ? b.handoff.line : null;
+    },
     subscribe(planId, cb) {
       let last = "";
       let stopped = false;

@@ -335,7 +335,7 @@ describe("the taste pick (v3 `taste`)", () => {
     fireEvent.click(byTestId("taste-rooftops"));
     fireEvent.click(byTestId("taste-gardens"));
     expect(byTestId("taste-rooftops").getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(screen.getByText("1–2,000"));
+    fireEvent.click(screen.getByText("1k–2k"));
     fireEvent.click(screen.getByText("Kilimani"));
     fireEvent.click(byTestId("next"));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/needs"));

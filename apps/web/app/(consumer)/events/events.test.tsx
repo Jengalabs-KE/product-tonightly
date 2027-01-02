@@ -142,6 +142,6 @@ describe("events page on the shared windows", () => {
     api.events = [];
     expect((await page({}, at(4, 12))).html).toContain("Nothing listed yet.");
     api.down = true;
-    expect((await page({}, at(4, 12))).html).toContain("We can&#x27;t reach our listings right now.");
+    expect((await page({}, at(4, 12))).html).toContain("We couldn&#x27;t load the events");
   });
 });

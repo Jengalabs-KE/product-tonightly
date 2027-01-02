@@ -171,7 +171,7 @@ Files that mention nightlife or drinks today:
 - `apps/web/app/(consumer)/explore/places-explore.tsx`
 - `apps/web/app/(consumer)/explore/v3/ExploreScreens.tsx`
 - `apps/web/app/(consumer)/night/_night/card.ts`
-- `apps/web/app/(consumer)/places/[placeId]/[[...slug]]/page.tsx`
+- `apps/web/app/(consumer)/search/SearchView.tsx`
 - `apps/web/app/(consumer)/search/model.ts`
 - `apps/web/app/(consumer)/sitemap.ts`
 - `apps/web/app/(consumer)/takes/_lib/compose.ts`
@@ -185,6 +185,7 @@ Files that mention nightlife or drinks today:
 - `apps/web/app/(venue)/_lib/format.ts`
 - `apps/web/app/(venue)/_lib/terms-full.ts`
 - `apps/web/lib/categories.ts`
+- `apps/web/src/consumer/kept/lightKept.ts`
 - `apps/web/src/consumer/lib/ask.ts`
 - `apps/web/src/consumer/lib/collections.ts`
 - `apps/web/src/consumer/lib/format.ts`

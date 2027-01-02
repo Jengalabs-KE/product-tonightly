@@ -58,6 +58,8 @@ export const BookingHandoff = z.object({
   line: z.string(),
   /** The new organiser only, while the venue still has the old name: what to tell the venue themselves. */
   nameChange: z.object({ name: z.string(), messageToSend: z.string() }).nullable(),
+  /** pxL2: the last organiser deleted their account, so the request stands under this organiser's name, with no note of theirs. */
+  newName: z.literal(true).optional(),
 });
 export type BookingHandoff = z.infer<typeof BookingHandoff>;
 

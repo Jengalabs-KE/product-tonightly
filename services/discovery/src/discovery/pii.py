@@ -81,6 +81,12 @@ class ScanReport:
         return not self.findings
 
 
+def _spaced_phone(text: str) -> bool:
+    """As in privacy.has_phone: what lies wholly inside a UUID is part of a random id, not a phone."""
+    ids = [m.span() for m in privacy._UUID.finditer(text)]
+    return any(not any(a <= m.start() and m.end() <= b for a, b in ids) for m in SPACED_PHONE.finditer(text))
+
+
 def _walk(v: Any, path: str = "") -> Iterator[tuple[str, str, Any]]:
     if isinstance(v, dict):
         for k, x in v.items():
@@ -114,7 +120,7 @@ def scan_value(table: str, key: str, column: str, value: Any, rep: ScanReport, k
                 path == f"{p}.{leaf}" or path.startswith(f"{p}.") and path.count(".") <= p.count(".") + 2 for p in places):
             rep.business_phones += 1  # kept only on a place the venue sent (B02 rule)
             continue
-        if privacy.has_phone(x) or SPACED_PHONE.search(x):
+        if privacy.has_phone(x) or _spaced_phone(x):
             rep.findings.append({"table": table, "row": key, "field": path, "kind": "phone number"})
         if column == "body":
             x = ICS_IDS.sub("", x)

@@ -8,6 +8,9 @@ import { join } from "node:path";
 const API_LOG = process.env.E2E_API_LOG ?? join(tmpdir(), "tonightly-web-e2e-api.log");
 export const API = process.env.E2E_API_URL ?? "http://127.0.0.1:5187";
 
+/** A visitor who said yes to Tilly in this browser before (src/consumer/me/tillyAnswer.ts), so a question goes out at once. */
+export const saidYesToTilly = (page: Page) => page.addInitScript(() => localStorage.setItem("tonightly.ask.visitor", "yes:c-ai-1"));
+
 let world: ReturnType<typeof buildWorld> | null = null;
 /** The made-up Nairobi the test database was built from (ids are stable). */
 export function fixtures() {
@@ -63,7 +66,7 @@ export async function signIn(page: Page, opts: { firstName: string; next?: strin
   // Taste and food needs are optional: skip both.
   await expect(page.getByRole("heading", { name: "What do you like?" })).toBeVisible();
   await page.getByRole("button", { name: "Skip" }).click();
-  await page.getByRole("button", { name: "Go to Today" }).click();
+  await page.getByRole("button", { name: /^(Go to Today|Go on)$/ }).click();
   return phone;
 }
 

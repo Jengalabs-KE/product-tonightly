@@ -4,7 +4,9 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Dimensions } from "react-native";
 import { AppTheme } from "@/src/shell/AppTheme";
+import { space } from "@/src/ui";
 import { AiAsk } from "../components/AiAsk";
 import { OptionRow, PickCard } from "../components/OptionCard";
 import { byArea } from "../components/TurnView";
@@ -41,6 +43,38 @@ describe("the ask before Tilly's first question", () => {
     expect(answer).toHaveBeenLastCalledWith(false);
     fireEvent.click(yes!);
     expect(answer).toHaveBeenLastCalledWith(true);
+  });
+});
+
+describe("the two answers with large letters", () => {
+  afterEach(() => void vi.restoreAllMocks());
+
+  // Beside each other only while each has room for its words on one line: 32 at the sides of the page, 32 in the card.
+  // "Allow and ask" is the longer: 13 letters of 15, about half of that wide each, and 32 inside the button.
+  it("stand under each other before one of them takes a second line, at 320 to 430 wide", () => {
+    for (const width of [320, 340, 360, 375, 393, 412, 430]) for (const fontScale of [1, 1.15, 1.2, 1.3, 1.35, 1.5, 1.75, 2]) {
+      vi.spyOn(Dimensions, "get").mockReturnValue({ width, height: 852, scale: 2, fontScale });
+      const { unmount } = render(<AppTheme theme="light"><AiAsk onAnswer={() => undefined} /></AppTheme>);
+      const [yes, no] = ["yes", "no"].map((k) => screen.getByTestId(`ask-ai_assistant-${k}`).parentElement!);
+      expect(yes!.getAttribute("style")).toBe(no!.getAttribute("style"));
+      const least = parseFloat(getComputedStyle(yes!).minWidth);
+      const room = width - space[4] * 4;
+      const beside = least * 2 + space[2] <= room;
+      const each = beside ? (room - space[2]) / 2 : room;
+      const words = C_AI.yes.length * 15 * 0.5 * fontScale + space[4] * 2;
+      if (beside) expect({ width, fontScale, fits: words <= each }).toEqual({ width, fontScale, fits: true });
+      unmount();
+    }
+  });
+
+  it("never ask for more room than the card has, with the largest letters a phone can set", () => {
+    for (const width of [320, 340, 360, 375, 393, 412, 430]) for (const fontScale of [2, 2.3, 2.75, 3.1, 3.5]) {
+      vi.spyOn(Dimensions, "get").mockReturnValue({ width, height: 852, scale: 2, fontScale });
+      const { unmount } = render(<AppTheme theme="light"><AiAsk onAnswer={() => undefined} /></AppTheme>);
+      const least = ["yes", "no"].map((k) => parseFloat(getComputedStyle(screen.getByTestId(`ask-ai_assistant-${k}`).parentElement!).minWidth));
+      expect({ width, fontScale, same: least[0] === least[1], inside: least[0]! <= width - space[4] * 4 }).toEqual({ width, fontScale, same: true, inside: true });
+      unmount();
+    }
   });
 });
 

@@ -97,5 +97,9 @@ export const ActivityListQuery = z
     message: "send lat, lng and radiusKm together",
     path: ["lat"],
   });
-export const ActivityCardList = z.object({ activities: z.array(ActivityCard) });
+export const ActivityCardList = z.object({
+  activities: z.array(ActivityCard),
+  /** The limit left something out. Rows in a hidden area go after the cut, so the number of rows does not say it. */
+  hasMore: z.boolean().optional(),
+});
 export const ActivityResponse = z.object({ activity: Activity });

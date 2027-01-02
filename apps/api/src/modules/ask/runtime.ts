@@ -43,6 +43,7 @@ import {
   type WebSearch,
 } from "./agents";
 import { DbCatalog, eventsOf, linkMaps } from "./catalog";
+import { DbPageReads } from "./page-reads";
 import { AnonUsage, DbBudget, DbUsage } from "./store";
 import { MemoryVoiceStore, voiceStoreFrom, type VoiceStore } from "./voice";
 
@@ -154,7 +155,7 @@ async function build(deps: Deps, o: AskRuntimeOptions): Promise<AskRuntime> {
   const env = o.env ?? process.env;
   const clock = o.clock ?? systemClock;
   const catalog = new DbCatalog(deps, { embedder: HttpEmbeddingProvider.fromEnv(env) ?? undefined, clock });
-  const live = liveFromEnv(env, { isOptedOut: (host, url) => isOptedOut(deps, host, url) });
+  const live = liveFromEnv(env, { isOptedOut: (host, url) => isOptedOut(deps, host, url), pageReads: new DbPageReads(deps) });
   const usage = new DbUsage(deps, clock);
   const budget = new DbBudget(deps, clock, o.onAlert);
   const mock = createMockTools(clock, ids);

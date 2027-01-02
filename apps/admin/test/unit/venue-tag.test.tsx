@@ -70,6 +70,20 @@ describe("the tag on an event at a venue that was taken down", () => {
     expect(html).not.toContain("venue taken down");
   });
 
+  it("says what last checked means, and what moves it (pxread1)", async () => {
+    const html = renderToStaticMarkup(await EventPage({ params: Promise.resolve({ id: PLAIN }) }));
+    expect(html).toContain("Last checked is the time when the facts shown here were read.");
+    expect(html).toContain("Approving a find, merging one from the queue or saving a correction on this page does not set it to now.");
+  });
+
+  it("says which typed facts keep the older time, and which time sold out is shown with (pxread1)", async () => {
+    const html = renderToStaticMarkup(await EventPage({ params: Promise.resolve({ id: PLAIN }) }));
+    expect(html).toContain("A price, start or end that staff typed keeps that older time until a page says the same.");
+    expect(html).toContain("A changed label or status does not hold it back.");
+    expect(html).toContain("A changed title holds it back only when it is really different: words just added or just left out do not.");
+    expect(html).toContain("Sold out: shown with the same Last checked time.");
+  });
+
   it("is on the list, and the list can show only those", async () => {
     const count = (h: string) => h.split('<span class="badge warn">venue taken down</span>').length - 1;
     const all = renderToStaticMarkup(await EventsPage({ searchParams: Promise.resolve({}) }));

@@ -70,18 +70,20 @@ uv sync
 uv run pytest                                   # all tests, offline
 
 # What would happen tonight, without saving anything:
-uv run discovery run --source luma --city nairobi --dry-run        # live public Luma feed
+uv run discovery run --source luma --city nairobi --dry-run        # live public Luma feed; needs DISCOVERY_DATABASE_URL
 uv run discovery run --source all --city nairobi --dry-run \
     --fixtures tests/fixtures --now 2026-12-03T09:00:00+03:00      # offline, every adapter
 ```
 
 Add `-v` to see each score part and every page fetched, or `--json` for machine-readable output.
 
+**A command that asks real pages needs the database.** The limit of one read an hour per page, the sites that rest after a refusal and the opt-outs live there. Without `DISCOVERY_DATABASE_URL` such a command does not start, and says why. A dry run needs it too: it asks the same sites. It writes no findings, but it does leave its marks of what was read and which site refused. On a machine without the shared database you can name a file of your own with `--db FILE`: the limit then holds for the runs on that file only, so never do it where the schedule runs. Runs with `--fixtures` ask nothing and need no database.
+
 Other commands:
 
 | Command | What it does |
 | --- | --- |
-| `discovery run --source all` | Collect, clean, score and save to `var/discovery.db` |
+| `discovery run --source all` | Collect, clean, score and save |
 | `discovery recheck` | Re-check due items for cancelled, sold out, moved, closed |
 | `discovery queue` | List items waiting for a person |
 | `discovery resolve --item ID --resolution approved --reviewer ops-1` | Record a person's decision; trains source reliability. `--resolution merged --same-as OTHER_ID` merges a duplicate into the other item |
@@ -90,7 +92,7 @@ Other commands:
 | `discovery purge-source --source vendor:apify --reason ...` | Kill switch: remove one source everywhere |
 | `discovery sources` | List the sources set up for a city |
 | `discovery charts` | Music charts: dated genre counts per chart, daily (see "Music charts") |
-| `discovery seed-probe --sites-file ../../ops/sources/event-feeds.csv --out var/seed-proposals.json` | Seed finder: reads robots.txt and one page of each listed site once; proposes feeds, schema.org events, event sitemaps and social handles (text only). Writes a proposal file only: every row is `switch: off`, nothing is enabled. No key, no database. Social and Google hosts are never asked |
+| `discovery seed-probe --sites-file ../../ops/sources/event-feeds.csv --out var/seed-proposals.json` | Seed finder: reads robots.txt and one page of each listed site once; proposes feeds, schema.org events, event sitemaps and social handles (text only). Writes a proposal file only: every row is `switch: off`, nothing is enabled. No key. It needs `DISCOVERY_DATABASE_URL`: the hourly limit, the resting sites and the opt-outs are read there. Social and Google hosts are never asked |
 
 `--source` takes an adapter name (`luma`, `ical`, `rss`, `jsonld`, `vendor`, `poster`, `submissions`), a source id (`luma:nairobi`) or `all`.
 
@@ -477,12 +479,17 @@ Always sent to a person whatever the score: the first 20 items from a new source
 
 - Events: hourly in the 6 hours before start, every 3 hours on the day, daily in the next 7 days, weekly further out. Business events also 14 and 3 days before. Every weekend event once more on Thursday and Friday afternoon.
 - Places: weekly for busy venues, monthly for the rest. Dated claims ("opens 15 Dec") 48 hours before.
+- **The same page at most once an hour, whoever asks** (`src/discovery/page_reads.py`): the nightly run, the re-check, the most-viewed places, the link check, a retry, a forward, two workers at once, and Tilly's reader (`services/agents/src/live/page-reads.ts`). The marks are rows in `discovery_host_blocks` whose key starts with `page:`. A read counts when the page is asked for, so a page that fails waits an hour too. Who comes sooner gets what that job kept, with the time those facts were read (never the time of another job's read), or "not looked up again". `Store.join` gives a fetcher all of it, and every job uses it: also `services/venue-crawl`, `nairobi_listings`, `meetup`, the charts, search trends, and the seed finder by hand. A job with no database to share does not start.
+- **A pasted link** (Ask's reader, built, not connected) is counted by its path and the parameters known to name a page (`id`, `fbid`, `story_fbid`, `gid`, `eid`, `pid`), so `?x=1` and `?x=2` are one page. Every read leaves a second mark for its path, and only a pasted link looks at it. Both sides are tested on `tests/fixtures/page_reads.json`.
+- **A site that refuses rests for everyone.** After a 401, 403, 429, a bot check or a login page the host's row in the same table stops every job and Tilly for 24 hours, robots.txt included. The rows and the opt-outs are asked again before each request, so what arrives during a run counts at once.
+- **"Last checked" is the time when the page gave these facts.** A 304 counts, because the page said that nothing changed. Kept facts keep their own time. In a merged event it is the oldest read among the records that gave its title, date, venue, address, price, ticket link, organiser, performers or age limit. **A re-check reads the status only**, so it moves the time on only when the page is still, word for word, the page the facts came from (`PageStates.read_again`): its words and its data blocks. What a data block is stands in one place, `datablocks.py`, for the reader and for this mark. With nothing kept to compare with, the time stays. A listing that a person approved or edited, that has a paused source, or that we join to our find keeps its own facts: its time moves on only when its price, start and whatever else it shows, the organiser too, are what was read (`LiveWriter._shows_what_was_read`). The short text counts too, because it names the price and the venue. While it is one that the program wrote (kept as `own_text` in the history), the next run writes it again from the facts now shown; a text that a person typed is not touched, and holds the time. A find that a person publishes in the console gets the time when it was read, and an event that a find is joined to keeps its own (migration `pxread1_01`). A correction that staff save on an event's page leaves the time as it is (`pxread1_02`). An address that forwards is read in full, never asked "changed since?". `last_seen` of a listing is the time of the read too, not of the run. An error leaves the status and the date alone: only a 404 or 410 is an answer. An unmoved date in a sitemap saves a read for 36 hours at most and never moves the time.
+- **No text of a feed is kept** (partner, iCal, RSS): only facts and links. So a feed is read in full each night. Text that an earlier version stored goes at the next run.
 - What it looks for: schema.org `eventStatus` and offer availability first, then "sold out", "cancelled", "postponed", "moved to", "new date", and a 404 or 410.
 - Cancelled: the event leaves the feeds and its page stays 7 days. Sold out: stays, labelled. Moved, postponed, removed, or a venue that says it closed: goes to a person. A venue is never marked closed automatically.
 - A cancelled or moved event whose page later looks normal again goes to a person before it returns to the feeds.
 - What a re-check found is kept (`checked_status`), so the next run does not undo it while the sources catch up. An item with an open human check never goes live without a person.
 - A sweep closes cancelled pages after 7 days and drops held items after their 7 days.
-- Every item has `last_checked`. An event in the next 3 days not re-checked for 48 hours is marked stale ("Not re-checked yet").
+- Every item has `last_checked` (when its facts were read) and, after a re-check, `checked_at` (when its page was last looked at). The extra weekend check and the stale mark go by the later of the two, so an event whose page changed is not asked again each hour. An event in the next 3 days that nobody looked at for 48 hours is marked stale ("Not re-checked yet").
 
 ## Takedown and opt-out
 

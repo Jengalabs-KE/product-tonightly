@@ -201,3 +201,30 @@ describe("things to do: search and filters", () => {
     }
   });
 });
+
+describe("things to do: whether the limit left something out", () => {
+  it("is said by the server, also when a row in a hidden area goes after the cut", async () => {
+    const walks = [];
+    for (let i = 0; i < 4; i++) walks.push(await seedActivity());
+    const word = `cutword${randomUUID().slice(0, 8)}`;
+    const ids = walks.map((w) => w.id);
+    await env.admin.sql`update public.activities set title = title || ' ' || ${word} where id = any(${ids}::uuid[])`;
+    const ask = async (limit: number) => {
+      const r = await caller(env).client.call("listActivities", { query: { q: word, limit } });
+      return [r.activities.length, r.hasMore];
+    };
+    expect(await ask(5)).toEqual([4, false]);
+    expect(await ask(4)).toEqual([4, false]);
+    expect(await ask(3)).toEqual([3, true]);
+
+    // The one checked last is first in the list, and its area (made up, for this test) is hidden.
+    const [area] = await env.admin.sql<{ id: string }[]>`
+      insert into public.areas (city_id, slug, name) select id, ${`test-${word}`}, 'Test Hidden' from public.cities where slug = 'nairobi' returning id`;
+    await env.admin.sql`update public.activities set area_id = ${area!.id}, last_checked = now() + interval '1 second' where id = ${ids[0]!}`;
+    await env.admin.sql`
+      insert into public.area_advisories (area_id, first_day, last_day, level, message)
+      values (${area!.id}, (now() at time zone 'Africa/Nairobi')::date, (now() at time zone 'Africa/Nairobi')::date + 1, 'hide', 'Made-up roads closed.')`;
+    expect(await ask(3)).toEqual([2, true]);
+    expect(await ask(4)).toEqual([3, false]);
+  });
+});

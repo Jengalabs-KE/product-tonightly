@@ -10,7 +10,7 @@
     "start": "next start --port 5186 --hostname 127.0.0.1",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --project unit",
+    "test": "vitest run --project unit && vitest run -c test/claims/vitest.config.ts --project unit && vitest run -c test/collections/vitest.config.ts --project unit",
     "test:db": "vitest run --project db",
     "db:apply": "bash scripts/db-apply.sh",
     "db:unapply": "bash scripts/db-unapply.sh",

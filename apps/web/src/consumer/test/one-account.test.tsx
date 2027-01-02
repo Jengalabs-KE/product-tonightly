@@ -288,6 +288,85 @@ describe("a save with no answer", () => {
   });
 });
 
+describe("the look of the pages", () => {
+  /** The filled buttons on the page: a page has one main thing to do. */
+  const filled = () => [...box.querySelectorAll("button.tn-btn")].filter((b) => !/tn-btn-(secondary|ghost)/.test(b.className)).map((b) => b.textContent);
+  /** The words under a field, tied to it for a screen reader. */
+  const under = (selector: string) => {
+    const id = box.querySelector(selector)!.getAttribute("aria-describedby");
+    return id && document.getElementById(id)!.textContent;
+  };
+
+  it("a number that can not be one is said under its field, before anything is sent, and goes as you type", async () => {
+    await mount(<SignIn />);
+    await type("input[name=phone]", "071234567890");
+    await submit();
+    expect(under("input[name=phone]")).toBe("That number doesn't look right. Check it and try again.");
+    expect(document.activeElement).toBe(box.querySelector("input[name=phone]"));
+    expect(sent("POST /auth/otp/start")).toEqual([]);
+    await type("input[name=phone]", "0712 345 67");
+    expect(under("input[name=phone]")).toBeNull();
+  });
+
+  it.each(["0712 345 678", "712345678", "+254 712 345 678", "254712345678"])("%s is taken, and the next page shows the number in full", async (typed) => {
+    await mount(<SignIn />);
+    await type("input[name=phone]", typed);
+    await submit();
+    expect(step()).toBe("code");
+    expect(sent("POST /auth/otp/start")[0]!.body.phone).toBe(typed);
+    expect(box.textContent).toContain("We sent six digits to +254 712 345 678.");
+  });
+
+  it("a wrong code is said under its field, and goes with a new one", async () => {
+    await mount(<SignIn />);
+    await type("input[name=phone]", "+254000123456");
+    await submit();
+    await type("input[name=code]", "111111");
+    const real = fetch;
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: { code: "code_wrong", message: "No." } }), { status: 400, headers: { "content-type": "application/json" } })));
+    await submit();
+    expect(under("input[name=code]")).toMatch(/^That code didn't work\. Check the last text from Plansy\./);
+    expect(box.querySelector(".tn-notice")).toBeNull();
+    expect(document.activeElement).toBe(box.querySelector("input[name=code]"));
+    vi.stubGlobal("fetch", real);
+    await type("input[name=code]", "11111");
+    expect(under("input[name=code]")).toBeNull();
+  });
+
+  it("each page has one filled button, and the ways past it are plain words", async () => {
+    await mount(<SignIn />);
+    expect(filled()).toEqual(["Send code"]);
+    expect(button("Look around first, no account")!.className).toBe("c-link-btn");
+    // The bar above has the logo.
+    expect(box.querySelector('[aria-label="Plansy"]')).toBeNull();
+    await act(async () => root!.unmount());
+    await throughTaste();
+    expect(box.querySelector("h1")!.textContent).toBe("Any food needs?");
+    expect(filled()).toEqual(["Done"]);
+    expect(button("Skip")!.className).toBe("c-link-btn");
+  });
+
+  it("the two answers about food needs are equal, and Back sends nothing and keeps nothing", async () => {
+    await atFood();
+    const [yes, no] = [button("Save")!, button("Skip")!];
+    expect(yes.className).toBe(no.className);
+    expect(filled()).toEqual([]);
+    const before = done.length;
+    await click(button("Back"));
+    expect(step()).toBe("needs");
+    expect(done).toHaveLength(before);
+    expect(button("Halal")!.outerHTML).not.toMatch(/aria-(pressed|selected|checked)="true"/);
+  });
+
+  it.each([["", "Go to Today"], ["next=/plans", "Go on"]])("the last button says where it goes (%s)", async (search, words) => {
+    nav.search = search;
+    await throughTaste();
+    await submit();
+    expect(step()).toBe("done");
+    expect(filled()).toEqual([words]);
+  });
+});
+
 describe("what the account already holds", () => {
   const HELD = { allergies: ["peanut", "tree_nut", "shellfish"], diet: [], faithRules: [] };
 

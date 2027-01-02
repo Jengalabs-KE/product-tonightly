@@ -60,13 +60,13 @@ class BrowserPolicy:
         fetch worked, and the readability reader found next to no text in it."""
         return self.renderer is not None and self.allowed(url) and resp.status == 200 and len(text.strip()) < 200
 
-    def render(self, url: str, fetcher: Any = None) -> str:
+    def render(self, url: str, fetcher: Any = None, first: Response | None = None) -> str:
         if not self.allowed(url):
             raise BrowserNotAllowed(f"{host_of(url)} is not on the browser allow-list")
         if self.renderer is None:
             raise BrowserNotAllowed("no browser is installed (allow-list set, renderer not plugged in)")
         if fetcher is not None and getattr(self.renderer, "takes_fetcher", False):
-            return self.renderer.render(url, fetcher=fetcher)
+            return self.renderer.render(url, fetcher=fetcher, first=first)
         return self.renderer.render(url)
 
 
@@ -102,7 +102,9 @@ class PlaywrightRenderer:
 
         return sync_playwright
 
-    def render(self, url: str, fetcher: Any = None) -> str:
+    def render(self, url: str, fetcher: Any = None, first: Response | None = None) -> str:
+        """`first`: the answer the plain read has just had for this page. The browser is given that one, so the page
+        is not asked for twice in one read."""
         fetcher = fetcher or self.fetcher
         page_host = (urlsplit(url).hostname or "").lower()
         state = {"sub": 0, "stop": None, "main": None}
@@ -120,7 +122,7 @@ class PlaywrightRenderer:
                 if state["sub"] > MAX_SUB_REQUESTS:
                     return route.abort()
             try:
-                resp = fetcher.get(rurl)
+                resp = first if is_nav and first is not None and rurl.split("#")[0] == url.split("#")[0] else fetcher.get(rurl)
             except SourceBlocked as e:
                 state["stop"] = e
                 return route.abort()

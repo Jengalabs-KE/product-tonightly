@@ -64,8 +64,10 @@ uv run python -m scrape_listings run --dry-run --fixtures tests/fixtures   # off
 uv run python -m scrape_listings run --site nairobinow     # a live, saved run of one site, once it is switched on
 ```
 
-The store is discovery's own: its SQLite file (`services/discovery/var/discovery.db`, or `--db`), or Postgres
-with `--database-url` / `DISCOVERY_DATABASE_URL`. On Postgres, a paused or opted-out row in `public.sources`
+The store is discovery's own Postgres (`--database-url` / `DISCOVERY_DATABASE_URL`). The job shares with every other
+reader the limit of one read an hour per page, the sites that rest after a refusal, and the opt-outs. **Once a site is
+switched on, a run without the database does not start, and says why; a dry run too.** On a machine without the shared
+database, `--db FILE` names a file of your own: the limit then holds for the runs on that file only. On Postgres, a paused or opted-out row in `public.sources`
 stops that site.
 
 The job is not on any schedule yet.

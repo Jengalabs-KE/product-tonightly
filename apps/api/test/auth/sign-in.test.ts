@@ -61,8 +61,10 @@ describe("phone sign-in", () => {
     expect(u!.hash).toMatch(/^[0-9a-f]{64}$/);
     expect(u!.authPhone).toBeNull();
     expect(u!.authEmail).toBeNull();
-    const codes = await env.admin.sql<{ codeHash: string }[]>`select code_hash from public.auth_codes`;
+    const codes = await env.admin.sql<{ codeHash: string }[]>`select code_hash from public.auth_codes where phone_hash = private.phone_hash(${phone})`;
     const sent = env.sms.lastCode(phone)!;
+    // This number's own: among all the hashes that other files left, one can hold these six digits by chance.
+    expect(codes.length).toBeGreaterThan(0);
     expect(codes.every((c) => !c.codeHash.includes(sent))).toBe(true);
   });
 

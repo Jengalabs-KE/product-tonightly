@@ -40,8 +40,11 @@ beforeAll(async () => {
 const ofAnotherFile = (ids: (string | null)[], words: (string | null)[]) =>
   ids.every((id) => id === null || leftByOthers.has(id)) && !words.some((w) => w !== null && /zq[nt][0-9a-f]{10}/i.test(w));
 afterAll(async () => {
-  // The files share a database: jobs left here would stand before the ones another file waits for.
-  await env.admin.sql`delete from public.jobs where state = 'queued' and kind in ('booking.demo_delivery', 'plan.organiser_gone') and created_at >= ${started}`;
+  // The files share a database: jobs left here would stand before the ones another file waits for, and a timer left
+  // here becomes such a job when its time comes. Files run one by one, so all of these since the start are ours.
+  // (Two runs on one database at one time would take each other's.)
+  await env.admin.sql`delete from public.job_timers where fired_at is null and created_at >= ${started}`;
+  await env.admin.sql`delete from public.jobs where state = 'queued' and (kind like 'booking.%' or kind like 'plan.%') and created_at >= ${started}`;
   await env.close();
 });
 beforeEach(async () => {

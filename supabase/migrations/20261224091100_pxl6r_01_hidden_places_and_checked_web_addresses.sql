@@ -116,15 +116,21 @@ begin
 end $$;
 
 -- The same for an event's ticket link. A venue's own page is often where the event was read, so the link can be the very
--- address nobody checked. Two addresses are on one site when one host is the other or a part of it ('www.' aside). On a
--- site many share (a ticket seller, a social network) only the place's own page there, and what is under it, is the place's.
+-- address nobody checked. Two addresses are on one site when one host is the other or a part of it. On a site many share
+-- (a ticket seller, a social network) only the place's own page there, and what is under it, is the place's.
+-- Sources write one address in many ways, so both are read the same way first: without 'https://' (some leave it out),
+-- a user name, 'www.' or 'm.', a port, a last slash, blanks around it and capitals. What has no host is on no site.
 create or replace function private.web_same_site(p_url text, p_site text) returns boolean
 language sql immutable set search_path = '' as $$
-  with x as (
-    select lower(substring(p_url from '(?i)^\s*https?://(?:[^/?#@]*@)?(?:www\.)?([^/?#:\s]+)')) as uh,
-           lower(substring(p_site from '(?i)^\s*https?://(?:[^/?#@]*@)?(?:www\.)?([^/?#:\s]+)')) as sh,
-           lower(rtrim(coalesce(substring(p_url from '(?i)^\s*https?://[^/?#\s]+([^?#\s]*)'), ''), '/')) as up,
-           lower(rtrim(coalesce(substring(p_site from '(?i)^\s*https?://[^/?#\s]+([^?#\s]*)'), ''), '/')) as sp)
+  with bare as (
+    select n, regexp_replace(lower(v), '^\s*((https?:)?//)?([^/?#@\s]*@)?((www|m)\.(?=[^/?#:\s]*\.))*', '') as a
+      from (values (1, p_url), (2, p_site)) x(n, v)
+  ), part as (
+    select n, rtrim(substring(a from '^[^/?#:\s]+\.[^/?#:\s]+'), '.') as host,
+           rtrim(coalesce(substring(a from '^[^/?#\s]+([^?#\s]*)'), ''), '/') as path
+      from bare
+  ), x as (
+    select u.host as uh, s.host as sh, u.path as up, s.path as sp from part u, part s where u.n = 1 and s.n = 2)
   select coalesce(case
     when uh ~ shared and sh ~ shared then uh = sh and (up = sp or (sp <> '' and starts_with(up, sp || '/')))
     else uh = sh or right(uh, length(sh) + 1) = '.' || sh or right(sh, length(uh) + 1) = '.' || uh end, false)
@@ -197,7 +203,7 @@ create table if not exists public.place_rule_changes (
   change     text not null check (change in ('hidden', 'shown', 'needs_person')),
   rule       text not null,
   word       text,
-  -- clear_kind: its source says restaurant, bar, cafe, club or hotel. left_over: an old value stands in the way.
+  -- clear_kind: its source gives a kind that is plainly a place to go. left_over: an old value stands in the way.
   why        text check (why in ('clear_kind', 'left_over', 'error')),
   -- The run that had hidden it before this one, if any: an undo gives the place back to that run.
   hid_by     text,
@@ -239,16 +245,19 @@ language sql stable security definer set search_path = '' as $$
     select p_place
     union
     select m.merged_id from ids join public.merges m on m.kept_id = ids.id and m.kind = 'place' and m.undone_at is null
+  ), open_ids(id) as (  -- those of them that the rule does not hide now
+    select ids.id from ids
+     where not exists (select 1 from public.place_rule_hides h where h.place_id = ids.id and h.state = 'hidden')
   )
   select
       -- Staff said what kind it is, or set its category.
-      exists (select 1 from public.place_kinds k where k.place_id = p_place and k.method = 'person')
+      exists (select 1 from ids join public.place_kinds k on k.place_id = ids.id where k.method = 'person')
       or exists (select 1 from public.place_field_values v join public.sources s on s.id = v.source_id
                   where v.place_id = p_place and v.field in ('category', 'subcategory')
                     and s.key = 'staff' and (v.field = 'subcategory' or coalesce(v.confidence, 0) >= 1))
       -- The venue claimed it, or wrote anything on its page.
-      or exists (select 1 from public.places p where p.id = p_place and p.claimed_by is not null)
-      or exists (select 1 from public.venue_claims c where c.place_id = p_place and c.status = 'verified')
+      or exists (select 1 from ids join public.places p on p.id = ids.id where p.claimed_by is not null)
+      or exists (select 1 from ids join public.venue_claims c on c.place_id = ids.id where c.status = 'verified')
       or exists (select 1 from public.place_field_values v join public.sources s on s.id = v.source_id
                   where v.place_id = p_place and s.key = 'venue')
       -- Staff published it from the queue, as it was or with an edit.
@@ -264,26 +273,28 @@ language sql stable security definer set search_path = '' as $$
       or exists (select 1 from public.reports r
                   where r.target_table = 'places' and r.target_id = any (array(select ids.id from ids)) and r.decision = 'restore')
       -- Staff chose it: it stands in a collection, among the editors' picks or on the trending list they published.
-      or exists (select 1 from public.curated_collections c
-                  where c.items @> jsonb_build_array(jsonb_build_object('place_id', p_place)))
-      or exists (select 1 from public.editorial_picks e where e.place_id = p_place)
-      or exists (select 1 from ranking.trending_entries t
-                  where t.kind = 'place' and t.item_id = p_place and t.decided_how = 'staff' and t.status = 'published')
+      or exists (select 1 from ids join public.curated_collections c
+                    on c.items @> jsonb_build_array(jsonb_build_object('place_id', ids.id)))
+      or exists (select 1 from ids join public.editorial_picks e on e.place_id = ids.id)
+      or exists (select 1 from ids join ranking.trending_entries t on t.item_id = ids.id
+                  where t.kind = 'place' and t.decided_how = 'staff' and t.status = 'published')
       -- These can be done to a place that is hidden now, by somebody who sees that it is: then they do not show it.
+      -- Staff corrected any other field, its point on the map too.
       or (not exists (select 1 from public.place_rule_hides h where h.place_id = p_place and h.state = 'hidden')
-          and (-- Staff corrected any other field, its point on the map too.
-               exists (select 1 from public.place_field_values v join public.sources s on s.id = v.source_id
-                        where v.place_id = p_place and s.key = 'staff' and v.field <> 'category' and coalesce(v.confidence, 0) >= 1)
-               -- Staff checked it by hand and said that its kind is right (the last check counts).
-               or coalesce((select h.right_category from public.hand_check_items h
-                             where h.place_id = p_place and h.checked_at is not null order by h.checked_at desc limit 1), false)
-               -- Staff put an event there themselves.
-               or exists (select 1 from public.events e join public.audit_log a on a.target_table = 'events' and a.target_id = e.id::text
-                           where e.place_id = p_place and a.action = 'admin.event.edit'
-                             and a.detail -> 'changes' ->> 'place_id' = p_place::text)
-               or exists (select 1 from public.events e join public.audit_log a on a.detail #>> '{published,id}' = e.id::text
-                           where e.place_id = p_place and a.action = 'admin.queue.decide'
-                             and a.detail -> 'edits' ->> 'place_id' = p_place::text)))
+          and exists (select 1 from public.place_field_values v join public.sources s on s.id = v.source_id
+                       where v.place_id = p_place and s.key = 'staff' and v.field <> 'category' and coalesce(v.confidence, 0) >= 1))
+      -- Staff checked it by hand and said that its kind is right (the last check counts).
+      or coalesce((select h.right_category from open_ids join public.hand_check_items h on h.place_id = open_ids.id
+                    where h.checked_at is not null order by h.checked_at desc limit 1), false)
+      -- Staff put an event there themselves.
+      or exists (select 1 from ids join public.events e on e.place_id = ids.id
+                   join public.audit_log a on a.target_table = 'events' and a.target_id = e.id::text
+                  where a.action = 'admin.event.edit'
+                    and a.detail -> 'changes' ->> 'place_id' in (select open_ids.id::text from open_ids))
+      or exists (select 1 from ids join public.events e on e.place_id = ids.id
+                   join public.audit_log a on a.detail #>> '{published,id}' = e.id::text
+                  where a.action = 'admin.queue.decide'
+                    and a.detail -> 'edits' ->> 'place_id' in (select open_ids.id::text from open_ids))
 $$;
 
 -- A category value of ours that the sorting job left behind without its row in place_kinds (two records were joined).
@@ -440,10 +451,13 @@ begin
       end if;
     else
       -- Hidden again under the run that had hidden it, so that one can still be undone after this one. Shown by a run
-      -- after this one, for a reason of its own: that is the state in force.
+      -- after this one, for a reason of its own: that is the state in force. The run that had hidden it is undone itself:
+      -- then nothing wants it hidden any more.
       if not exists (select 1 from public.place_rule_changes x
                                 where x.place_id = c.place_id and x.change = 'shown' and x.undone_at is null
-                                  and x.run_id <> p_run and x.at > c.at) then
+                                  and x.run_id <> p_run and x.at > c.at)
+         and not exists (select 1 from public.place_rule_changes x
+                          where x.place_id = c.place_id and x.run_id = c.hid_by and x.change = 'hidden' and x.undone_at is not null) then
         perform private.place_rule_hide(c.place_id, c.rule, c.word, coalesce(c.hid_by, p_run || ':undo'), true);
       end if;
     end if;

@@ -122,7 +122,8 @@ select is(private.place_rule_show(pg_temp.p(4), 'rule', 'run-c'), 'shown', 'a se
 select is(private.place_rule_undo('run-b'), 1, 'undoing the older run');
 select ok(not private.place_rule_hidden(pg_temp.p(4)), '...does not hide or change it again');
 select is(private.place_rule_undo('run-c'), 1, 'undoing the run that brought it back');
-select ok(private.place_rule_hidden(pg_temp.p(4)), '...hides it again');
+select ok(not private.place_rule_hidden(pg_temp.p(4)), '...leaves it shown too: the run that had hidden it is undone as well');
+select is(pg_temp.hide(4, 'run-b2', true), 'hidden', 'hidden once more, for what follows');
 
 -- A person wins.
 delete from public.place_field_values where place_id = pg_temp.p(2) and source_id = pg_temp.src('venue'); -- what the venue typed above
@@ -159,7 +160,7 @@ end $$;
 create or replace function pg_temp.place(n text) returns uuid language sql as $$
   insert into public.places (name, category, subcategory, location, source_ids, listing_status, city_id, area_id)
   values ('Quorvex ' || n || ' Court', 'events', 'event_venue', extensions.st_setsrid(extensions.st_makepoint(35.5, 0.7), 4326)::extensions.geography,
-          jsonb_build_object('overture', 'pxl6r-act-' || n), 'live', (select id from public.cities where slug = 'pxl6r-town'),
+          jsonb_build_object('overture', 'pxl6r-act-' || n || gen_random_uuid()), 'live', (select id from public.cities where slug = 'pxl6r-town'),
           (select id from public.areas where slug = 'pxl6r-area')) returning id $$;
 create or replace function pg_temp.gig(p uuid) returns uuid language sql as $$
   insert into public.events (title, category, starts_at, place_id, venue_text, listing_status) values ('Test Gig', 'events', now() + interval '2 days', p, 'Test Hall', 'live') returning id $$;
@@ -195,9 +196,9 @@ begin
     when 'restored' then insert into public.reports (reporter_id, target_table, target_id, reason, status, decision, decided_by, decided_at)
       values (pg_temp.uid('bob'), 'places', p, 'test', 'actioned', 'restore', sam, now());
     when 'collection' then insert into public.curated_collections (city_id, title, items, published, published_at, slug)
-      values (town, 'Test', jsonb_build_array(jsonb_build_object('place_id', p)), true, now(), 'pxl6r-pub');
+      values (town, 'Test', jsonb_build_array(jsonb_build_object('place_id', p)), true, now(), 'pxl6r-pub' || gen_random_uuid());
     when 'collection_draft' then insert into public.curated_collections (city_id, title, items, published, slug)
-      values (town, 'Test', jsonb_build_array(jsonb_build_object('place_id', p)), false, 'pxl6r-draft');
+      values (town, 'Test', jsonb_build_array(jsonb_build_object('place_id', p)), false, 'pxl6r-draft' || gen_random_uuid());
     when 'editors_pick', 'editors_draft' then insert into public.editorial_picks (area_id, month, place_id, reason, position, published, published_at)
       values ((select id from public.areas where slug = 'pxl6r-area'), '2026-12-01', p, 'A good hall for a show.',
               case what when 'editors_pick' then 1 else 2 end, what = 'editors_pick', case what when 'editors_pick' then now() end);
@@ -257,6 +258,24 @@ select is((select count(*)::int from ranking.search(null, jsonb_build_object('ci
             where s.id = p), 1, '...and it is on the Everyday list') from late;
 select is(private.place_rule_hide(p, 'home_name', 'court', 'late-2', true), 'person', '...where the rule leaves it') from late;
 
+-- The same word goes along when the record is merged into another one, and goes again when they are split.
+create temp table joined as
+  select what, place, pg_temp.place('Joined ' || what) as kept from (
+    select what, pg_temp.act(what) as place from unnest(array['kind', 'claim', 'claimed_by', 'collection', 'collection_draft',
+      'trending_staff', 'hand_check', 'event_moved_there', 'event_sent_there', 'nothing', 'claim_waits', 'trending_auto', 'hand_check_wrong']) what) a;
+-- One pick a month for a position: these stand in another month.
+insert into joined select 'editors_pick', pg_temp.place('Pick'), pg_temp.place('Joined Pick');
+insert into public.editorial_picks (area_id, month, place_id, reason, position, published, published_at)
+select (select id from public.areas where slug = 'pxl6r-area'), '2026-11-01', place, 'A good hall for a show.', 1, true, now() from joined where what = 'editors_pick';
+-- Checked by hand as right, and later, on the other record, as wrong: the last one counts.
+insert into joined select 'checked_twice', pg_temp.act('hand_check'), pg_temp.act('hand_check_wrong');
+update public.hand_check_items i set checked_at = now() - interval '1 day' from joined j where j.what = 'checked_twice' and i.place_id = j.place;
+create temp table joins as select what, private.admin_record_merge(pg_temp.uid('sam'), 'place', kept, place, 'the same place twice') ->> 'merge_id' as id from joined;
+select is(private.place_rule_person(kept), what not in ('nothing', 'claim_waits', 'trending_auto', 'hand_check_wrong', 'checked_twice'),
+          format('%s, said of a record that was merged into this one', what)) from joined;
+select private.admin_merge_undo(pg_temp.uid('sam'), id::uuid, 'two places after all') from joins;
+select is((select count(*)::int from joined where private.place_rule_person(kept)), 0, 'after the split it is no word on the other one');
+
 -- 5. A place that cannot be hidden, and the state before a run ----------------------------------------
 create temp table odd as select pg_temp.place('Odd') as p;
 insert into public.place_field_values (place_id, field, value, source_id, licence_class, confidence, is_current)
@@ -279,6 +298,19 @@ select private.place_rule_undo('turn-1');
 select ok(not private.place_rule_hidden(p), 'undoing the first gives back the start: shown') from turns;
 select is((select count(*)::int from public.place_kinds k, turns where k.place_id = p), 0, '...with nothing of ours on it');
 
+-- Three runs (hidden, shown, hidden) undone in any order: when all are undone the place is as it was before all, shown.
+create or replace function pg_temp.undone_in(o int[]) returns text language plpgsql as $$
+declare p uuid := pg_temp.place('Order'); r text := 'order-' || array_to_string(o, '') || '-'; i int;
+begin
+  perform private.place_rule_hide(p, 'home_name', 'court', r || 1);
+  perform private.place_rule_show(p, 'rule', r || 2);
+  perform private.place_rule_hide(p, 'home_name', 'court', r || 3);
+  foreach i in array o loop perform private.place_rule_undo(r || i); end loop;
+  return (select category || ' ' || private.place_rule_hidden(id) from public.places where id = p);
+end $$;
+select is(pg_temp.undone_in(o), 'events false', 'three runs undone in the order ' || array_to_string(o, ', '))
+  from (values (array[1,2,3]), (array[1,3,2]), (array[2,1,3]), (array[2,3,1]), (array[3,1,2]), (array[3,2,1])) v(o);
+
 -- 6. An event's ticket link on its place's web site ---------------------------------------------------
 create temp table hall as select pg_temp.place('Hall') as p;
 update public.places set website = 'https://www.hall.example/home' from hall where id = p;
@@ -297,6 +329,19 @@ select ok(pg_temp.may(u), 'the link of a seller of its own is shown: ' || u)
 select ok(pg_temp.may('https://www.mookh.com/event/1', 'https://www.mookh.com/hall'), 'on a site many share, another page there is the seller''s');
 select ok(not pg_temp.may('https://mookh.com/hall/event/1', 'https://www.mookh.com/hall'), '...and what is under the place''s own page is the place''s');
 select ok(pg_temp.may('https://hall.example/tickets', null), 'a place with no address holds nothing back');
+-- One address in every way the sources write it, on both sides.
+create temp table forms as select * from unnest(array['https://hall.example', 'http://www.hall.example', 'hall.example', 'www.hall.example/', 'HALL.Example/',
+  '  https://Hall.example/  ', 'hall.example:8443', 'https://hall.example:443/', 'm.hall.example', '//hall.example', E'hall.example\n']) f;
+select is((select string_agg(format('%s | %s', u.f, p.f), '; ') from forms u, forms p
+            where not private.web_same_site(u.f, p.f) or not private.web_same_site(u.f || '/t/1', p.f) and u.f !~ '[/\s]$'), null, 'every form is the same site as every other one');
+select is((select string_agg(f, '; ') from forms where pg_temp.may('https://hall.example/t/' || md5(f), f)), null, 'the place''s address in each form holds the link back');
+select is((select string_agg(f, '; ') from forms, public.events e, hall where e.place_id = hall.p and e.ticket_url = 'https://hall.example/tickets/1' and private.event_link_may_show(e.id, f)),
+  null, 'the link in each form is held back');
+select is((select string_agg(f, '; ') from forms where not pg_temp.may('https://seller.example/e/' || md5(f), f)), null, '...and a seller''s own link stays with each');
+select ok(not pg_temp.may('https://m.facebook.com/hall/events/1', 'facebook.com/Hall/'), 'the phone host of a site many share is that site');
+select ok(pg_temp.may('https://m.facebook.com/seller', 'www.facebook.com/hall'), '...where another page is still another''s');
+select ok(pg_temp.may(u, s), format('not one site: %s and %s', u, s)) from (values ('https://m.co/x', 'https://other.co'), ('https://hall.example/x1', 'example'),
+  ('https://hall.example/x2', 'ask at the door'), ('https://hall.example/x3', ' ')) v(u, s);
 update public.places set website = 'https://www.hall.example/home' from hall where id = p;
 
 create temp table gig as select private.event_ticket_shown(id) is not null as shown, id from public.events, hall where place_id = p and ticket_url = 'https://hall.example/tickets/1';

@@ -875,8 +875,12 @@ for (let seed = first; seed <= last; seed++)
     for (let i = 0; i < 3; i++) await turn("runs");
     await e.restart();
     await check("in the end");
-    const open = await e.rt.run(async (gw) => gw.ctx.bookings.open().filter((b) => l.rooms.some((r) => r.placeId === b.venueId) && (b.state === "queued" || !gw.ctx.venues.get(b.venueId)?.optedIn)).map((b) => b.state));
+    // Nothing is left waiting at a venue that is on, and nothing is open at one that is off. What a venue's own no holds, as its move never comes, waits.
+    const on = new Set<string>();
+    for (const r of l.rooms) if ((await says(r)) === "on") on.add(r.placeId);
+    const open = await e.rt.run(async (gw) => gw.ctx.bookings.open().filter((b) => l.rooms.some((r) => r.placeId === b.venueId)
+      && ((b.state === "queued" && on.has(b.venueId)) || !gw.ctx.venues.get(b.venueId)?.optedIn)).map((b) => `${b.state}: ${l.story.join(" > ")}`));
     lost.clear();
     expect([wrong, open]).toEqual([[], []]);
-    if (process.env.MOVED_LOG) console.log(`own ${seed}: ${JSON.stringify(n)}`);
+    if (process.env.MOVED_LOG) console.log(`own ${seed}: ${JSON.stringify(n)}, ${l.rooms.map((r) => (on.has(r.placeId) ? "on" : "not on")).join(", ")}: ${l.story.join(" > ")}`);
   }, 120_000);

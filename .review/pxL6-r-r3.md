@@ -1,7 +1,7 @@
 # pxL6-r, independent check, round 3: the small extra repair
 
 Round: 3
-Reviewed commit: c7b50b25c (branch `claude/pxl6-r-fix2-4si910`), against 7fc0bfc25 and origin/main (b3304e3ec, already joined in the branch)
+Reviewed commit: c7b50b25c (the branch of pxL6-r-fix2), against 7fc0bfc25 and origin/main (b3304e3ec, already joined in the branch)
 Blockers: 0
 Majors: 0
 Minors: 6

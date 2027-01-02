@@ -31,7 +31,7 @@ export {
   SAMPLE_REACTIONS, SAMPLE_STAMP, SAMPLE_STREAK,
 } from "./playSample";
 // touch, sheets and lists that move with the finger (plan/23, M3 to M9)
-export { Pressable, type PressableProps } from "./press";
+export { Pressable, PressTargetsProvider, type PressableProps, type PressTarget, type PressTargets } from "./press";
 export { useKeyboardRoom } from "./keyboardRoom";
 export { PhoneBottomProvider } from "./sheetFrame";
 export { SegmentThumb, SwitchTrack, useTrack, type SwitchTrackProps } from "./slide";

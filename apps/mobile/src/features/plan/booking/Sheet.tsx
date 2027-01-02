@@ -5,6 +5,8 @@
  * - The card of what you are booking shows the same reasons the card showed (at most 2).
  * - "How the ask is sent" (GD-18): Tilly on WhatsApp only to a number our team confirmed by phone; any other
  *   venue gets "Send it from my WhatsApp" or "Call them", with the words written.
+ * - A place that takes no bookings of this kind (walk-ins, tickets, its own site, or not known) gets no form,
+ *   whoever opened the sheet: one line says how it is (`takes.ts`).
  * - Refused before sending, with the reason and a way that still works: too close to the time, outside the
  *   desk's hours, no number the desk confirmed. A late request says "We'll send at 9:00am."
  * - Offline: "You're offline. Nothing was sent." The button waits, and nothing is kept to send later.
@@ -25,7 +27,9 @@ import { addDays, dayChoices, dayOf, dayText, minutesOf } from "../logic/time";
 import type { Place } from "../logic/types";
 import { closeBookingSheet, registerBookingHost, useBookingSnap, visibleReasons, type BookingItem } from "./item";
 import { BOOKING_RULES, QUEUED_TEXT, hasAnyChannel, type BookingRules } from "./logic";
+import { reachWays } from "./Reach";
 import { useBookingForm, type BookingForm } from "./useBookingForm";
+import { bookingWay, friendLines, noFormLine } from "./takes";
 import { useBookingWords } from "./words";
 import { Swap } from "../ui/swap";
 import { FieldsSkeleton } from "../ui/skeletons";
@@ -71,7 +75,7 @@ export function BookingSheet({ item, onClose, rules = BOOKING_RULES }: { item: B
           <View style={{ padding: 16 }}><FieldsSkeleton label={`Checking how ${item.venue} takes bookings`} testID="booking-checking" /></View>
         ) : item.plan && !item.plan.organiser ? (
           <View style={{ padding: 16, gap: 12 }}>
-            <Notice tone="plain">{words.organiserBooks}</Notice>
+            {(place?.bookingNote ? [place.bookingNote] : friendLines(place, item.venue, words.organiserBooks)).map((l) => <Notice key={l} tone="plain">{l}</Notice>)}
           </View>
         ) : (
           <Body item={item} place={place} rules={rules} onClose={onClose} />
@@ -105,6 +109,8 @@ function Body({ item, place, rules, onClose }: { item: BookingItem; place: Place
   const view = () => {
     // pt4: a real place in the friends' test can be saved and planned, never booked.
     if (place?.bookingNote) return { k: "not-in-test", body: <NotInTest item={item} note={place.bookingNote} onClose={onClose} /> };
+    const noForm = noFormLine(place, item.venue);
+    if (place && noForm) return { k: "no-form", body: <NoForm item={item} place={place} line={noForm} onClose={onClose} /> };
     if (!f.routeKnown) return { k: "checking", body: <View style={{ padding: 16 }}><FieldsSkeleton label={`Checking how ${item.venue} takes bookings`} testID="booking-checking" /></View> };
     if (done) return { k: "done", body: <Done outcome={done} venue={item.venue} item={item} onClose={onClose} /> };
     // The venue's way of taking bookings could not be read, or there is none: say so and give the ways that work.
@@ -139,7 +145,7 @@ function VenueCard({ item }: { item: BookingItem }) {
 }
 
 const Head = ({ children }: { children: string }) => (
-  <View style={{ paddingHorizontal: 32, paddingTop: 20, paddingBottom: 6 }}><Text variant="footnote" color="text-muted" weight={600}>{children.toUpperCase()}</Text></View>
+  <View style={{ paddingHorizontal: 32, paddingTop: 20, paddingBottom: 6 }}><Text variant="footnote" color="text-muted" weight={600}>{children}</Text></View>
 );
 
 function RowBox({ children }: { children: ReactNode }) {
@@ -313,6 +319,35 @@ function NotInTest({ item, note, onClose }: { item: BookingItem; note: string; o
   return (
     <View style={{ gap: 12, padding: 16 }} testID="not-in-test">
       <Notice tone="plain" icon="info">{note}</Notice>
+      {item.onPlan ? <Button kind="tinted" icon="users-three" full onPress={() => { onClose(); item.onPlan?.(); }}>Plan this with friends</Button> : null}
+    </View>
+  );
+}
+
+/** A place with no form of ours: what is so, then only the ways that are real for it. */
+function NoForm({ item, place, line, onClose }: { item: BookingItem; place: Place; line: string; onClose: () => void }) {
+  const router = useRouter();
+  const analytics = useAnalytics();
+  const [failed, setFailed] = useState(false);
+  const plan = item.plan ?? null;
+  const way = bookingWay(place.bookingMethod);
+  // Every way we have, whatever way it books: a walk-in place can be asked how full it is (`Reach.tsx` has the rule).
+  const ways = reachWays(place);
+  const links = ways.filter((w) => w.key === "site" || w.key === "instagram");
+  const track = (kind: "venue_site" | "phone_call") => analytics.track("outbound_link_tapped", { kind, affiliate: false }, { placeId: place.id });
+  const go = (url: string, kind: "venue_site" | "phone_call") => void openOut(url, kind, () => track(kind)).then((ok) => setFailed(!ok));
+  return (
+    <View style={{ gap: 12, padding: 16 }} testID="no-form">
+      <VenueCardInline item={item} />
+      <Notice tone="plain" icon="info">{line}</Notice>
+      {way === "own_site" && !place.website ? <Text variant="footnote" color="text-2">We don't have the link to it yet.</Text> : null}
+      {ways.filter((w) => w.key === "call" || w.key === "whatsapp").map((w) => <Button key={w.key} kind="tinted" full onPress={() => go(w.url, "phone_call")}>{w.label}</Button>)}
+      {links.map((w, i) => (
+        <Button key={w.label} kind={way === "own_site" && i === 0 && place.website ? undefined : "tinted"} full onPress={() => go(w.url, "venue_site")}>{w.label}</Button>
+      ))}
+      {failed ? <Notice tone="error">That didn't open on this phone.</Notice> : null}
+      {/* A table got another way is still the plan's: it is saved on the booking page. */}
+      {plan ? <View testID="save-booked"><Button kind="tinted" full onPress={() => { onClose(); router.push(`/plan/${plan.id}/booking` as never); }}>Booked it? Save it here</Button></View> : null}
       {item.onPlan ? <Button kind="tinted" icon="users-three" full onPress={() => { onClose(); item.onPlan?.(); }}>Plan this with friends</Button> : null}
     </View>
   );

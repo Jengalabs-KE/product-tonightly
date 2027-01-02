@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Platform, ScrollView, TextInput, View, type TextInputProps, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Platform, ScrollView, TextInput, useWindowDimensions, View, type TextInputProps, type ViewStyle } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { ERROR_COPY, type ErrorKind } from "../lib/copy";
 import { Button, Icon, Text, type IconName } from "./base";
@@ -124,16 +124,19 @@ export function Segmented<T extends string>({ value, onChange, options, label, s
   const track = useTrack();
   const thumb: ViewStyle = { borderRadius: radius.pill, backgroundColor: c["seg-thumb"], boxShadow: `0px 3px 8px 0px ${c["knob-shadow"]}` };
   const at = options.findIndex((o) => o.value === value);
-  const slides = track.width > 0 && at >= 0;
+  // With large letters the words of three or more would run into each other: two stand side by side, the rest under them.
+  const { fontScale } = useWindowDimensions();
+  const rows = options.length > 2 && fontScale > 1.3;
+  const slides = track.width > 0 && at >= 0 && !rows;
   return (
-    <View role="tablist" aria-label={label} onLayout={track.onLayout} style={{ flexDirection: "row", padding: sm ? 2 : 3, borderRadius: radius.pill, backgroundColor: c["seg-track"] }}>
+    <View role="tablist" aria-label={label} onLayout={track.onLayout} style={{ flexDirection: "row", padding: sm ? 2 : 3, borderRadius: rows ? radius.lg : radius.pill, backgroundColor: c["seg-track"], ...(rows ? { flexWrap: "wrap", rowGap: space[2] } : null) }}>
       {slides ? <SegmentThumb index={at} count={options.length} width={track.width} pad={sm ? 2 : 3} style={thumb} /> : null}
       {options.map((o) => {
         const on = o.value === value;
         return (
           <Pressable key={o.value} role="tab" aria-selected={on} aria-label={o.label}
             onPress={() => { if (!on) { play("selection"); onChange(o.value); } }}
-            style={{ flex: 1, minHeight: TAP, marginVertical: -(TAP - (sm ? 28 : 30)) / 2, justifyContent: "center" }}>
+            style={{ ...(rows ? { flexGrow: 1, flexBasis: "auto", minWidth: "45%" } : { flex: 1 }), minHeight: TAP, marginVertical: -(TAP - (sm ? 28 : 30)) / 2, justifyContent: "center" }}>
             {/* A minimum, not a fixed height: at large text a long label wraps and the control grows. */}
             <View style={{ minHeight: sm ? 28 : 30, borderRadius: radius.pill, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: space[2], ...(on && !slides ? thumb : null) }}>
               {o.icon ? <Icon name={o.icon} size={14} color={c.text} /> : null}

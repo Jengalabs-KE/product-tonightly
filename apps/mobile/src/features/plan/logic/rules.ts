@@ -2,6 +2,7 @@
  * Group-decision rules the phone needs to draw the Plan (docs/product/04). The API is the judge of
  * every rule; these only decide what to show, and they match the API's numbers.
  */
+import { nightIsOn, nightStage } from "../../night/logic/stage";
 import type { IconName } from "@tonightly/ui-native";
 import type { Plan, PlanStatus } from "./types";
 
@@ -112,17 +113,19 @@ export interface Step {
  * Status steps on Plan home (screen 23): Time, Pitch, Vote, Decided, Booked. The plan's status says if it has a
  * table until the night is over; after that only the booking does (`hadTable`). With no table known, the
  * step is left out: a night without one is over all the same, and nothing was booked.
+ *
+ * One step is "now" (F23): Vote as soon as there is a place to vote on, though the time may still be open; Time gets
+ * its tick when the time is agreed.
  */
 export function planSteps(plan: Pick<Plan, "status" | "agreedWindow">, pitchCount: number, hadTable = false): Step[] {
   const s = plan.status;
   const decided = isDecided(s);
   const timeDone = !!plan.agreedWindow || decided;
-  // Pitching and voting run alongside the time question (docs/product/04 step 6), so more than one
-  // step can be "now".
+  const voting = !decided && pitchCount > 0;
   return [
-    { key: "time", label: "Time", state: timeDone ? "done" : "now" },
-    { key: "pitch", label: "Pitch", state: decided || pitchCount > 0 ? "done" : "now" },
-    { key: "vote", label: "Vote", state: decided ? "done" : pitchCount > 0 ? "now" : "next" },
+    { key: "time", label: "Time", state: timeDone ? "done" : voting ? "next" : "now" },
+    { key: "pitch", label: "Pitch", state: decided || voting ? "done" : timeDone ? "now" : "next" },
+    { key: "vote", label: "Vote", state: decided ? "done" : voting ? "now" : "next" },
     { key: "decided", label: "Decided", state: decided ? "done" : "next" },
     ...(s === "happened" && !hadTable ? [] : [{ key: "booked" as const, label: "Booked", state: s === "booked" || s === "happened" ? "done" as const : s === "booking" ? "now" as const : "next" as const }]),
   ];
@@ -140,26 +143,37 @@ export function memberLine(m: { state: Plan["members"][number]["state"]; answere
   return { text: "In", tone: "success" };
 }
 
-export function statusBadge(s: PlanStatus): { text: string; tone: "live" | "success" | "glow" | "dusk" | "warning" } {
+/** The state in a word, and its colour: green on or booked, grey over, blue the rest (F14). */
+export function statusBadge(s: PlanStatus): { text: string; tone: "good" | "done" | "now" } {
   switch (s) {
     case "draft":
     case "gathering":
-      return { text: "Gathering", tone: "dusk" };
+      return { text: "Gathering", tone: "now" };
     case "voting":
-      return { text: "Voting", tone: "live" };
+      return { text: "Voting", tone: "now" };
     case "locked":
-      return { text: "It's on", tone: "success" };
+      return { text: "It's on", tone: "good" };
     case "booking":
-      return { text: "Booking", tone: "glow" };
+      return { text: "Booking", tone: "now" };
     case "booked":
-      return { text: "Booked", tone: "success" };
+      return { text: "Booked", tone: "good" };
     case "happened":
-      return { text: "Done", tone: "dusk" };
+      return { text: "Done", tone: "done" };
     case "cancelled":
-      return { text: "Called off", tone: "warning" };
+      return { text: "Called off", tone: "done" };
     case "expired":
-      return { text: "Expired", tone: "warning" };
+      return { text: "Expired", tone: "done" };
   }
+}
+
+/** The one tag of a plan in the list (F14): while people vote, how long is left; else the state. */
+export function planTag(p: { status: PlanStatus; deadline: string | null; planDate?: string | null }, now: number = Date.now()): { text: string; tone: "good" | "done" | "now" } {
+  // Somebody is there, and it is not 6am yet.
+  if (p.status === "happened" && nightIsOn(nightStage(p, now))) return { text: "On now", tone: "good" };
+  const left = p.deadline ? Date.parse(p.deadline) - now : 0;
+  if (p.status !== "voting" || !(left > 0)) return statusBadge(p.status);
+  const min = Math.floor(left / 60_000);
+  return { text: `Closes in ${min >= 1440 ? `${Math.floor(min / 1440)}d` : min >= 60 ? `${Math.floor(min / 60)}h` : min >= 1 ? `${min}m` : "under a minute"}`, tone: "now" };
 }
 
 /** Money in minor units to "KSh 2,500". */

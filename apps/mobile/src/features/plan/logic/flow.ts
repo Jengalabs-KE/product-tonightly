@@ -3,7 +3,7 @@
  * result. Everything here reads the API's `plan.loop` block; the rules themselves live in the engine.
  */
 import type { PlaceCard, Plan } from "./types";
-import { deadlineText } from "./time";
+import { deadlineIn, deadlineUntil } from "./time";
 
 export type LoopResult = NonNullable<NonNullable<Plan["loop"]>["result"]>;
 
@@ -22,7 +22,7 @@ export function inJoinAndPitch(plan: Plan, now: number = Date.now()): boolean {
 
 export function joinAndPitchLine(plan: Plan, now: Date = new Date()): string {
   const until = plan.loop?.pitchUntil;
-  return until ? `Join and add places until ${deadlineText(until, now)}. The vote opens then.` : "Join and add places. The organiser opens the vote.";
+  return until ? `Join and add places until ${deadlineUntil(until, now)}. The vote opens then.` : "Join and add places. The organiser opens the vote.";
 }
 
 /** Simply decide: the plan is in Simple mode, so the organiser gets strong suggestions and picks. */
@@ -41,7 +41,7 @@ export function waitingLine(plan: Plan, now: Date = new Date()): string | null {
   if (!r || r.ready || r.phase === "decided" || r.phase === "closed") return null;
   if (r.phase === "join_pitch") return joinAndPitchLine(plan, now);
   const until = r.next.until;
-  return until ? `Waiting for the rest to vote. It decides when everyone has voted or at ${deadlineText(until, now)}.` : "Waiting for the rest to vote.";
+  return until ? `Waiting for the rest to vote. It decides when everyone has voted, or ${deadlineIn(until, now)}.` : "Waiting for the rest to vote.";
 }
 
 /** Only these places are offered to pitch: going-out places, never everyday ones (F12). */
@@ -53,6 +53,14 @@ export function isGoingOutPlace(p: Pick<PlaceCard, "category">): boolean {
 export function pitchLimitLine(limit: number): string {
   if (limit <= 0) return "The organiser adds the places for this plan.";
   return `You have used your ${limit} ${limit === 1 ? "pitch" : "pitches"}. Take one back to add another.`;
+}
+
+/** The panel on the vote page has the one filled button: "Go with this" or "Confirm …". The bar's then steps back. */
+export function flowHasMain(plan: Plan): boolean {
+  const r = loopResultOf(plan);
+  if (!plan.loop || !r?.winner || plan.myRole !== "organiser" || plan.status === "cancelled" || inJoinAndPitch(plan)) return false;
+  const next = organiserNext(plan);
+  return isSimplyDecide(plan) ? next !== "wait" : r.ready === true && next === "confirm";
 }
 
 /** What the organiser can do next, from the API's next action. */

@@ -1,6 +1,6 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState, type ComponentRef, type ReactNode } from "react";
 import { TextInput, View, type TextInputProps } from "react-native";
-import { Pressable } from "../v2/press";
+import { Pressable, usePressTarget } from "../v2/press";
 import { fontFor, useTheme } from "../theme";
 import { shadow } from "../lib/util";
 import { Icon, type IconName } from "./Icon";
@@ -22,6 +22,7 @@ export function TextField({ label, hideLabel, hint, error, icon, outline, traili
   const c = theme.colors;
   const [focus, setFocus] = useState(false);
   const id = useId();
+  const box = usePressTarget<ComponentRef<typeof TextInput>>(rest.testID ?? label, false);
   const border = error ? c.error : focus ? c.primary : outline ? c.line : "transparent";
   return (
     <View style={{ gap: 6 }}>
@@ -29,6 +30,7 @@ export function TextField({ label, hideLabel, hint, error, icon, outline, traili
       <View style={{ minHeight: 52, borderRadius: 16, backgroundColor: outline ? c.surface : c["surface-2"], flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, borderWidth: error || focus ? 2 : 1.5, borderColor: border }}>
         {icon ? <Icon name={icon} size={20} color={c["text-muted"]} /> : null}
         <TextInput
+          ref={box}
           aria-label={label}
           accessibilityHint={error ?? hint}
           placeholderTextColor={c["text-2"]}

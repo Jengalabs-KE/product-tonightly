@@ -96,7 +96,7 @@ describe("the event page's source line", () => {
       expect(screen.getByText(/^Checked/)).toBeTruthy();
       expect(screen.getByTestId("get-tickets")).toBeTruthy();
       expect(!!screen.queryByText("Check details before you buy."), label).toBe(label === "found");
-      expect(!!screen.queryByText("Not confirmed yet. Check the organiser's link before you go."), label).toBe(label === "unconfirmed");
+      expect(!!screen.queryByText("Check the organiser's page before you go."), label).toBe(label === "unconfirmed");
       cleanup();
       restore?.();
     }

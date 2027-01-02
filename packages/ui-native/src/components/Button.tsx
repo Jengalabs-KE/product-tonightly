@@ -29,9 +29,11 @@ export type ButtonProps = {
   label?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
+  /** "none" where the screen plays its own tap, so a filled button is not felt twice. */
+  haptic?: "none";
 };
 
-export function Button({ children, onPress, variant = "primary", size = "lg", icon, iconWeight = "fill", iconRight, full, loading, disabled, label, style, testID }: ButtonProps) {
+export function Button({ children, onPress, variant = "primary", size = "lg", icon, iconWeight = "fill", iconRight, full, loading, disabled, label, style, testID, haptic }: ButtonProps) {
   const theme = useTheme();
   const c = theme.colors;
   const ink = tokens.color.neutral.ink;
@@ -69,7 +71,7 @@ export function Button({ children, onPress, variant = "primary", size = "lg", ic
       disabled={off}
       onPress={onPress}
       hitSlop={slop ? { top: slop, bottom: slop, left: 2, right: 2 } : undefined}
-      haptic={variant === "primary" || variant === "glow" ? "light" : "none"}
+      haptic={haptic ?? (variant === "primary" || variant === "glow" ? "light" : "none")}
       reduceMotion={theme.reduceMotion || undefined}
       style={[
         {

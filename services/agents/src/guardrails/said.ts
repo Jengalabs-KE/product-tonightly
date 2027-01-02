@@ -920,7 +920,7 @@ const GO_HOME: RegExp[] = [
   /\b(?:get|take|drive|bring|drop) (?:me|us) (?:back )?(?:to|at|in) [^.!?]{0,25}\bsafe(?:ly)?\b|\b(?:no|without a|without any) (?:way|ride|lift|cab|transport) (?:to get )?home\b/,
   // The car stays where it is: "can I leave my car at the bar overnight".
   /\bleav(?:e|ing) (?:my|our|the) (?:car|van|bike|motor ?bike) (?:\w+ )?(?:overnight|there|here|behind|at (?:the|a) (?:\w+ )?(?:bar|club|pub|lounge|restaurant))\b/,
-  /\b(?:picks?|picking|collects?|fetch(?:es)?) (?:me|us)(?: up)?\b(?= (?:from|at|up|after|later|when|tonight|home))|\bdrives (?:me|us) (?:home|back)\b/,
+  /\b(?:picks?|picking|collects?|fetch|fetches) (?:me|us)(?: up)?\b(?= (?:from|at|up|after|later|when|tonight|home))|\bdrives (?:me|us) (?:home|back)\b/,
   /\b(?:pick|collect) (?:me|us) up\b|\b(?:nichukuliwe|nikujiwe|nijiwe|kunichukua|nichukue|anichukue|come get (?:me|us))\b|\b(?:stranded|last (?:matatu|bus|mat)|nimekwama|get me out of here)\b/,
   new RegExp(String.raw`\b(?:how much|cost|price|fare|nauli|bei|ngapi|pesa ngapi)\b[^.!?]{0,15}\b${RIDE}\b(?!\s*(?:tour|experience))|\b(?:uber|bolt|taxi|teksi|cab|nduthi|boda)\b[^.!?]{0,20}\b(?:how much|fare|ngapi|from here|kutoka hapa|to my|to the hotel)\b`),
 ];

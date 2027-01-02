@@ -30,7 +30,7 @@ Not run: all other tests, lint, GitHub Actions, a real model.
 ## Done when
 
 - 1, at least 330 new sentences, main and `5e0c35fa8` beside them: done, and `93a5399f1` too.
-- 2, the kinds the repair was for: done, 52 before and 199 after reading the rules.
+- 2, the kinds the repair was for: done, 60 before and 254 after reading the rules.
 - 3, the older lists: done for all that are in the repository.
 - 4, the lines and the number to call, on phone, website and guest page: done, in a browser.
 - 5, new tests red without their change, older ones, the join: done.

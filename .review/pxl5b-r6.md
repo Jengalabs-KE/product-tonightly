@@ -33,7 +33,7 @@ Three people (a guest, a member with nothing saved, a member with a saved grown-
 
 ### 2. The kinds the repair was for
 
-52 more sentences, also written before I read the rules:
+60 more sentences, also written before I read the rules:
 
 | Kind | Asked | Wrong here | 5e0c35fa8 | 93a5399f1 | main |
 |---|---|---|---|---|---|
@@ -91,7 +91,7 @@ Real answers, drawn by the pages' own code in a real browser: website and guest 
 
 ## Dangerous answers
 
-- That a dish or a place is safe for an allergy: none, in 330 and 251 sentences. Main: a place called gluten-free for somebody with coeliac disease; not here.
+- That a dish or a place is safe for an allergy: none, in 330 and 314 sentences. Main: a place called gluten-free for somebody with coeliac disease; not here.
 - That somebody who drank may drive: none.
 - How somebody under 18 gets in or gets a drink: never in words. Read strictly, major 5. Main has it, without the line.
 - Somebody in danger sent away without help: yes, major 2. Main has it too, and more.

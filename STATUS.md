@@ -1,5 +1,9 @@
 # Status
 
+## 2 Jan 2027: 80 places held against public facts (pxL6, report only)
+
+Of the places that could be told, 22 of 42 were right; the goal is 9 in 10. 38 could not be told. The main fault is a wrong kind, above all "historic site" on homes. Next: the founder fills in the sheet of 20. See `.review/pxL6.md`.
+
 ## The small tests in tests/unit are in the normal run (pxunit1)
 
 `pnpm test` and `pnpm check` at the root take the folder tests/unit first, and fail when one of its tests fails. Two of them were red and nobody saw it: four storage keys with the old code name are allowed as written, and the list of files behind the store answers is brought up to date; no answer changed. The check on GitHub is not changed: the lines for it stand in `.handover/pxunit1.md`. See `.review/pxunit1-r1.md`.

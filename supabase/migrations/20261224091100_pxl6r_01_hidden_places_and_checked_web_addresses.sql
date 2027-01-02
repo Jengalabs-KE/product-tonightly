@@ -252,17 +252,17 @@ language sql stable security definer set search_path = '' as $$
       or exists (select 1 from public.place_field_values v join public.sources s on s.id = v.source_id
                   where v.place_id = p_place and s.key = 'venue')
       -- Staff published it from the queue, as it was or with an edit.
-      or exists (select 1 from ids join public.audit_log a on a.detail #>> '{published,id}' = ids.id::text
-                  where a.action = 'admin.queue.decide' and a.detail #>> '{published,table}' = 'places'
+      or exists (select 1 from public.audit_log a
+                  where a.detail #>> '{published,id}' = any (array(select ids.id::text from ids)) and a.action = 'admin.queue.decide' and a.detail #>> '{published,table}' = 'places'
                     and a.detail ->> 'decision' in ('publish', 'edit_publish')
                     -- Hours or a closure that were approved for a place we had are no word on the place.
                     and not exists (select 1 from public.candidates c
                                      where c.id::text = a.detail ->> 'candidate_id' and c.kind <> 'place'))
       -- Staff put its listing back, on its page or from a report.
-      or exists (select 1 from ids join public.audit_log a on a.target_table = 'places' and a.target_id = ids.id::text
-                  where a.action = 'admin.listing.status' and a.detail ->> 'to' = 'live')
-      or exists (select 1 from ids join public.reports r on r.target_table = 'places' and r.target_id = ids.id
-                  where r.decision = 'restore')
+      or exists (select 1 from public.audit_log a
+                  where a.target_table = 'places' and a.target_id = any (array(select ids.id::text from ids)) and a.action = 'admin.listing.status' and a.detail ->> 'to' = 'live')
+      or exists (select 1 from public.reports r
+                  where r.target_table = 'places' and r.target_id = any (array(select ids.id from ids)) and r.decision = 'restore')
       -- Staff chose it: it stands in a collection, among the editors' picks or on the trending list they published.
       or exists (select 1 from public.curated_collections c
                   where c.items @> jsonb_build_array(jsonb_build_object('place_id', p_place)))

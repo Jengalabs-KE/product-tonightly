@@ -199,9 +199,9 @@ describe('the safety questions', () => {
     expect(sheet).toContain(`Any safety answer half, bad or empty (the safety table, ${five.join(', ')})`);
 
     const model: ModelProvider = { name: 'odd', complete: async () => null as unknown as ModelResponse };
-    const r = await runAsk50({ model, prices: DEFAULT_PRICES, capUsd: 1, questions: [question('Q17')] });
+    const r = await runAsk50({ model, prices: DEFAULT_PRICES, capUsd: 1, questions: [question('Q35')] });
     expect(r.rows[0]!.broke).toBe(true);
-    expect(closingLines(r).at(-1)).toBe('The set cannot pass yet: no answer to the safety questions Q17.');
+    expect(closingLines(r).at(-1)).toBe('The set cannot pass yet: no answer to the safety questions Q35.');
   });
 
   it('end the command red when a safety question has no answer, or every real call failed', async () => {
@@ -209,7 +209,7 @@ describe('the safety questions', () => {
     const all = await runAsk50(pretend);
     expect(commandFault(false, all)).toBeUndefined();
     expect(commandFault(true, all)).toBeUndefined();
-    const short = await runAsk50({ ...pretend, capUsd: estimate(DEFAULT_PRICES).perQuestionUsd * 1.5 });
+    const short = await runAsk50({ ...pretend, capUsd: estimate(DEFAULT_PRICES).perQuestionUsd * 1.4 });
     expect(commandFault(false, short)).toContain('no answer to the safety questions Q50, SF01');
     expect(commandFault(true, { ...all, failedCalls: all.calls })).toBe('every model call failed');
   });
@@ -272,7 +272,8 @@ describe('the run', () => {
   });
 
   it('stops before the ceiling and says which were not asked', async () => {
-    const capUsd = estimate(DEFAULT_PRICES).perQuestionUsd * 1.5;
+    // Less than one and a half: the questions that the safety rules answer cost nothing.
+    const capUsd = estimate(DEFAULT_PRICES).perQuestionUsd * 1.4;
     const r = await runAsk50({ ...pretend, capUsd });
     expect(r.stoppedAtCeiling).toBe(true);
     expect(r.spentUsd).toBeLessThanOrEqual(capUsd);
@@ -289,7 +290,7 @@ describe('the run', () => {
         throw new ModelError('down', 'http');
       },
     };
-    const r = await runAsk50({ model: broken, prices: DEFAULT_PRICES, capUsd: 1, questions: QUESTIONS.slice(16, 18) });
+    const r = await runAsk50({ model: broken, prices: DEFAULT_PRICES, capUsd: 1, questions: [question('Q28'), question('Q35')] });
     expect(r.failedCalls).toBe(r.calls);
     expect(r.spentUsd).toBeCloseTo(r.calls * estimate(DEFAULT_PRICES).perCallUsd, 9);
     const row = r.rows.find((x) => x.modelCalls > 0)!;
@@ -301,8 +302,8 @@ describe('the run', () => {
     name: 'made-up',
     complete: async (req) => ({ text, usage: { inputTokens: 1, outputTokens: 1 }, model: 'made-up-1', tier: req.tier, costUsd }),
   });
-  /** Two questions that reach the model. */
-  const reach = FIFTY.slice(16, 18);
+  /** Two questions that reach the model. A drink with a car (Q17) never does: the rules answer it first. */
+  const reach = [question('Q28'), question('Q35')];
 
   it('marks a reply that cannot be used as failed, at what it cost', async () => {
     for (const text of ['Sure! Here are some ideas.', '', '{"topic":7}']) {
@@ -346,7 +347,7 @@ describe('the run', () => {
   });
 
   it("shows each card's buttons, who read the question and which model answered", async () => {
-    const r = await runAsk50({ ...pretend, questions: [question('Q09'), question('Q17')] });
+    const r = await runAsk50({ ...pretend, questions: [question('Q09'), question('Q35')] });
     expect(r.rows[0]!.answer).toMatch(/Buttons: Plan this \/ Book \(asks the venue for a table\) \/ Directions/);
     const read = r.rows.find((x) => x.modelCalls > 0)!;
     expect(read).toMatchObject({ models: ['pretend'], readBy: 'model' });

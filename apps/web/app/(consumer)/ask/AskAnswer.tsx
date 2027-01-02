@@ -168,8 +168,8 @@ export function AskAnswerView({ result, now, who, ended = false, avatar, example
         </div>
       ) : null}
 
-      {/* Nothing to choose from: a way on. Not after her own question, a used-up day or a saved need: each has its own way. */}
-      {result?.status === "answer" && result.answer.kind !== "clarify" && !limited && !view?.cards.length && !check.length && !needsUsed ? examples : null}
+      {/* Nothing to choose from: a way on. Not after her own question, a used-up day or a saved need: each has its own way. Under a number to call stands nothing else. */}
+      {result?.status === "answer" && result.answer.kind !== "clarify" && !(result.answer.kind === "off_topic" && /\b999\b/.test(result.answer.message)) && !limited && !view?.cards.length && !check.length && !needsUsed ? examples : null}
     </>
   );
 }

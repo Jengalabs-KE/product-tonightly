@@ -231,3 +231,16 @@ describe("the quiet lines under a list", () => {
     expect(screen.getByText(lines[0]!)).toBeTruthy();
   });
 });
+
+describe("the number to call", () => {
+  const said = (message: string) => turn({ status: "done", options: [], answer: { kind: "off_topic", runId: "r", levelReached: 0, cached: false, message } });
+  it.each([["a results page", { first: true }], ["a chat", { first: false, chat: true }]])("stands alone, with no other question under it: %s", (_n, o) => {
+    render(view(said("Call 999 or 112 now if anyone is hurt."), o));
+    expect(screen.getByText(/^Call 999/)).toBeTruthy();
+    expect(screen.queryByText(/^Dinner for 6/)).toBeNull();
+  });
+  it("other words without cards keep their questions", () => {
+    render(view(said("I help with going out.")));
+    expect(screen.getByText(/^Dinner for 6/)).toBeTruthy();
+  });
+});

@@ -12,6 +12,9 @@ export const EXAMPLES = ["Dinner for 6 on Friday, halal, under 2k", "Something o
 /** Tilly chat opens with these (docs/product/11, F-6). */
 export const CHAT_STARTERS = ["Plan Friday with my crew", "Something new this weekend", "A day out with the kids"];
 
+/** Tilly's words give the number to call for help. */
+const CALLS_HELP = /\b999\b/;
+
 /** Chat content sits to the right of Tilly's avatar: avatar width plus the gap beside it. */
 export const INDENT = space[8] + space[2];
 
@@ -179,7 +182,8 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
           <ChipRow label="Answers">{a.buttons.map((b) => <Chip key={b} onPress={() => h.onFollowUp(b, { clarify: true })}>{b}</Chip>)}</ChipRow>
         </View>
       ) : null}
-      {a && (a.kind === "off_topic" || a.kind === "refused") && latest ? (
+      {/* Under a number to call stands nothing else. */}
+      {a && ((a.kind === "off_topic" && !CALLS_HELP.test(a.message)) || a.kind === "refused") && latest ? (
         <View style={{ marginLeft: INDENT }}>
           <ChipRow label="Try">{EXAMPLES.slice(0, 3).map((b) => <Chip key={b} tilly onPress={() => h.onFollowUp(b)}>{b}</Chip>)}</ChipRow>
         </View>

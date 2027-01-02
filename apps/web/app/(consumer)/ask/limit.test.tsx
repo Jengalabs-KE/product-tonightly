@@ -19,3 +19,10 @@ it.each(["visitor", "member"] as const)("%s: the limit once, in Tilly's words, a
   expect(html).not.toContain("Try fewer words");
   expect(html.includes("Back to my plan")).toBe(who === "member");
 });
+
+it("the number to call stands alone: no other question under it, as there is under other words without cards", () => {
+  const drawn = (message: string) => renderToStaticMarkup(<AskAnswerView result={{ status: "answer", answer: { kind: "off_topic", message, notes: [] } } as unknown as TillyResult} now={new Date(0)} who="visitor" examples={<p>Made-up question</p>} />);
+  expect(drawn("Call 999 or 112 now if anyone is hurt.")).toContain("Call 999 or 112 now");
+  expect(drawn("Call 999 or 112 now if anyone is hurt.")).not.toContain("Made-up question");
+  expect(drawn("I help with plans for the night.")).toContain("Made-up question");
+});

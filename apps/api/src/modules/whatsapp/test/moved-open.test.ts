@@ -790,7 +790,8 @@ for (let seed = from; seed <= to; seed++) for (const clock of ["noon", "the true
  * Two venues on one number, and each says its own. `stands`: the number that its page named last and that it had proven: it is
  * the venue's until it says something new. Besides the noes, each page is held to what is done: a request goes when it says
  * "on", and never when it does not. Only one thing may hold a request for a moment: the page's off of the other venue, or the
- * venue's own new yes, whose job still waits. In some runs the codes from new numbers are never carried out.
+ * venue's own new yes, whose job still waits. Half of the moves wait for another try, and then that venue speaks again. In some
+ * runs the codes from new numbers are never carried out.
  * Left out: a code for a second new number while the one before is used and not saved (row in docs/OPEN-ITEMS.md).
  */
 const OWN = ["moves", "moves", "moves", "moves back", "stays after all", "stays after all", "page off", "page on", "STOP", "STOP", "STOP to the people number", "STOP from an old number", "START", "new owner", "talk", "the other time", "paused and lifted", "paused and lifted"] as const;
@@ -803,7 +804,7 @@ for (let seed = first; seed <= last; seed++)
     l.numbers = [l.rooms[0]!.digits];
     const stands = new Map<Room, string>();
     const wrong: string[] = [];
-    const n = { noes: 0, looks: 0, sent: 0, held: 0, over: 0 };
+    const n = { noes: 0, looks: 0, sent: 0, ownJobWaits: 0, otherOffWaits: 0, over: 0 };
     const bad = (what: string) => wrong.push(`${what}: ${l.story.join(" > ")}`);
     const look = async (when: string) => {
       for (const r of l.rooms) for (const a of r.asks) {
@@ -823,14 +824,15 @@ for (let seed = first; seed <= last; seed++)
         if (stands.has(r) && stands.get(r) !== r.digits) bad(`${who} is not at the number its page named last, ${when}`);
         const page = await says(r);
         if (r.no && page === "on") bad(`the page of ${who} says on after a no, ${when}`);
-        const waits = await e.admin.sql`select 1 from public.jobs where kind = 'whatsapp.command' and state in ('queued', 'running') and payload ->> 'placeId' = any(${l.rooms.map((x) => x.placeId)}::text[])`;
+        const waits = await e.admin.sql<{ placeId: string }[]>`select payload ->> 'placeId' as place_id from public.jobs where kind = 'whatsapp.command' and state in ('queued', 'running') and payload ->> 'placeId' = any(${l.rooms.map((x) => x.placeId)}::text[])`;
         const { id, route } = await request(r);
         const sent = about(id);
         n.looks++;
         n.sent += sent;
         if (sent && (r.no || page !== "on")) bad(`a request went to ${who}, whose page says ${page}, ${when}`);
         if (!sent && page === "on") {
-          if (waits.length) n.held++;
+          if (waits.some((w) => w.placeId === r.placeId)) n.ownJobWaits++;
+          else if (waits.length && (await says(l.rooms.find((x) => x !== r)!)) !== "on") n.otherOffWaits++;
           else bad(`no request goes to ${who} (${route}), whose page says on, ${when}`);
         }
         if (!sent) continue;
@@ -859,13 +861,16 @@ for (let seed = first; seed <= last; seed++)
       if (never && r.codes.length > codes) for (const j of await e.admin.sql<{ id: number }[]>`update public.jobs set run_at = now() + interval '1 day' where kind = 'whatsapp.inbound' and id > ${before} returning id::int as id`) lost.add(j.id);
       return true;
     };
+    let again: Room | null = null;
     for (let step = 0; step < STEPS; step++) {
       await nextSecond();
       await e.admin.sql`delete from public.rate_limits`;
       await arrivals(l);
-      let [r, word] = [roll(l.rooms), roll(OWN)];
-      while (!(await says1(r, word))) [r, word] = [roll(l.rooms), roll(OWN)];
-      const weather = roll(WEATHER);
+      let r: Room = again ?? roll(l.rooms);
+      let word: (typeof OWN)[number] = roll(OWN);
+      while (!(await says1(r, word))) [r, word] = [again ?? roll(l.rooms), roll(OWN)];
+      again = word.startsWith("moves") && roll([true, false]) ? r : null;
+      const weather = again ? roll(["fails", "can not save"] as const) : roll(WEATHER);
       l.story.push(`${word} ${l.rooms.indexOf(r) + 1} (${weather})`);
       if (/off|STOP|owner/.test(word)) n.noes++;
       await check("before the worker's turn");

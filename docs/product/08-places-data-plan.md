@@ -238,3 +238,9 @@ Under #46 the new scraper jobs use open-source tools on our own server. They hav
 - Lawyer review of Google terms, copyright in review text, ODbL mixing and the Kenya DPA before public launch.
 - Done: hard rule 1 in `CLAUDE.md` on `main` was changed on 8 Dec to record #46. It also says agents never see or type his Instagram password, and that sources are credited.
 - Nilay's own step: log Instaloader in to his own Instagram account on the server. Agents do not do this (`plan/19`, 2.14 d).
+
+## What we show of what the sources say (2 Jan 2027, pxl6r)
+
+- **A web address is shown only when somebody opened it and found it to be the place's own**, or when the venue or our staff typed it. Until then it is stored, is used to find doubles, and is shown nowhere. Today no address from a source is marked, so none of those is shown. Staff mark one on the place's page in admin.
+- **A place that is no place to go out to is hidden, not deleted**: a historic site that one source alone names, and homes and schools by their name. A second source, the open map or a person brings it back.
+- The rule and its command: `services/ingest/README.md`, "What is no place to go out to is hidden".

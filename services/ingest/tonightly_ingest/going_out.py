@@ -75,6 +75,7 @@ STAY_KINDS = frozenset(
         "cottage",
         "cabin",
         "private_lodging",
+        "staycation",
     }
 )
 # For a file without a database; private.is_going_out is the real answer, and a test holds the two together.
@@ -171,6 +172,8 @@ PLACE_WORDS = _words(
     r"vacation",
     r"short\s+stays?",
     r"self\s+catering",
+    r"suites",
+    r"brunch",
     r"rooftop",
     r"karaoke",
     r"disco",

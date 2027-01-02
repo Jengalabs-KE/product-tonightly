@@ -62,6 +62,9 @@ HIDDEN = {
 KEPT = [
     # the word is part of a place to go
     "Madeup Food Court",
+    # found by the dry run over the made-up place list of services/vendor-import
+    "Acacia Court Suites",
+    "Acacia Court Brunch Terrace",
     "The Old School Bar",
     "Old School",
     "Old Skool Vinyl",
@@ -135,7 +138,7 @@ def test_a_name_that_says_a_place_to_go_or_only_looks_like_it_is_kept(name):
     assert not decide(name, "event_venue", ONE).hide
 
 
-@pytest.mark.parametrize("kind", ["service_apartment", "Serviced Apartments", "holiday_rental_home", "guest_house"])
+@pytest.mark.parametrize("kind", ["service_apartment", "Serviced Apartments", "holiday_rental_home", "guest_house", "staycation"])
 def test_flats_that_are_what_is_offered_are_kept_but_a_school_is_not(kind):
     verdict = decide("Baobab Apartments", kind, [SourceKind("overture", kind, True)])
     assert (verdict.hide, verdict.kept) == (False, "stay")

@@ -1,5 +1,9 @@
 # Status
 
+## Places that are no place to go out to are hidden, and no web address is shown that nobody checked (pxL6-r)
+
+A place's web address is shown only when staff opened it and marked it as the place's own, or when the venue or staff typed it. None from the sources is marked today, so those are gone from the place page, the link-outs, plans and Tilly's answers. Historic sites that one source alone names, and homes and schools by their name, are hidden and not deleted; a second source or a person brings one back. Every load keeps the rule. For the places that are there already somebody runs one command, first as a dry run; it was not run on any server. One database step (20261224091100), before the API. What stays open stands in docs/OPEN-ITEMS.md. See `.handover/pxL6-r.md`.
+
 ## The small tests in tests/unit are in the normal run (pxunit1)
 
 `pnpm test` and `pnpm check` at the root take the folder tests/unit first, and fail when one of its tests fails. Two of them were red and nobody saw it: four storage keys with the old code name are allowed as written, and the list of files behind the store answers is brought up to date; no answer changed. The check on GitHub is not changed: the lines for it stand in `.handover/pxunit1.md`. See `.review/pxunit1-r1.md`.

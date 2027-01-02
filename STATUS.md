@@ -4,6 +4,8 @@
 
 Home safe speaks of a coming ask only while it is still to come, and names its time. The alerts are set when the page opens and when notifications are turned on from it. When the phone has not set them, the page says so, also after it is closed and opened. "I'm home" goes out at once, whatever the phone does with its alerts. No server code, no database step, no new package. It lands after pxU2. See `.handover/pxwalk11-fix2.md`.
 
+pxwalk11-fix3 (2 Jan 2027): joined with pxU2's checked pages. The plan updates card promises an alert only while one is set, an answered or switched off check has its alerts taken away again when the page or the app opens, and no way to help stands lower than on pxU2's pages. See `.handover/pxwalk11-fix3.md`.
+
 ## 2 Jan 2027: the phone's night page, Home safe and the plan pages (pxU2)
 
 A night on the phone is on from its start until 6am, as on the website. The plan leads to the night. On the night page the way to Home safe, Directions, Ride, Call, the rides home and "Share my trip" stand together at the top, and what is about the crew comes after. On Home safe the emergency numbers are first and stay where they are, then the trusted contact and the rides; "I'm home" is there all night and after it. When the answer is slow or missing, the saved copy is there after one second and says that it is a copy.

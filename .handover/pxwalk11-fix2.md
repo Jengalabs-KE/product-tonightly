@@ -34,7 +34,7 @@ Files: `night/data/homeAlerts.ts` (new), `night/data/useHomeSafe.ts`, `night/scr
 | `parts.tsx`, the emergency numbers | on top | at the bottom | pxU2's |
 | `STATUS.md` (with `main`) | its entry | main's entry | both |
 
-No button moved. The tests of both stayed.
+Buttons did move (set right by pxwalk11-fix3; check round 3 measured it). With the check on, the later times name their hour and can take one more row, and the notice that the phone set no alerts adds room: what stood under them stood lower, and after the last ask a time that is no longer offered left its place to the next one. Since pxwalk11-fix3 the page is in the order of pxU2, so every way to help stands above all of that. The tests of both stayed.
 
 ## Changed words
 

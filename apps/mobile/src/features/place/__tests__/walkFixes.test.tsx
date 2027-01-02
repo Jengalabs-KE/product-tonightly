@@ -122,13 +122,15 @@ describe("a closed place offers no way to go (m22)", () => {
     return (await screen.findByTestId("overview-tab")).textContent ?? "";
   }
 
-  it.each(["closed_permanently", "closed_temporarily"] as const)("%s: no hours, no Call ahead, no Walk-in only; an open place keeps them", async (status) => {
+  it.each(["closed_permanently", "closed_temporarily"] as const)("%s: no hours, no Call ahead, no Walk-ins only; an open place keeps them", async (status) => {
     const open = await overview("open");
-    for (const words of ["Walk-in only", "Groups up to 12", "Opening hours", "Call ahead"]) expect(open).toContain(words);
+    expect(screen.getByTestId("booking-way").textContent).toBe("Walk-ins only: just turn up.");
+    for (const words of ["Groups up to 12", "Opening hours", "Call ahead"]) expect(open).toContain(words);
     cleanup();
     restore?.();
     const text = await overview(status);
-    expect(text).not.toMatch(/Walk-in only|Groups up to|Opening hours|Usual hours|Call ahead|call ahead/);
+    expect(screen.queryByTestId("booking-way")).toBeNull();
+    expect(text).not.toMatch(/Walk-ins only|Groups up to|Opening hours|Usual hours|Call ahead|call ahead/);
   });
 });
 
@@ -168,6 +170,7 @@ describe("writing a Take from a place (m26)", () => {
     params.value = { placeId: p.id };
     render(s.wrap(<PlaceScreen />));
     await screen.findByTestId("place");
+    await act(async () => void fireEvent.click(screen.getByRole("tab", { name: "Takes" })));
     router.push.mockClear();
     await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Write a Take" })));
     expect(router.push).toHaveBeenCalledWith(`/seen?view=write&kind=place&id=${p.id}&name=${encodeURIComponent(p.name)}`);

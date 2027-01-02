@@ -10,6 +10,7 @@ import { TillyHeaderButton, type TillyContext } from "@/src/features/ask/anywher
 import { useLost } from "@/src/features/me/data/choices";
 import { Lost } from "@/src/features/me/Lost";
 import { fadeTo } from "@/src/ui/motion";
+import { SteadyScroll, useSteady } from "@/src/ui/Steady";
 import { useOnTab, useTabBarInset } from "./frame";
 
 const space = tokens.space;
@@ -69,6 +70,7 @@ export function Screen({ children, bottom, scroll = true, padded = true, style, 
   const gutter = gutterFor(useWindowDimensions().width);
   const [collapsed, setCollapsed] = useState(false);
   const lost = useLost();
+  const Scroll = useSteady() ? SteadyScroll : ScrollView;
   const top = tilly ? 6 : insets.top + (header ? BAR : space[2]);
   const end = bottom || lost.length ? space[6] : onTab ? tabInset : insets.bottom + space[6];
   const body = [{ paddingHorizontal: padded ? gutter : 0, paddingTop: top, paddingBottom: end }, style];
@@ -100,7 +102,7 @@ export function Screen({ children, bottom, scroll = true, padded = true, style, 
         </View>
       ) : null}
       {list ? list({ contentContainerStyle: around, ListHeaderComponent: <View style={{ gap }}>{content}</View>, onScroll, scrollEventThrottle: 16, keyboardShouldPersistTaps: "handled" }) : scroll ? (
-        <ScrollView contentContainerStyle={body} keyboardShouldPersistTaps="handled" onScroll={onScroll} scrollEventThrottle={16}>{content}</ScrollView>
+        <Scroll contentContainerStyle={body} keyboardShouldPersistTaps="handled" onScroll={onScroll} scrollEventThrottle={16}>{content}</Scroll>
       ) : (
         <View style={[{ flex: 1 }, body]}>{content}</View>
       )}

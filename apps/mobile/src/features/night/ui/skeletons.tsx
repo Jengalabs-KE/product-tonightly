@@ -36,23 +36,17 @@ export function NightCardSkeleton() {
   );
 }
 
-/** The check's switch, the trusted contact's two fields and the rides home. */
-export function HomeSafeSkeleton() {
+/** "I'm home" and the check's switch, under the numbers, the trusted contact and the rides home. */
+export function CheckSkeleton() {
   return (
     <Busy label="Loading" testID="home-safe-skeleton">
+      <Label />
+      <Skeleton height={52} radius={radius.pill} />
       <Label />
       <View style={{ gap: 8, minHeight: 52, justifyContent: "center" }}>
         <Skeleton width="60%" height={16} radius={LINE} />
         <Skeleton width="85%" height={12} radius={LINE} />
       </View>
-      <Label />
-      <View style={{ gap: 10 }}>
-        <Skeleton height={52} radius={radius.md} />
-        <Skeleton height={52} radius={radius.md} />
-        <Skeleton height={38} radius={radius.pill} />
-      </View>
-      <Label />
-      <Skeleton height={38} radius={radius.pill} />
     </Busy>
   );
 }

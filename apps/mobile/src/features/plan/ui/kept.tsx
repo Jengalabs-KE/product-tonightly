@@ -1,6 +1,7 @@
 /** Plans kept on this phone (plan/24 row PF27): the list, with Remove, and for someone signed in, Add to my account. */
 import { keptPlanPassed, keptPlanTitle, type KeptPlan } from "@tonightly/contracts";
-import { Button, Card, Sheet, Text } from "@tonightly/ui-native";
+import { Card, Sheet, Text } from "@tonightly/ui-native";
+import { Button } from "./Button";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { View } from "react-native";

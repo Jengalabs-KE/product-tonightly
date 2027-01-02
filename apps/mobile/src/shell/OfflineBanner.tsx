@@ -49,7 +49,7 @@ function Strip({ leaving, text, onRetry }: { leaving: boolean; text: string; onR
   const height = full ?? closed;
   const room = useAnimatedStyle(() => ({ height: closed + (height - closed) * open.get(), opacity: seen.get() }), [closed, height, open, seen]);
   return (
-    <Animated.View testID="offline-banner" aria-hidden={leaving || undefined} pointerEvents={leaving ? "none" : "auto"} style={[{ overflow: "hidden" }, room]}>
+    <Animated.View testID="offline-banner" aria-hidden={leaving || undefined} pointerEvents={leaving ? "none" : undefined} style={[{ overflow: "hidden" }, room]}>
       <View onLayout={(e) => setFull(e.nativeEvent.layout.height)}
         style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingTop: insets.top + tokens.space[2], paddingBottom: tokens.space[1] }}>
         <OfflineBar text={text} onRetry={onRetry} />

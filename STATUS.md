@@ -1,5 +1,13 @@
 # Status
 
+## 2 Jan 2027: the phone's night page, Home safe and the plan pages (pxU2)
+
+A night on the phone is on from its start until 6am, as on the website. The plan leads to the night. On the night page the way to Home safe, Directions, Ride, Call, the rides home and "Share my trip" stand together at the top, and what is about the crew comes after. On Home safe the emergency numbers are first and stay where they are, then the trusted contact and the rides; "I'm home" is there all night and after it. When the answer is slow or missing, the saved copy is there after one second and says that it is a copy.
+
+On these two pages a press goes where it was aimed: a place where another button stood less than a second ago takes no press. When a page gets shorter while it is scrolled, enough words and a way to help stay in view. A page that has just opened waits for a second where the button stood that opened it.
+
+A place that has no "Book" can be called or messaged, and a friend is not offered a booking. No server code, no database step, no new package. Who is told what, and when, is as before. Measured in the browser build only; before real people use it, see it once on a real iPhone and a real Android phone. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxU2.md` and `.handover/pxU2-fix1.md` to `.handover/pxU2-fix5.md`.
+
 ## 2 Jan 2027: a venue's no on WhatsApp also ends a request that is already open (pxwaoff2)
 
 A venue can move to another number while a request is open at the old one. Its no now ends that request, and nothing more goes for it, to no number. Three small findings beside it are mended; the part that needs a database step has its row in docs/OPEN-ITEMS.md. Its no now also holds when the worker starts anew before it is carried out, and a STOP from its new number counts while the move there still waits (pxwaoff2-fix6). That STOP holds only the venue that gave it, not another one on its old number, and neither staff's pause nor an older code undoes what the venue said last (pxwaoff2-fix7). WhatsApp is off and stays off. See `.handover/pxwaoff2-fix5.md`, `.handover/pxwaoff2-fix6.md` and `.handover/pxwaoff2-fix7.md`.

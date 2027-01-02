@@ -4,12 +4,14 @@
  * second best. Only the organiser confirms or picks; the group can only turn an option down.
  */
 import { DECIDES_AT_CLOSE_LINE, skipsConfirm } from "@tonightly/contracts";
-import { Button, Card, Notice, Text } from "@tonightly/ui-native";
+import { Card, Notice, Text } from "@tonightly/ui-native";
+import { Button } from "./Button";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@/src/shell/Shell";
 import { inJoinAndPitch, isSimplyDecide, joinAndPitchLine, loopResultOf, organiserNext, waitingLine } from "../logic/flow";
+import { SECTION } from "./parts";
 import { usePlanActions } from "./useFlowActions";
 import type { PlanBundle, UsePlan } from "../data/usePlan";
 
@@ -51,7 +53,7 @@ export function FlowPanel({ q, d }: { q: UsePlan; d: PlanBundle }) {
       {organiser && skipsConfirm(plan.loop) ? <View testID="decides-at-close"><Notice tone="plain" icon="clock">{DECIDES_AT_CLOSE_LINE}</Notice></View> : null}
       {simple && suggestion ? (
         <View testID="suggestion"><Card style={{ padding: 14, gap: 6 }}>
-          <Text variant="overline" color="muted">{organiser ? "Our pick for you" : "The suggestion"}</Text>
+          <Text variant="caption" weight={600} color="muted" style={SECTION}>{organiser ? "Our pick for you" : "The suggestion"}</Text>
           <Text variant="title-3" testID="suggestion-name">{suggestion.name}</Text>
           {r.reason ? <Text variant="caption" color="text-2" testID="suggestion-reason">{r.reason}</Text> : null}
           {r.runnerUp ? <Text variant="caption" color="muted" testID="suggestion-second">{`Second best: ${r.runnerUp.name}`}</Text> : null}

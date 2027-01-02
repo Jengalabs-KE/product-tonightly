@@ -209,8 +209,8 @@ def test_at_most_two_of_a_hundred_places_to_go_are_hidden():
     assert len(hidden) <= 2, hidden
 
 
-# pxl6r-fix2: a second hundred, half of them hard: the name has a school or home word. Each with the kind its source would
-# give; a fifth of them have a vague one or none. Written before the rule was run on them.
+# pxl6r-fix2: a second hundred, half of them hard: the name has a school or home word. Each with the kind its source
+# would give; a fifth of them have a vague one or none. Written before the rule was run on them.
 HARD = """
 Madeup Court Theatre Rooms = theatre_venue; The Old Academy = music_venue; Schoolhouse No. 9 = restaurant; Testville
 Estate Vineyard = winery; College Green Example = park; Mfano Court = brewery; The Flats = cocktail_bar; Academy
@@ -242,7 +242,8 @@ Madeup = museum; Starling Test = hotel; Wazi Example Market = market
 """
 # One name under 32 kinds of places to go.
 KINDS_32 = """
-theatre_venue movie_theater cinema museum art_museum art_gallery concert_hall music_venue opera_house food_court food_hall
+theatre_venue movie_theater cinema museum art_museum art_gallery concert_hall music_venue opera_house
+food_court food_hall
 brewery distillery winery taproom speakeasy bowling_alley spa day_spa arcade escape_room karaoke_venue comedy_club
 stadium_arena cultural_center zoo aquarium water_park amusement_park golf_course resort market
 """.split()
@@ -272,8 +273,8 @@ def test_one_name_under_32_kinds_of_places_to_go_is_hidden_under_none(name):
     assert all(decide(name, k, [SourceKind("fsq", k, True)]).kept == "clear_kind" for k in KINDS_32)
 
 
-# 100 made-up names that are no place to go out to, with the kind a source gives them when it is wrong. The older rule hid
-# 92 of them: all but the last six, which say nothing, and the two under "restaurant" and "hotel".
+# 100 made-up names that are no place to go out to, with the kind a source gives them when it is wrong. The older rule
+# hid 92 of them: all but the last six, which say nothing, and the two under "restaurant" and "hotel".
 NOT_TO_GO = """
 Testwood Flats = event_venue; Madeup Hill Flats = None; Acacia Example Flats = lodging; Mfano Flats Block C =
 event_venue; Jacaranda Test Apartments = event_venue; Sunbird Made-up Apartments = lodging; Example Heights
@@ -385,7 +386,10 @@ def test_a_source_that_says_a_place_to_go_is_not_overruled_by_a_name(kind, name,
     assert decide(name, "event_venue", [SourceKind("overture", kind, True)]).kept == "clear_kind"
 
 
-@pytest.mark.parametrize("kind", ["event_venue", "barber", "hostel", "library", "industrial_park", "embark_point", None])
+VAGUE_OR_NOT = ["event_venue", "barber", "hostel", "library", "industrial_park", "embark_point", None]
+
+
+@pytest.mark.parametrize("kind", VAGUE_OR_NOT)
 def test_any_other_kind_says_nothing_for_it(kind):
     assert decide("Baobab Court", kind, [SourceKind("overture", kind, True)]).hide
 

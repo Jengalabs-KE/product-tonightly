@@ -1,6 +1,6 @@
 # pxL6-r-fix1: hidden places and checked web addresses, the repair
 
-Status: started
+Status: finished
 Ran as: opus, effort medium.
 Base: 717fe56ec, with origin/main joined (clashes only in STATUS.md and docs/OPEN-ITEMS.md; both sides kept) and `.review/pxL6-r-r1.md`. One database step, `20261224091100`, changed in place. No new number.
 
@@ -46,3 +46,81 @@ Finding 5 keeps its row; the same right on `events.ticket_url` and on a plan's s
 | A member's Take, save or visit | no | Not staff and not the venue. Plans, saves and visits still name the place. |
 
 Each act that counts has its test in `supabase/tests/pxl6r_hidden_places_test.sql`, part 4: once against the rule and once against an undo. Eight that do not count are tried there too.
+
+## The parties test that was red once (point 9)
+
+I ran its part of the API suite (part 3 of 3) three times, each on a fresh database, with the files in another order (seeds 4101, 7733, 90210). `parties.test.ts`, with "a new time or place tells guests", was green each time. Main's change pxred1 is in this branch now: it puts that test's own job in front of jobs that other files left waiting. That is the likely cause of the one red; this piece is not.
+
+In two of the three runs another test was red: `pxl2-deleted-accounts`, "many accounts, in every order". It looks at every booking in the database, and the bookings it named were left there by another file that ran first (the places have another file's names). Alone it is green. It is not this piece; it has a row in docs/OPEN-ITEMS.md.
+
+## Tests run
+
+| What | Count lines |
+| --- | --- |
+| services/ingest, whole, with a database | `1346 passed in 30.44s` |
+| services/discovery, whole, with a database | `2883 passed, 1 skipped, 105 warnings in 426.66s` |
+| services/venue-crawl, whole, with a database | 198 passed, 0 failed (counted from the dots) |
+| API, whole, in four parts, a database each | `Tests  688 passed (688)`; `Tests  657 passed, 5 expected fail (662)`; `Tests  1 failed, 829 passed, 4 expected fail (834)`; `Tests  652 passed (652)` |
+| API, the red one (`venue-listing-rules`: the sample lacked the new field; added) | `Tests  22 passed (22)` |
+| API, part 3 of 3, three orders | `Tests  1 failed, 886 passed (887)`; `Tests  1 failed, 886 passed (887)`; `Tests  887 passed (887)`: see above |
+| API, the Ask module | `Tests  214 passed (214)` |
+| API, 11 files of places, plans, venue, privacy, link-outs, trending, again after the last change of the step | `Tests  164 passed (164)` |
+| Main's API and its tests on the new database step, 9 files | `Tests  126 passed (126)` |
+| SQL, supabase/tests | 88 files, 6455 ok, 0 not ok |
+| SQL, packages/ranking | `total 299 checks, 0 failed, 0 files with problems` |
+| Website, whole | `Tests  4216 passed (4216)` |
+| Phone, whole | `Tests  3563 passed, 2 skipped (3565)` |
+| Admin | `382 passed (382)`, `59 passed (59)`, `100 passed (100)`; with the database `349 passed (349)` |
+| services/agents, whole, with the cost map | `Tests  3003 passed (3003)` |
+| tests/unit | `Tests  172 passed (172)` |
+| Types, API and website | no error |
+| Lint, API and the venue pages | no error |
+| Lint, ingest | 1 error (a long line in tests/test_wikiviews_db.py:193), the same on main |
+
+**Each new test is red without its change.** Tried on the code and the step of before: venue listing 6 red, ticket links 3 red, Ask label 1 red, the download 1 red with only that line taken back, the contact card 8 of 9 red (the ninth says when no line is shown). SQL: 16 of the acts red, then the file stops, because the old step has no column for what a run changed.
+
+**Older tests that I changed.** Two lists of functions that everybody may call hold the two new ones. In the SQL test of the hidden places, one place loses the address its venue typed before it is hidden, because a venue's word now keeps it shown. In the ingest test "a source that changes its word" the kind is a theatre and not a restaurant, because of finding 8. Two samples of the listing hold the new field. None is weaker.
+
+**My own mistakes on the way.** The first run of the API in four parts shared one counter of test phones and showed about 45 reds; it was stopped and run again with a counter each. The first version of `place_rule_person` read the whole log for each place, so a dry run over 20,000 places took more than 50 s. It uses the index now.
+
+## The database step
+
+It is changed in place. Put in on 20,000 places: 0.04 s. It holds off writing to `places` for that moment, not reading. Three small indexes are new; they hold off writing to the log and two staff tables while they are made. Safe to run again.
+
+20,000 made-up places, 5,000 to hide, 20,000 rows in the log:
+
+| Run | Time |
+| --- | --- |
+| Dry run | 1.5 s, wrote nothing |
+| Real run (the last 3,530 of them, after a stop) | 21 s |
+| Dry run again | 1.5 s, 0 to do |
+| Undo of all 5,000 | 25 s; all kinds and counts as before |
+
+## Done when
+
+| Point | State |
+| --- | --- |
+| 1. The venue's card and its server | done |
+| 2. A person's word, in the rule and the undo; the table; a test for each | done |
+| 3. A place that cannot be hidden | done |
+| 4. The download, and the other ways out | done |
+| 5. A list for each run; "already" is fine | done |
+| 6. Clear kinds and new words; at most 2 of 100 | done |
+| 7. Ticket links | done |
+| 8. Finding 11 | a row. Finding 13: done. Finding 5: its row stays |
+| 9. The parties test | done: three green runs, not this piece |
+| Counts and table here, pushed, no test runs | done |
+
+## Known limits
+
+- The About card and the notes card of the venue still send every field they have. They hold no web address. Row.
+- An address that a venue's card stored before this release counts as the venue's word. Row.
+- The booking link of a thing to do is not held to the rule. Row, the owner's choice.
+- Two addresses count as one site when one host is the other or a part of it. A venue whose tickets are on another host of its own is not seen; its link stays shown.
+- The list of sites that many share is written in the step (`private.web_same_site`). A new ticket seller that is not in it, and that a place gives as its own web address, has its links held back until somebody checks that address.
+- "Needs a person" is a list that the command prints. Admin has no page for it; the row about admin lists covers it.
+- Nothing was run on a server. All data is made up.
+
+## What is left
+
+Order of release: the database step, then the API, then the website. The new website also works with the older API, and the older website with the new API. After the step somebody runs `going_out --dry-run`, looks through the names, then runs it.

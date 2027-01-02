@@ -93,7 +93,7 @@ select set_eq(
         -- pxblock: the read rule of comments on Takes asks it whether a block stands between reader and author.
         'comment_across_block',
         -- pxl6r: which web address of a place may be shown, and whether the reader's rule hid the place.
-        'place_website_shown', 'place_rule_hidden'
+        'place_website_shown', 'event_link_may_show', 'event_ticket_shown', 'place_rule_hidden'
       ],
   'B25 adds nothing the app roles can call in public or private');
 

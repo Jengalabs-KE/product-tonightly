@@ -6,7 +6,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAnalytics, useApi, useShell } from "@/src/shell/Shell";
 import { useHaptics } from "@/src/ui";
 import type { NightCard } from "../logic/card";
-import { HOME_SAFE_OFF, alertTimes, type HomeSafeSettings } from "../logic/homeSafe";
+import { HOME_SAFE_OFF, SECOND_CHECK_MIN, alertTimes, comingTimes, type HomeSafeSettings } from "../logic/homeSafe";
+import { whenText } from "../logic/reminders";
+import { changeAlerts, changesMade } from "./homeAlerts";
 import { homeSafeRefusal, homeSafeWaiting, onHomeSafeSettled, onHomeSafeTold, refusalOf, refusedText, sayUnseen, signedInAs, tellCrewOutcome, type Refusal, type TellOutcome } from "./homeSafeTell";
 import { keepLateTap } from "./notTold";
 import { useNightPorts } from "./ports";
@@ -14,16 +16,22 @@ import { loadHomeSafe, saveHomeSafe } from "./store";
 
 export type HomeNote = { text: string; tone: "success" | "error" | "plain" };
 
-export function useHomeSafe(card: Pick<NightCard, "myId" | "planId">, now: number) {
+/** Added to a coming ask when the phone has no alert for it. */
+export const HERE_ONLY = ", on this page only";
+
+export function useHomeSafe(card: Pick<NightCard, "myId" | "planId" | "planDate" | "tz">, now: number) {
   const api = useApi();
   const analytics = useAnalytics();
   const play = useHaptics();
   const { kv, session } = useShell();
-  const { device } = useNightPorts();
+  const { device, now: nowFn } = useNightPorts();
   const { myId, planId } = card;
   const [s, setS] = useState<HomeSafeSettings | null>(null);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<HomeNote | null>(null);
+  const [said, setNote] = useState<HomeNote | null>(null);
+  // Which "Not yet" was tapped on this page: only then its next ask is said on its own.
+  const [notYetAt, setNotYetAt] = useState<number | null>(null);
+  // Whether the phone has the alerts. Null while it has not answered.
   const [alertsOn, setAlertsOn] = useState<boolean | null>(null);
   // Set when the route said the plan isn't on right now or the person left it: no retry by itself, the
   // "done" card says so, and "Check again" asks once more.
@@ -41,20 +49,40 @@ export function useHomeSafe(card: Pick<NightCard, "myId" | "planId">, now: numbe
     };
   }, [kv, myId, planId]);
 
+  /** Gives the alerts to the phone. Resolves with whether they are set. */
+  const setAlerts = useCallback((times: number[], saved: Promise<unknown>, again = false) => {
+    // Said to be off already: that stands until the phone says otherwise. So does "set", for the same alerts.
+    if (times.length) setAlertsOn((x) => (x === false || again ? x : null));
+    return changeAlerts(device, {
+      planId, times, saved, again,
+      // Asked of the account, which is gone as soon as a sign-out starts.
+      here: () => session.accountId() === myId,
+      told: (on) => { if (times.length) setAlertsOn(on); },
+    });
+  }, [device, session, myId, planId]);
+
+  /** Ends when it is kept. The alerts follow by themselves: nothing the person does waits for the phone's answer. */
   const store = async (next: HomeSafeSettings) => {
+    // What was said before this tap no longer holds.
+    setNote(null);
     setS(next);
-    await saveHomeSafe(kv, myId, planId, next).catch(() => undefined);
-    const times = alertTimes(next);
-    // Asked of the account, which is gone as soon as a sign-out starts.
-    const here = () => session.accountId() === myId;
-    const off = () => device.cancelAlerts(planId).catch(() => undefined);
-    if (times.length && here()) {
-      const on = await device.scheduleAlerts(planId, times, { title: "Home safe?", body: "Tap to let your crew know you got home.", url: `tonightly://plan/${planId}/home-safe` });
-      setAlertsOn(on);
-      // Signed out meanwhile: an alert must not come up for the next person.
-      if (!here()) await off();
-    } else await off();
+    const saved = saveHomeSafe(kv, myId, planId, next).catch(() => undefined);
+    void setAlerts(alertTimes(next), saved);
+    await saved;
   };
+
+  /**
+   * Sets the alerts still to come once more: when the page opens, when the app comes back to the front, and when
+   * notifications were just turned on. By what is kept, and not when a tap came meanwhile. True when they are set.
+   */
+  const setAgain = useCallback(async (): Promise<boolean> => {
+    const before = changesMade(device, planId);
+    const x = await loadHomeSafe(kv, myId, planId);
+    const times = comingTimes(x, nowFn());
+    if (!times.length || changesMade(device, planId) !== before) return false;
+    setS(x);
+    return setAlerts(times, Promise.resolve(), true);
+  }, [device, kv, myId, planId, nowFn, setAlerts]);
 
   // False once the person has left this screen.
   const onScreen = useRef(true);
@@ -117,10 +145,11 @@ export function useHomeSafe(card: Pick<NightCard, "myId" | "planId">, now: numbe
     }
   };
 
-  const notYet = async () => {
+  /** `t`: the time of the tap, not of the last redraw: before or after the first check decides which alerts stay. */
+  const notYet = async (t: number) => {
     const base = s ?? HOME_SAFE_OFF;
-    await store({ ...base, on: true, at: base.at ?? now, snoozedAt: now });
-    setNote({ text: "We'll ask again in 30 minutes.", tone: "plain" });
+    setNotYetAt(t);
+    await store({ ...base, on: true, at: base.at ?? t, snoozedAt: t });
   };
 
   // A retry got through (here or from another screen): show it.
@@ -140,19 +169,25 @@ export function useHomeSafe(card: Pick<NightCard, "myId" | "planId">, now: numbe
     [myId, planId],
   );
 
+  // Read from the check itself, so it goes with that ask: once it has come, or with another tap.
+  const askAt = notYetAt !== null && s?.on && s.homeAt === null && s.snoozedAt === notYetAt ? notYetAt + SECOND_CHECK_MIN * 60_000 : null;
+  const note: HomeNote | null = said ?? (askAt !== null && askAt > now
+    ? { text: `We'll ask again at ${whenText(askAt, card.planDate, card.tz)}${alertsOn === false ? HERE_ONLY : ""}.`, tone: "plain" }
+    : null);
+
   /** What is so, in one sentence; why, when the crew was not told; and what to do. */
-  const said: [what: string, why: string | null, then: string | null] = s?.told
+  const words: [what: string, why: string | null, then: string | null] = s?.told
     ? ["Your crew can see it on the night card. Sleep well.", null, null]
     : busy
       ? ["Sending to your crew…", null, null]
       : refusal
         ? ["Your crew wasn't told.", refusedText(refusal), "You can message them yourself."]
         : ["Your crew hasn't been told yet.", null, "We'll keep trying while Plansy is open, or message them yourself."];
-  const doneLine = [said[1], said[0], said[2]].filter(Boolean).join(" ");
+  const doneLine = [words[1], words[0], words[2]].filter(Boolean).join(" ");
   /** The same words in two parts, for the night page: the ways to help stand between them. */
-  const doneParts = { what: said[0], more: [said[1], said[2]].filter(Boolean).join(" ") || null };
+  const doneParts = { what: words[0], more: [words[1], words[2]].filter(Boolean).join(" ") || null };
   /** The one button of the done card. None once the crew knows, while it sends, or when it is too late to send. */
   const again = s?.told || busy || refusal === "late" ? null : refusal ? ("check-again" as const) : ("tell-again" as const);
 
-  return { s, busy, note, alertsOn, refusal, store, imHome, tellAgain, notYet, reload, doneLine, doneParts, again };
+  return { s, busy, note, alertsOn, refusal, store, setAgain, imHome, tellAgain, notYet, reload, doneLine, doneParts, again };
 }

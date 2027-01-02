@@ -1,7 +1,9 @@
+import { ApiCallError } from "@tonightly/contracts";
 import { Icon, Notice, Text, useTheme, type IconName } from "@tonightly/ui-native";
 import { usePathname, useRouter } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from "react";
 import { View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { messageFor } from "@/src/shell/api";
 import { keepReturn } from "@/src/shell/arrival";
 import { Screen } from "@/src/shell/Screen";
 import { useSafeLine, useSession, useShell } from "@/src/shell/Shell";
@@ -105,6 +107,9 @@ export function ToHomeSafe({ planId, detail = "And your trusted contact" }: { pl
 const NO_ACCESS = { title: "This plan isn't open to you", body: "It may have ended, or you're not in it. Ask the organiser for the link." };
 const OFFLINE = "You're offline, and this plan wasn't saved on this phone yet. Open it once with a connection and it will open offline next time.";
 
+/** No answer came at all. `usePlan` gives only the sentence: this is the one it keeps then. */
+const unreached = (n: UseNight): boolean => n.q.error === messageFor(new ApiCallError(0, "network", ""));
+
 /** What a page says while it has no card: signed out, not found, could not be read, or still being read. */
 export function NoCard({ n, skeleton }: { n: UseNight; skeleton?: ReactNode }) {
   const router = useRouter();
@@ -123,7 +128,14 @@ export function NoCard({ n, skeleton }: { n: UseNight; skeleton?: ReactNode }) {
   if (!n.loading && n.q.error)
     return n.q.offline
       ? <Notice tone="warning" icon="wifi-slash">{OFFLINE}</Notice>
-      : <View testID="load-failed"><PageError title="We couldn't load this plan" onRetry={() => void n.q.refresh()} /></View>;
+      : (
+        <View testID="load-failed">
+          {unreached(n) ? (
+            // The phone says it has internet, but no answer came: that is not "our side" breaking.
+            <View testID="night-unreached"><PageError title="We can't reach Plansy right now" body="This plan wasn't saved on this phone yet. Check your connection and try again." onRetry={() => void n.q.refresh()} /></View>
+          ) : <PageError title="We couldn't load this plan" onRetry={() => void n.q.refresh()} />}
+        </View>
+      );
   return <>{skeleton ?? <NightCardSkeleton />}</>;
 }
 
@@ -135,7 +147,9 @@ function Waiting({ n }: { n: UseNight }) {
   const held = useHeld(high);
   const failed = !n.loading && !!n.q.error;
   const words = failed
-    ? n.q.offline ? { title: null, body: OFFLINE } : { title: "We couldn't load this plan", body: safe ?? "Try again in a moment." }
+    ? n.q.offline ? { title: null, body: OFFLINE }
+      // No longer than the other title, so the way to Home safe under it stays where it is. The rest is said below that way.
+      : { title: unreached(n) ? "We can't reach Plansy" : "We couldn't load this plan", body: safe ?? "Try again in a moment." }
     : n.slowNone ? { title: "Still opening your night", body: "Your connection may be weak. We keep trying." } : null;
   return (
     <View {...onHigh} pointerEvents={held ? "none" : undefined} style={{ minHeight: TWO_BUTTONS, marginBottom: 8, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 }} testID="night-wait">
@@ -173,6 +187,11 @@ export function NightFrame({ n, back, title, testID, skeleton, help, onHelp, chi
       <View {...onHead}><PlanHeader title={title} sub={help ? NO_SUB : null} onBack={goBack} /></View>
       {waits ? <View {...onWait}><Waiting n={n} /></View> : null}
       {help ? <Held held={held} style={{ marginBottom: 8 }} testID="night-way">{help}</Held> : null}
+      {waits && !n.loading && !n.q.offline && unreached(n) ? (
+        <View testID="night-unreached">
+          <Text variant="caption" color="text-2">We can't reach Plansy right now, and this plan wasn't saved on this phone yet. Check your connection and try again.</Text>
+        </View>
+      ) : null}
       {waits ? (n.loading ? skeleton ?? <NightCardSkeleton /> : null) : help ? <Settle ms={TELLS_MS} what={`${lines}`}><NoCard n={n} skeleton={skeleton} /></Settle> : <NoCard n={n} skeleton={skeleton} />}
     </Screen>
   );

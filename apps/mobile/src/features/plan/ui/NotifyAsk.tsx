@@ -37,7 +37,7 @@ export const phonePush: PushPermission = {
   },
 };
 
-export function NotifyAsk({ push = phonePush, surface }: { push?: PushPermission; surface: string }) {
+export function NotifyAsk({ push = phonePush, surface, onAllowed }: { push?: PushPermission; surface: string; /** The phone has been asked, after a yes: the page can set its own alerts now. True when it did. */ onAllowed?: () => Promise<boolean> }) {
   const api = useApi();
   const { kv, session } = useShell();
   const analytics = useAnalytics();
@@ -56,13 +56,14 @@ export function NotifyAsk({ push = phonePush, surface }: { push?: PushPermission
         if (live) setShow(!answered);
         if (!live || !answered?.granted) return;
         const token = await push.request();
+        if (live) void onAllowed?.();
         if (token && userId) await registerPush(accountClient(session, api, userId), kv, userId, token);
       })
       .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [api, kv, session, push]);
+  }, [api, kv, session, push, onAllowed]);
   if (!show) return null;
   const onAnswer = async (yes: boolean) => {
     // The answer and this phone's place on the list belong to the account that tapped.
@@ -76,9 +77,13 @@ export function NotifyAsk({ push = phonePush, surface }: { push?: PushPermission
       setAnswer(yes);
       if (yes) {
         const token = await push.request();
+        const own = onAllowed?.();
         if (token) {
           await registerPush(mine, kv, userId, token).catch(() => undefined);
           setNote({ text: "Plan updates are on. Change it any time in Settings.", ok: true });
+        } else if (await own) {
+          // No address for plan updates yet, but the phone does show this page's own alerts.
+          setNote({ text: "Saved. Your phone will alert you for this check.", ok: true });
         } else {
           setNote({ text: "Saved. Your phone hasn't allowed notifications yet; you can turn them on in its settings.", ok: false });
         }

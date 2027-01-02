@@ -22,9 +22,9 @@ export function useBack(fallback: string) {
 }
 
 /** A page that did not load, with what is safe for this person (F19). Offline it says only that. `title`: what did not load. */
-export function PageError({ title, offline = false, onRetry }: { title?: string; offline?: boolean; onRetry: () => void }) {
+export function PageError({ title, body, offline = false, onRetry }: { title?: string; body?: string; offline?: boolean; onRetry: () => void }) {
   const safe = useSafeLine();
-  return <ErrorState kind={offline ? "network" : "broke"} title={offline ? undefined : title} safe={offline ? undefined : safe} onAction={onRetry} />;
+  return <ErrorState kind={offline ? "network" : "broke"} title={offline ? undefined : title} body={offline ? undefined : body} safe={offline ? undefined : safe} onAction={onRetry} />;
 }
 
 /** Back, title with a small line under it, and one thing on the right (prototype `hdr`). */

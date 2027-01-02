@@ -62,7 +62,14 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
   location, the screen points to WhatsApp's own.
 - **Home safe (E5).**
   - The check goes off when the night ends, or 1 or 2 hours later. If nobody answers, it asks once
-    more 30 minutes later.
+    more 30 minutes later. Each choice names the time it sets. Switched on after that time, the first
+    check is now, and times already gone are not offered. "Not yet" before the first check asks again
+    30 minutes later and keeps the first check and the one after it.
+  - The page speaks of an ask only while it is still to come, and names its time. The alerts are set again
+    when the page opens, when the app comes back to the front, and when notifications are turned on from the
+    page. When the phone has not set them, or has not answered in 5 seconds, the page says so and each ask reads "on this
+    page only". `data/homeAlerts.ts` gives every change to the phone at once and the newest one wins, so
+    "I'm home" waits for nothing.
   - "I'm home" calls `nightHomeSafe`: words and a time, never a place. The first tap also puts one
     system line in the Plan chat and sends one notification to each other person still in the plan
     (the route does both; a repeat tap changes nothing). The crew sees it on the night card.
@@ -115,6 +122,7 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
 | Who is here | `data/useNightMarks.ts` | `getNight` and `nightHere`. |
 | Maths | `logic/split.ts`, `logic/b23/squareup.ts` | B23's `services/payments` (squareup, shares, money). `b23/squareup.ts` is a word-for-word copy: the app bundler can't follow B23's `./money.js` import. A test fails if the copy and B23's file ever differ. |
 | Phone tools | `data/device.ts` | Links, the share sheet, the calendar file, copying and local alerts for the home-safe check. The calendar file uses `expo-file-system` and `expo-sharing`, and copying uses `expo-clipboard`, if present (none is an app dependency yet). |
+| Home-safe alerts | `data/homeAlerts.ts` | The order of the changes to the alerts, for both night pages: the newest wins, whatever the phone answers and when. |
 | Leave now | `logic/leave.ts` | The leave time from the trip time, and the three states: later, now, started. |
 | Words and times | `logic/` | Links (maps, rides, calls, texts), calendar file (RFC 5545), reminders (copied from B24's producers), home-safe rules, Square up words. |
 

@@ -329,6 +329,25 @@ describe("home-safe check", () => {
     expect(checkState(z, 1_200_000 + 2 * half)).toBe("missed");
     expect(alertTimes(z)).toEqual([1_200_000 + half]);
   });
+  it("'not yet' before the first check keeps that check and the one after it (pxwalk11)", () => {
+    const at = 10_000_000;
+    const set = { ...s, at };
+    const early = { ...set, snoozedAt: at - 2 * half };
+    expect(alertTimes(early)).toEqual([at - half, at, at + half]);
+    expect(checkState(early, at - half - 1)).toBe("waiting");
+    expect(checkState(early, at - half)).toBe("second");
+    expect(checkState(early, at - 1)).toBe("second");
+    expect(checkState(early, at)).toBe("due");
+    expect(checkState(early, at + half)).toBe("second");
+    expect(checkState(early, at + 2 * half)).toBe("missed");
+    // Less than 30 minutes before: the ask falls between the two checks, and each time is alerted once.
+    expect(alertTimes({ ...set, snoozedAt: at - half / 2 })).toEqual([at, at + half / 2, at + half]);
+    expect(alertTimes({ ...set, snoozedAt: at - half })).toEqual([at, at + half]);
+    // At the first check and after it: one ask, 30 minutes later.
+    expect(alertTimes({ ...set, snoozedAt: at })).toEqual([at + half]);
+    expect(alertTimes({ ...set, snoozedAt: at + 1 })).toEqual([at + 1 + half]);
+    expect(alertTimes({ ...early, homeAt: 5 })).toEqual([]);
+  });
   it("shares where and until when, a map pin and the code; no live location", () => {
     const m = sharePlanMessage(card(), "Amani");
     expect(m).toContain("Amani is at Saffron Yard, Mpaka Rd, Westlands on Sat 5 Dec from 8pm until about 10pm with 1 friend.");

@@ -166,6 +166,7 @@ const KEPT: Record<string, string> = {
   "src/shell/push.ts: ends": COUNT,
   "src/shell/push.ts: line": "the order of calls",
   "src/shell/turns.ts: lines": "the order of writes",
+  "src/ui/Steady.tsx: above": "where the buttons above every page stand; it empties as they go",
 };
 
 /** Values at the top of a file that can change while the app runs: a `let`, a collection, or whatever a function made. */

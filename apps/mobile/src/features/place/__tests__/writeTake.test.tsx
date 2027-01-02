@@ -52,6 +52,8 @@ async function openPlace(signedIn: boolean) {
   render(h.wrap(<PlaceStack />));
   await act(async () => answer.answer({ place: PAGE }));
   await screen.findByTestId("place");
+  // "Write a Take" is in the Takes tab, its one place on the page (F10).
+  await act(async () => void fireEvent.click(screen.getByRole("tab", { name: "Takes" })));
   wired();
   return h;
 }

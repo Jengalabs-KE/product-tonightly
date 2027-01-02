@@ -62,7 +62,7 @@ function clockIs(d: Date) {
 function venue(over: Record<string, unknown> = {}): Place {
   return {
     id: "aaaaaaaa-bbbb-4ccc-8ddd-000000000001", name: "Test Grill", category: "food", whatsapp: "+254700000001", phone: "+254700000002",
-    website: "https://venue.example/grill", instagram: "testgrill", groupCapacity: 8, ...over,
+    website: "https://venue.example/grill", instagram: "testgrill", groupCapacity: 8, bookingMethod: "whatsapp", status: "open", ...over,
   } as unknown as Place;
 }
 

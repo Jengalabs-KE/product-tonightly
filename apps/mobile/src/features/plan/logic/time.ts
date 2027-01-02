@@ -141,3 +141,19 @@ export function deadlineText(iso: string, now: Date, tz: string = DEFAULT_TZ): s
   if (night === addDays(tonight, 1)) return `${nightWord(night, now, tz)}, ${clockShort(m)}`;
   return `${DAY_NAMES[weekday(day)]}, ${clockShort(m)}`;
 }
+
+/** The same, to stand inside a sentence (F23): "at 6pm", "tomorrow at 12pm", "on Fri at 12pm". */
+export function deadlineIn(iso: string, now: Date, tz: string = DEFAULT_TZ): string {
+  const [first, clock] = deadlineText(iso, now, tz).split(", ");
+  if (!clock) return `at ${first}`;
+  return DAY_NAMES.includes(first!) ? `on ${first} at ${clock}` : `${first![0]!.toLowerCase()}${first!.slice(1)} at ${clock}`;
+}
+
+/** On the vote page: when it closes, or that its time is up. */
+export function closesLine(iso: string): string {
+  const now = new Date();
+  return Date.parse(iso) > now.getTime() ? `Closes ${deadlineIn(iso, now)}` : "The time to vote is up";
+}
+
+/** After "until": "until 6pm", "until tomorrow at 12pm", "until Fri at 12pm". */
+export const deadlineUntil = (iso: string, now: Date, tz: string = DEFAULT_TZ) => deadlineIn(iso, now, tz).replace(/^(at|on) /, "");

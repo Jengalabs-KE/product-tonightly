@@ -167,7 +167,7 @@ export type TakesTab = {
  * (the kit list may never sit inside a scroll view). `on`: the tab is showing; nothing is asked for until it is.
  * What the person picked here is kept when they look at another tab and come back.
  */
-export function useTakesTab({ target, ratings, where = "this place", on }: { target: { placeId: string } | { eventId: string }; ratings?: PlaceRatings | null; where?: string; on: boolean }): TakesTab {
+export function useTakesTab({ target, ratings, where = "this place", on, onWrite }: { target: { placeId: string } | { eventId: string }; ratings?: PlaceRatings | null; where?: string; on: boolean; /** Shows "Write a Take" at the top of the tab, its one place on the page. */ onWrite?: () => void }): TakesTab {
   const src = useHubSource();
   const b17 = useB17();
   const session = useSession();
@@ -303,6 +303,7 @@ export function useTakesTab({ target, ratings, where = "this place", on }: { tar
   const signInFirst = view === "network" && !signedIn;
   const head = (
     <View style={{ gap: space[3] }} testID="reviews-tab">
+      {onWrite ? <Button kind="tinted" size="sm" icon="pencil-simple-line" onPress={onWrite} testID="write-take">Write a Take</Button> : null}
       {ratings && ratings.tonightly.count > 0 ? <RatingSpread r={ratings} /> : null}
       {dishes.status === "ready" ? <PopularHere dishes={dishes.data} /> : null}
       <Segmented label="Whose Takes" value={view} onChange={setView} options={[{ value: "all", label: "Everyone" }, { value: "network", label: "People I follow" }]} />

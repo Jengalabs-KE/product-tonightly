@@ -162,7 +162,7 @@ describe("F-4: group plan with three members", () => {
     expect((await screen.findByTestId("winner", {}, { timeout: 10000 })).textContent).toBe(PLACES[1]!.name);
     expect(id("headline").textContent).toBe("It's on.");
     expect(id("reasons").textContent).toContain("Most liked, nobody said no");
-    expect(id("book-tilly")).toBeTruthy();
+    expect(await find("book-tilly")).toBeTruthy();
     expect(id("cant-make-it")).toBeTruthy();
   });
 
@@ -239,7 +239,7 @@ describe("F-4: group plan with three members", () => {
     expect((await find("winner")).textContent).toBe(PLACES[1]!.name);
     expect(screen.getByText("Locked by the organiser")).toBeTruthy();
     expect(id("win-tally").textContent).toBe("2 In · 0 Maybe · 0 Pass");
-    expect(id("book-tilly")).toBeTruthy();
+    expect(await find("book-tilly")).toBeTruthy();
     cleanup();
 
     render(h.wrap(<PlanBookingScreen />));
@@ -316,13 +316,15 @@ describe("the Plan tab when plans could not load", () => {
     vi.spyOn(h.deps.api, "call").mockImplementation(((route: string, opts: unknown) =>
       down && route === "listPlans" ? Promise.reject(new ApiCallError(0, "network", "failed")) : real(route as never, opts as never)) as never);
     render(h.wrap(<PlansScreen />));
-    const again = await find("plans-retry");
-    expect(document.body.textContent).toContain("We can't reach Plansy right now.");
-    expect(document.body.textContent).not.toContain("Nothing on tonight");
+    const again = await find("try-load-again");
+    // What happened, then what is safe (F19).
+    expect(document.body.textContent).toContain("We couldn't load your plans");
+    expect(document.body.textContent).toContain("Your votes and plans are safe.");
+    expect(document.body.textContent).not.toContain("Nothing planned");
     down = false;
     fireEvent.click(again);
     await waitFor(() => expect(document.querySelector('[data-testid^="plan-row-"]')).toBeTruthy());
-    expect(screen.queryByTestId("plans-retry")).toBeNull();
+    expect(screen.queryByTestId("try-load-again")).toBeNull();
   });
 });
 
@@ -462,7 +464,7 @@ describe("F-5: booking by the organiser", () => {
     h.api.lock(planId);
     render(h.wrap(<PlanResultScreen />));
     expect((await find("winner")).textContent).toBe(PLACES[2]!.name);
-    expect(id("book-tilly")).toBeTruthy();
+    expect(await find("book-tilly")).toBeTruthy();
     expect(screen.queryByText(/couldn't take it/)).toBeNull();
     cleanup();
     render(h.wrap(<PlanBookingScreen />));
@@ -818,7 +820,7 @@ describe("the plan screens say only what they know (screen claims U2, U17, U19)"
     env.params = { planId };
     render(h.wrap(<PlanResultScreen />));
     await find("winner");
-    expect(document.body.textContent).toMatch(/table for 7/);
+    await waitFor(() => expect(document.body.textContent).toMatch(/table for 7/));
   });
 
   it("a decided event that is cancelled says so, and only In counts as going", async () => {
@@ -837,7 +839,7 @@ describe("the plan screens say only what they know (screen claims U2, U17, U19)"
     env.params = { planId };
     render(h.wrap(<PlanResultScreen />));
     expect((await find("event-changed")).textContent).toContain("Cancelled. The event page says so now.");
-    expect(document.body.textContent).toMatch(/table for 2/);
+    await waitFor(() => expect(document.body.textContent).toMatch(/table for 2/));
     expect(document.body.textContent).not.toMatch(/table for 3/);
     expect((await find("headline")).textContent).toBe("This event was cancelled");
   });

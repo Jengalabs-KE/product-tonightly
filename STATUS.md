@@ -4,6 +4,10 @@
 
 `pnpm test` and `pnpm check` at the root take the folder tests/unit first, and fail when one of its tests fails. Two of them were red and nobody saw it: four storage keys with the old code name are allowed as written, and the list of files behind the store answers is brought up to date; no answer changed. The check on GitHub is not changed: the lines for it stand in `.handover/pxunit1.md`. See `.review/pxunit1-r1.md`.
 
+## 1 Jan 2027: a press on the phone's night page and on Home safe goes where it was aimed (pxU2-fix4)
+
+On these two pages a place where something else stood less than a second ago takes no press. This holds for every button, by its real place on the screen. What stands still always answers. 999 and 112 answer wherever they stood before and stand now, unless another button stood there in that second. Home safe keeps its height after "I'm home", so nothing slides. When an "I'm home safe" did not go, one sentence stands above the ways to help and the rest under them. Measured in the browser build, at 320, 393 and 430, with normal and double letters, in 71 moments: see the counts, and what was not measured, in `.handover/pxU2-fix4.md`. Not yet seen on a real phone. Also in this line (pxU2-fix3): a tapped row that says the night is on wins over an old copy, and the contact of a plan that was called off gets an empty chat. Who is told what, and when, is as before. No server file, no database step, no new package. Next: one check by somebody else, then landing.
+
 ## The Ask page on the website, sign-in on web and phone, and the phone's first visit (pxU5)
 
 A card on the Ask page says a date only beside the source that was looked at then. The sign-in pages say "That code didn't work." only when the server says so of the code; with no connection, too many tries or a server that fails they give that reason, and a new code that is refused is said. Nothing says whether an account exists. No database step. See `.handover/pxU5-fix2.md` and `.review/pxU5-r3.md`.
@@ -65,6 +69,14 @@ The small findings of the staff pages are mended. The searches of Places, Events
 ## 30 Dec 2026: a filtered search is whole, also in a big city (pxsearch1)
 
 Search applies every filter first and cuts the list only after that. In made-up cities of 6,000 and 20,000 places every list shows all matches, or says that there are more. One database step: `20261224090700`. On the phone a long list without words can still get stuck; that was so before, and it is mended in its own small piece (pxsearch2), which must be in before any site is filled with real places and before the next phone build. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxsearch1-fix1.md`.
+
+## 30 Dec 2026: the night's ways to help on the phone (pxU2-fix2)
+
+On the night page the way to Home safe, Directions, Ride, Call, the rides home and "Share my trip" stand together at the top, in one order, and what is about the crew comes after. On Home safe the emergency numbers are first, then the trusted contact and the rides, in every state. When the answer is slow or missing, the saved copy is there after one second and says that it is a copy. The plan page and the result lead to a night that is on from the saved copy too. Each was measured against main at three widths. No server code, no database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxU2-fix2.md`.
+
+## 30 Dec 2026: the phone's night lasts until 6am (pxU2-fix1)
+
+A night is on from its start until 6am, as on the website. The plan leads to the night, the night page has "We're here" and "I'm home safe" at the top, and Home safe has "I'm home" all night and after it. The emergency numbers never move. A place that has no "Book" can be called or messaged. A friend is not offered a booking. A plan that ends in the day is spoken of in the past from its planned end. No server code, no database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxU2-fix1.md`.
 
 ## 30 Dec 2026: the small findings of the phone sign-up (pxwalk8)
 

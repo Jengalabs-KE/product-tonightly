@@ -1,12 +1,14 @@
 /** Pitch (screen 26): the counter, search inside the plan, Tilly's picks (when there are any), and what's pitched so far. */
 import { allGoneText, TABLE_STATUS_TEXT } from "@tonightly/contracts";
-import { Badge, Button, Card, Countdown, Illustration, Notice, PitchCounter, Text, TextField, TillyAvatar } from "@tonightly/ui-native";
+import { Card, Countdown, Illustration, Notice, PitchCounter, Text, TextField, TillyAvatar } from "@tonightly/ui-native";
+import { Button } from "../ui/Button";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { useHaptics } from "@tonightly/ui-native/v2";
 import { Appear } from "@/src/ui/motion";
 import { ScrollView, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
+import { Tag } from "@/src/ui";
 import { Screen } from "@/src/shell/Screen";
 import { useApi } from "@/src/shell/Shell";
 import { activePitches, artFor, categoryLabel, pitchMeta } from "../logic/huddle";
@@ -218,7 +220,7 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
               const art = artFor(p.target?.category, p.id);
               return (
                 <Card key={p.id} width={250} style={{ overflow: "hidden" }}>
-                  <Illustration kind={art.kind} variant={art.variant} style={{ height: 100 }} topLeft={<Badge tone="glow" icon="sparkle">Tilly's pick</Badge>} />
+                  <Illustration kind={art.kind} variant={art.variant} style={{ height: 100 }} topLeft={<Tag kind="tilly">{"Tilly's pick"}</Tag>} />
                   <View style={{ padding: 12 }}>
                     <Text variant="label">{p.target?.name ?? "No longer listed"}</Text>
                     <Text variant="caption" color="muted" lines={2}>{p.reason ?? pitchMeta(p)}</Text>

@@ -83,21 +83,13 @@ async function saveAndUnsave(name: string) {
 }
 
 describe("the Save heart on a place and on an event", () => {
-  it("a place: the heart on the photo and the Save button agree", async () => {
+  it("a place: the heart at the top saves and unsaves, and it is the only Save on the page (F10)", async () => {
     const s = await setup();
     const p = s.api.places[1]!;
     params.value = { placeId: p.id };
     render(s.wrap(<PlaceScreen />));
     await saveAndUnsave(p.name);
-    const button = () => screen.getByRole("button", { name: /^Saved?$/ });
-    expect(button().getAttribute("aria-pressed")).toBe("false");
-    await tap(button());
-    await waitFor(() => expect(button().getAttribute("aria-pressed")).toBe("true"));
-    expect(button().querySelector('[data-testid$="heart-fill"]')).toBeTruthy();
-    expect(on(p.name)).toBeTruthy();
-    await tap(button());
-    await waitFor(() => expect(button().getAttribute("aria-pressed")).toBe("false"));
-    expect(off(p.name)).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /^Saved?\b/ })).toHaveLength(1);
   });
 
   it("an event", async () => {

@@ -66,8 +66,8 @@ export async function readVenueReply(
   text: string,
   now: Date,
   opts: ReadReplyOptions = {},
-): Promise<{ event: ReplyEvent; by: 'rules' | 'model' }> {
+): Promise<{ event: ReplyEvent; by: 'rules' | 'model'; unread?: true; forDesk?: true }> {
   const names = [...(opts.names ?? []), ...(b.details.tableName ? [b.details.tableName] : [])];
   const r = await readReply(model, text, requestSummary(b), { ...opts, names });
-  return { event: toReplyEvent(b, messageId, r.reply, now), by: r.by };
+  return { event: toReplyEvent(b, messageId, r.reply, now), by: r.by, ...(r.unread ? { unread: true as const } : {}), ...(r.forDesk ? { forDesk: true as const } : {}) };
 }

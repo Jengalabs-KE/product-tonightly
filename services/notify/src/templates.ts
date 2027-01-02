@@ -285,6 +285,10 @@ const RENDER: Record<string, Renderer> = {
       case "desk_declined": return fit("Not confirmed", `${venue} can't take you. Try another time or place.`, url);
       case "desk_expired": return fit("Not confirmed in time", `${venue} didn't confirm the table. Call them, or walk in.`, url);
       case "desk_expired_yes": return fit("Check your table", `${venue} replied yes, but our desk did not confirm it in time, so we let the table go. Still want it? Call them before you go.`, url);
+      // The note that lets the table go has not gone: the venue may still expect them.
+      case "desk_expired_yes_not_told": return fit("Check your table", `${venue} replied yes, but our desk did not confirm it in time. Nothing is booked, and they have not been told yet. Still want it? Call them before you go.`, url);
+      // It wrote back, and nobody has read it: it may be a yes, so not "didn't confirm".
+      case "desk_expired_unread": return fit("Check your table", `${venue} wrote back, but our desk could not check the answer in time. Nothing is booked. Call them, or walk in.`, url);
       case "desk_venue_stop": return fit("Not confirmed", `${venue} takes no messages from us, so nothing is booked. Call them, or pick another place.`, url);
       case "plan_moved_yes": return fit("Not booked", `${venue} said yes, but your plan changed after we asked. Nothing is booked. See the booking.`, url);
       case "plan_moved_reply": return fit("The venue replied", `${venue} replied, but your plan changed after we asked. Nothing is booked. See the booking.`, url);

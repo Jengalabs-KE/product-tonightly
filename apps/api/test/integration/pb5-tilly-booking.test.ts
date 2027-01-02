@@ -364,18 +364,23 @@ describe("the live reply reader and hosts that have not passed (PF30)", () => {
     expect(replyModel()).toBe(replyModel());
   });
 
-  it("asks the venue for YES or NO instead of losing a reply it cannot read, and calls no host", async () => {
+  it("keeps a reply it cannot read as unread, asks the desk, sends nothing back, and calls no host", async () => {
     liveReaderWithNoPassedHost();
     const fetched = vi.spyOn(globalThis, "fetch");
     const c = await lockedPlan(env);
     const d = await draft(c, await demoVenue("unsure"));
     await send(c, d);
-    expect((await runUntil(c, d.id, "clarifying")).state).toBe("clarifying");
-    const [first] = await env.admin.sql<{ parsedAnswer: string }[]>`select parsed_answer from public.booking_messages
-      where booking_id = ${d.id} and direction = 'inbound' order by created_at limit 1`;
-    expect(first!.parsedAnswer).toBe("unclear");
-    // The venue's plain "Yes confirmed" is read by the rules.
-    expect((await runUntil(c, d.id, "confirmed")).state).toBe("confirmed");
+    const inbound = async () => (await env.admin.sql<{ parsedAnswer: string | null }[]>`select parsed_answer from public.booking_messages
+      where booking_id = ${d.id} and direction = 'inbound'`).map((m) => m.parsedAnswer);
+    const outbound = async () => (await env.admin.sql`select 1 from public.booking_messages where booking_id = ${d.id} and direction = 'outbound'`).length;
+    for (let i = 0; i < 8 && !(await inbound()).length; i++) await fireNext(d.id);
+    // Nobody has read it: it may be a stop, so it is not "unclear", and the venue is not written to.
+    expect(await inbound()).toEqual([null]);
+    expect(await outbound()).toBe(1);
+    expect(await env.admin.sql`select 1 from public.booking_handoffs where booking_id = ${d.id} and asked_at is not null`).toHaveLength(1);
+    for (let i = 0; i < 4; i++) await fireNext(d.id);
+    expect(await inbound()).toEqual([null]);
+    expect(await outbound()).toBe(1);
     expect(fetched).not.toHaveBeenCalled();
   });
 });

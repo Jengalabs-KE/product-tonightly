@@ -22,6 +22,7 @@ import { venueVerdicts } from "../../../lib/venue-guard";
 import { alertChange } from "../../plans/night";
 import type { BookingHandoff } from "@tonightly/contracts";
 import { askDeskFor, handoffView, tellOrganiser } from "../handoff";
+import { venueWord } from "./venue-word";
 import { asksForTable, KEPT, movedLine, planMoved, type PlanMoved } from "./plan-moved";
 import { tillyBooking as TB, providerFromEnv, withRedaction, type ModelProvider } from "../../ask/agents";
 
@@ -88,7 +89,8 @@ export async function loadAgentBooking(tx: Tx, planId: string, bookingId: string
 export async function settleIfMovedElsewhere(tx: Tx, row: AgentRow): Promise<AgentRow> {
   if (row.state === row.agentMemory.state) return row;
   await tx`update public.job_timers set fired_at = now(), result = 'cancelled', updated_at = now()
-            where target_id = ${row.id} and kind in ('booking_agent', 'demo_venue_delivery') and fired_at is null`;
+            where target_id = ${row.id} and kind in ('booking_agent', 'demo_venue_delivery') and fired_at is null
+              and not (kind = 'demo_venue_delivery' and coalesce(payload ->> 'held', '') = 'true')`; // words that wait to be read count for the venue, not for this booking
   const memory = { ...row.agentMemory, state: row.state, timers: [] };
   await tx`update public.bookings set agent_memory = ${tx.json(memory as never)} where id = ${row.id}`;
   return { ...row, agentMemory: memory as Machine };
@@ -131,10 +133,14 @@ export interface RunOptions {
   freshApprovalId?: string;
 }
 
-/** The send context of 8.1 for a demo venue: opted in while it is still on the demo list, and the staff pauses as they are now. */
+/**
+ * The send context of 8.1 for a demo venue, read right before each message: opted in while it is still on the demo list,
+ * the venue's own stop, and the staff pauses. Words of the venue that nobody has read yet may be a stop: they pause it.
+ */
 async function demoFacts(tx: Tx, placeId: string): Promise<{ venue: TB.VenueOptIn; pauses: TB.Pauses }> {
   const [d] = await tx<{ n: number }[]>`select count(*)::int as n from public.demo_venues where place_id = ${placeId}`;
-  return { venue: { exists: (d?.n ?? 0) > 0, optedOut: false, paused: false }, pauses: await pausesOn(tx, "booking", { placeId }) };
+  const word = await venueWord(tx, placeId);
+  return { venue: { exists: (d?.n ?? 0) > 0, optedOut: word.stopped, paused: word.unread }, pauses: await pausesOn(tx, "booking", { placeId }) };
 }
 
 async function scriptOf(tx: Tx, placeId: string): Promise<TB.DemoScript | null> {
@@ -183,6 +189,8 @@ export interface RunResult {
  */
 async function holdBack(tx: Tx, row: AgentRow, event: TB.BookingEvent, opts: RunOptions): Promise<RunResult | null> {
   const m = row.agentMemory;
+  // The note that says the table is not needed asks for nothing: it goes because the plan moved.
+  if (event.type === "timer_fired" && TB.isNoteTimer(m, m.timers.find((t) => t.id === event.timerId))) return null;
   if (!asksForTable(m, event)) return null;
   const without = (outcome: "ignored" | "refused", reason: string, r = row): RunResult =>
     ({ row: r, first: { outcome, booking: r.agentMemory, actions: [], reason }, steps: [] });
@@ -236,17 +244,26 @@ export async function deskHasOne(tx: Tx, planId: string, exceptId: string | null
   return Boolean(r);
 }
 
+/** The machine knows a stop said in its own request. One said in another group's request, or a START since, is told to it here. */
+async function withVenueStop(tx: Tx, row: AgentRow): Promise<AgentRow> {
+  const word = await venueWord(tx, row.placeId);
+  const venueOptedOut = word.stopped || (row.agentMemory.venueOptedOut && !word.freed);
+  return venueOptedOut === row.agentMemory.venueOptedOut ? row : { ...row, agentMemory: { ...row.agentMemory, venueOptedOut } };
+}
+
 /**
  * Runs one event and everything it sets off, in the caller's transaction. The row must have been
  * loaded `for update`. Returns the row as it now is, and the first step's outcome.
  */
-export async function runAgentEvent(tx: Tx, row: AgentRow, event: TB.BookingEvent, opts: RunOptions): Promise<RunResult> {
+export async function runAgentEvent(tx: Tx, loaded: AgentRow, event: TB.BookingEvent, opts: RunOptions): Promise<RunResult> {
+  const row = await withVenueStop(tx, loaded);
   const held = await holdBack(tx, row, event, opts);
   if (held) return held;
   const now = opts.now ?? new Date();
   let version = row.stateVersion;
   const script = await scriptOf(tx, row.placeId);
   const startState = row.state;
+  const promised = TB.noteWaiting(row.agentMemory);
 
   const ports: TB.ExecutorPorts = {
     sendFacts: (b) => demoFacts(tx, b.details.placeId),
@@ -296,6 +313,7 @@ export async function runAgentEvent(tx: Tx, row: AgentRow, event: TB.BookingEven
                  values ('booking_agent', ${b.organiserId}, 'send', 'bookings', ${b.id}, ${a.approvalId}, 'refused', ${a.reason.slice(0, 200)})`;
         return;
       }
+      if (a.type === "notify_organiser" && a.notice === "venue_not_told" && promised) await tellNotTold(tx, row);
       const detail: Record<string, unknown> = { action: a.type, demo: true };
       if (a.type === "notify_organiser") Object.assign(detail, { notice: a.notice, options: a.options });
       if (a.type === "hand_to_desk" || a.type === "replan" || a.type === "offer_self_route" || a.type === "flag_venue_ops") detail.reason = a.reason.slice(0, 160);
@@ -336,6 +354,19 @@ export async function runAgentEvent(tx: Tx, row: AgentRow, event: TB.BookingEven
   return { row: (await reload(tx, row.id))!, first: result.first, steps: result.steps };
 }
 
+/**
+ * The booking said "we tell them as soon as we can", and the note will not go: the organiser gets "Booking changed", which
+ * opens the booking, where the words are. Not when the plan has a newer booking: that one would open, and it has not changed.
+ */
+async function tellNotTold(tx: Tx, row: AgentRow): Promise<void> {
+  await tx`insert into public.notifications (user_id, type, payload)
+    select p.organiser_id, 'plan_changed', jsonb_build_object('planId', p.id, 'change', 'booking', 'bookingState', ${row.state}::text)
+      from public.plans p
+     where p.id = ${row.planId} and p.organiser_id is not null and p.status not in ('cancelled', 'expired', 'happened')
+       and not exists (select 1 from public.bookings o join public.bookings b on b.id = ${row.id}
+                        where o.plan_id = p.id and o.id <> b.id and o.created_at >= b.created_at)`;
+}
+
 /** The plan follows its booking: booking while the venue has it, booked when confirmed, back to locked when it ends. */
 async function syncPlan(tx: Tx, planId: string, from: string, to: string, by: string | null): Promise<void> {
   const [p] = await tx<{ status: string }[]>`select status from public.plans where id = ${planId} for update`;
@@ -367,22 +398,43 @@ export function approvalDetailsFor(m: Machine): { booking_send: TB.ApprovalDetai
   };
 }
 
-/** A request that waits for the sending hours while staff have paused booking: the pause's line, or null. */
+/** A request that waits for the sending hours while staff have paused booking, or while words of the venue wait to be read: the pause's line, or null. */
 async function heldByPause(tx: Tx, row: AgentRow): Promise<string | null> {
   if (row.state !== "approved" || !row.agentMemory.timers.some((t) => t.kind === "queued_send")) return null;
   const p = await pausesOn(tx, "booking", { placeId: row.placeId });
-  return anyPause(p) ? bookingOffLine(p) : null;
+  if (anyPause(p)) return bookingOffLine(p);
+  return (await venueWord(tx, row.placeId)).unread ? bookingOffLine({ ...p, venue: true }) : null;
 }
 
 /** The booking as one person sees it, with any hand-off (desk or new organiser). */
 export async function presentBooking(tx: Tx, row: AgentRow, isOrganiser: boolean) {
-  return bookingOut(row, isOrganiser, await handoffView(tx, row, isOrganiser), await movedLine(tx, row, isOrganiser), await heldByPause(tx, row));
+  return bookingOut(row, isOrganiser, await handoffView(tx, row, isOrganiser), await movedLine(tx, row, isOrganiser), await heldByPause(tx, row), await wroteForScreen(tx, row));
 }
 
-export function bookingOut(row: AgentRow, isOrganiser: boolean, handoff: BookingHandoff | null = null, moved: Awaited<ReturnType<typeof movedLine>> = null, held: string | null = null) {
+/** The same, for the screen. A venue that wrote and was not read before the end still wrote, also when its words are read later. After the desk's own yes only later words count. */
+async function wroteForScreen(tx: Tx, row: AgentRow): Promise<boolean> {
+  const { confirmed, venueAnswered } = row.agentMemory;
+  const ended = row.state === "expired" && !venueAnswered;
+  const deskYes = row.state === "confirmed" && confirmed?.by === "human" ? confirmed.at : null;
+  if (!ended && !deskYes) return venueWrote(tx, row.id);
+  const [w] = await tx`select 1 from public.booking_messages where booking_id = ${row.id} and direction = 'inbound'
+                          and (${ended} or (parsed_answer is null and created_at > ${deskYes ?? new Date().toISOString()}::timestamptz)) limit 1`;
+  return Boolean(w);
+}
+
+/** Whether the venue wrote something in this request that nobody has read, or that waits to be acted on. The desk was asked. */
+export async function venueWrote(tx: Tx, bookingId: string): Promise<boolean> {
+  const [w] = await tx`select 1 where exists (select 1 from public.booking_messages
+                         where booking_id = ${bookingId} and direction = 'inbound' and parsed_answer is null)
+      or exists (select 1 from public.job_timers where target_id = ${bookingId} and kind = 'demo_venue_delivery' and fired_at is null
+                   and payload -> 'held' = 'true')`;
+  return Boolean(w);
+}
+
+export function bookingOut(row: AgentRow, isOrganiser: boolean, handoff: BookingHandoff | null = null, moved: Awaited<ReturnType<typeof movedLine>> = null, held: string | null = null, wrote = false) {
   // Moved by another module and not yet settled: show the row's state, not the machine's.
   const m = row.state === row.agentMemory.state ? row.agentMemory : ({ ...row.agentMemory, state: row.state, timers: [] } as Machine);
-  let status = TB.bookingStatus(m);
+  let status = TB.bookingStatus(m, { wrote });
   if (held) status = { ...status, headline: "Your request has not gone out yet", detail: `${held} If it is back on in time, your request goes then.`, actions: ["call_yourself", ...status.actions] };
   // With the desk, the agent's buttons are off: the organiser can call it off, and when the desk has a
   // question they can call the venue.
@@ -411,7 +463,8 @@ export function bookingOut(row: AgentRow, isOrganiser: boolean, handoff: Booking
     demo: true as const,
     // Old screens show a counter-offer as one to answer; while the desk has it, or the plan moved, there is
     // nothing to tap. They also say "didn't reply" for `no_reply`, which a kept yes makes untrue.
-    state: ((withDesk || away) && row.state === "counter_offered") || away?.saidYes ? ("human_review" as const) : row.state,
+    // The same for "no answer yet" while an answer waits to be read.
+    state: ((withDesk || away) && row.state === "counter_offered") || away?.saidYes || (wrote && TB.AWAITS_ANSWER.includes(m.state)) ? ("human_review" as const) : row.state,
     code: row.code,
     slot: m.confirmed?.slot ?? m.details.slot,
     partySize: m.confirmed?.partySize ?? m.details.partySize,

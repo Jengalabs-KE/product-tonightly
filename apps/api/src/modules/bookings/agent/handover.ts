@@ -13,6 +13,7 @@ import type { Tx } from "../../../lib/db";
 import { tellOrganiser } from "../handoff";
 import { sameTable } from "./plan-moved";
 import { loadAgentBooking, runAgentEvent } from "./store";
+import { keepReadingAfterClose } from "./venue-word";
 
 /** States after which nothing more can happen at the venue. */
 export const OVER = ["declined", "expired", "withdrawn", "cancelled_by_user", "cancelled_by_venue", "venue_opted_out", "completed",
@@ -102,6 +103,7 @@ export async function bookingsLeftBehind(tx: Tx, planId: string): Promise<void> 
     const row = await loadAgentBooking(tx, planId, b.id, true);
     await runAgentEvent(tx, row, { type: "withdraw", reason: "plan_moved_on" }, { cause: "agent", by: null });
   }
+  await keepReadingAfterClose(tx, planId);
 }
 
 /**

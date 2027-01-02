@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { ModelProvider, ModelRequest } from '../model/provider.js';
 import { FAULTS, type Kind } from './reply-net.fixtures.js';
 import * as F from './reply-own.fixtures.js';
-import { readReply, readReplyByRules } from './reply.js';
+import { readReply } from './reply.js';
 import { createBooking, LIMITS } from './state-machine.js';
 import { bookingStatus } from './status.js';
 
@@ -85,8 +85,8 @@ describe('major 2: an everyday phrase that the cleaner takes out', () => {
 });
 
 describe('major 3: a reply that opens with "stop"', () => {
-  it.each(F.STOP_LATER)('%s %j is a stop at once, by the rules', (_lang, text) => {
-    expect(readReplyByRules(text)?.kind).toBe('stop');
+  it.each(F.STOP_LATER)('%s %j is a stop or unread, also when the reader sees no stop', async (_lang, text, _stop, kind) => {
+    expect(['stop', 'unread']).toContain(await read(reader(kind), text));
   });
   it.each(F.HARMLESS_STOP_FIRST)('%s %j is %s', async (_lang, text, kind) => {
     expect(await read(reader(kind), text)).toBe(kind);

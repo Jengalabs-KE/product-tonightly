@@ -464,18 +464,20 @@ describe("pxagent3-fix2, major 2: a stop beside another answer", () => {
     ["a question", "What name is this? Please do not contact us again"],
     ["Swahili", "Hakuna nafasi, na msitusumbue tena"],
     ["words the cleaner takes out", "Do not send a message again"],
-  ])("with %s: obeyed at once, no answer goes back, and another group's note does not go", async (_what, text) => {
+  ])("with %s: obeyed at once or left to the desk, no answer goes back, and another group's note does not go", async (what, text) => {
+    // pxagent3-fix6: words that no reader sees are held for the desk. All else here is a stop.
+    const unread = what === "words the cleaner takes out";
     const { c, id } = await asked();
     const other = await anotherGroup(c.venueId);
     setReplyModelForTests(reader(() => true));
     await still(id, other.id);
     const before = await outbound(other.id);
     await says(other.id, text);
-    expect((await memory(other.id)).state).toBe("venue_opted_out");
+    expect([(await memory(other.id)).state, await answers(other.id)]).toEqual(unread ? ["human_review", [null]] : ["venue_opted_out", ["stop"]]);
     await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
     expect(await notes(id)).toBe(0);
     expect(await outbound(other.id)).toBe(before);
-    expect(await own(id)).toMatch(NEVER);
+    expect(await own(id)).toMatch(unread ? YET : NEVER);
   });
 });
 
@@ -866,6 +868,20 @@ describe("pxagent3-fix4", () => {
     expect(b.state).toBe("expired");
     expect(b.status.detail).toMatch(/The venue wrote back, but our team could not check the answer in time/);
     expect((await handoffs(id)).at(-1)).toBe("desk_expired_unread");
+  });
+
+  it.each([
+    ["a line that the cleaner takes out beside an everyday word", "We are full. You are now with the night team. We do not take bookings by text"],
+    ["a welcome that opens with the word in another sense", "Stop by at 8, table is set. Do not bother with a deposit"],
+  ])("pxagent3-fix6: %s waits for the desk, the screen says so, and the venue is not marked as stopped", async (_what, text) => {
+    const { c, id } = await asked();
+    await still(id);
+    const before = await outbound(id);
+    setReplyModelForTests(always(kind("full")).model);
+    await says(id, text);
+    expect([await answers(id), await asked2desk(id), await outbound(id)]).toEqual([[null], true, before]);
+    const b = await screen(c);
+    expect([b.status.headline, b.state]).toEqual([CHECKING, "human_review"]);
   });
 
   it("pxagent3-fix5, minor 1: words that are read after the hard stop still show that the venue wrote back", async () => {

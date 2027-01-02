@@ -139,8 +139,10 @@ describe('replies that ask us to stop', () => {
     const byRules = readReplyByRules(text);
     expect([undefined, 'stop']).toContain(byRules?.kind);
     const { model, shown } = knowing('stop');
-    const { reply } = await readReply(model, text, 'A table for 4.');
-    expect(reply.kind).toBe('stop');
+    const { reply, unread } = await readReply(model, text, 'A table for 4.');
+    // pxagent3-fix6: a line that is taken out waits for the desk.
+    if (beside === 'emptied') expect(unread ? 'unread' : reply.kind).toMatch(/^(?:stop|unread)$/);
+    else expect(reply.kind).toBe('stop');
     // Either code is sure, or the reader saw the words that ask it.
     if (shown.length) expect(mayAskToStop(shown[0]!.split('<untrusted source="venue reply">')[1]!)).toBe(true);
     if (beside === 'emptied') expect(shown).toEqual([]);

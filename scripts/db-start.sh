@@ -10,7 +10,8 @@ PROJECT_ID=tonightly
 NET="supabase_network_${PROJECT_ID}"
 OPT=com.docker.network.bridge.host_binding_ipv4
 
-current=$(docker network inspect "$NET" --format "{{index .Options \"$OPT\"}}" 2>/dev/null || echo missing)
+# Some versions print an empty line for a network that is not there, so its answer counts only when the command works.
+current=$(docker network inspect "$NET" --format "{{index .Options \"$OPT\"}}" 2>/dev/null) || current=missing
 if [ "$current" != "127.0.0.1" ]; then
   if [ "$current" != "missing" ]; then
     echo "Network $NET exists without the localhost bind; recreating it."

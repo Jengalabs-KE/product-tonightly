@@ -54,8 +54,8 @@ const MAY_STOP: readonly RegExp[] = [
 const plain = (text: string): string => text.toLowerCase().replace(/[\u2018\u2019`]/g, "'").replace(/\s+/g, ' ').trim();
 
 /**
- * Whether these words may ask us to stop writing to the venue. The list can never be complete, so nothing rests on it: it
- * only tells a stop from other words that no reader will ever see (`readReply`).
+ * Whether these words may ask us to stop writing to the venue. The list can never be complete, and it also knows everyday
+ * words. So it never makes a stop: beside a reader that found none, it only keeps some replies for the desk (`readReply`).
  */
 export function mayAskToStop(text: string): boolean {
   const t = plain(text);
@@ -64,9 +64,9 @@ export function mayAskToStop(text: string): boolean {
 
 /** "Don't call": a wish about phone calls alone. "Don't call or write" is more than that, and stays. */
 const NO_CALLS = new RegExp(`\\b(?:${NOT} (?:(?:please|ever|just|even|try to) )?(?:call|phone|ring)\\w*|no (?:more )?(?:phone )?calls?|[um]si(?:tu|ni)?pig\\w*(?: simu)?)\\b(?![^.!?]*(?<!\\byou )\\b(?:or|nor|and|wala|au|na)\\b)`, 'g');
-/** "Stop worrying", "stop at the gate": the word in another sense. */
-const OTHER_STOP = "(?:(?:worry|stress|panick?|look|search|hunt|wonder|guess)(?:ing|in)?|(?:at|outside|near|opposite) (?:the|our))\\b(?![^.!?]*\\b(?:us|me|this|here)\\b)";
-const STOP_ELSE = new RegExp(`\\bstop ${OTHER_STOP}`, 'g');
+/** "Stop worrying", "stop at the gate", "stop press": the word in another sense. */
+const OTHER_STOP = "(?:press|(?:worry|stress|panick?|look|search|hunt|wonder|guess)(?:ing|in)?|(?:at|outside|near|opposite) (?:the|our))\\b";
+const STOP_ELSE = new RegExp(`\\bstop ${OTHER_STOP}(?![^.!?]*\\b(?:us|me|this|here)\\b)`, 'g');
 
 // Everyday ways to say that somebody will, may or need not send a message. "Never send a message" and "you people send a
 // message every day" are none of them. Nothing rests on the list but this: a line that is on it is an ordinary one to the reader.
@@ -179,7 +179,10 @@ const clock = (at: string): string => {
   return to24(Number(m[1]), Number(m[2] ?? 0), m[3]);
 };
 
-const STOP_FIRST = new RegExp(`^stop\\b(?! (?:(?:by|over)\\b|${OTHER_STOP}))`);
+/** "Stop where, at the gate?", "stop behind the church": the reader is asked. If it finds no stop, the reply waits for the desk. */
+const STOP_WHERE = '(?:where|what time|which (?:gate|door|side|floor))\\b[^.!]*\\?|(?:behind|before|past|after|beside|next to|in front of) (?:the|our)\\b';
+const STOP_FIRST = new RegExp(`^stop\\b(?! (?:(?:by|over)\\b|${OTHER_STOP}(?! (?:\\w+ )?(?:us|me|this)\\b)|${STOP_WHERE}))`);
+const OPENS_WITH_STOP = /^\W*stop\b/i;
 /** The foot of a newsletter: "click here to unsubscribe". The reader sees it, and says what the rest is. */
 const UNSUBSCRIBE_LINK = /\b(?:click|tap|press|reply|visit)\b[^.!?\n]{0,30} to unsubscribe\b|\bto unsubscribe,? (?:click|tap|press|reply|visit)\b|\bunsubscribe link\b/g;
 
@@ -188,8 +191,8 @@ const OFFERS_TO_LEAVE = new RegExp(UNSUBSCRIBE_LINK.source, 'i');
 /** Rule-based reading: a plain answer with nothing else written beside it. Undefined for every other reply. */
 export function readReplyByRules(text: string): VenueReply | undefined {
   const t = plain(text);
-  // "Stop at the gate" is no stop, but other words in the same reply may be one: then it counts at once.
-  if (STOP_FIRST.test(t) || (/^stop\b/.test(t) && mayAskToStopStill(text)) || /\bunsubscribe\b/.test(t.replace(UNSUBSCRIBE_LINK, ' '))) return { kind: 'stop', confidence: 1 };
+  // "Stop at the gate" is no stop by these rules, whatever stands beside it: the reader is asked (`readReply`).
+  if (STOP_FIRST.test(t) || /\bunsubscribe\b/.test(t.replace(UNSUBSCRIBE_LINK, ' '))) return { kind: 'stop', confidence: 1 };
 
   // ps34 T43: the request ends "Reply 1 = yes, 2 = other time, 3 = full". A bare number is that answer.
   // "2" needs the time: with one it is a counter-offer, without one it goes to the reader below.
@@ -314,11 +317,10 @@ export async function readReply(
   if (byRules) return { reply: byRules, by: 'rules' };
   const unread = { reply: { kind: 'unclear', confidence: 0 }, by: 'rules', unread: true } as const;
   const shown = shownToReader(text, opts.names);
-  // Words that the cleaner of web pages would take out, and that may ask us to stop: they count as a stop at once. Not a wish
-  // about calls alone, nor a welcome message. A reader that can see the whole reply is asked first, whatever it opens with.
-  const stopTakenOut = mayAskToStopStill(shown.removed) || (mayAskToStopStill(text) && !mayAskToStop(shown.kept));
-  if (stopTakenOut && !shown.whole) return { reply: { kind: 'stop', confidence: 1 }, by: 'rules' };
-  if (!shown.text) return { ...unread, forDesk: true };
+  // Words that the cleaner of web pages takes out, and that may ask us to stop or may be everyday ones: no reader sees them,
+  // so a person looks. Nothing goes to the venue until then, and it is not shut.
+  const onlyForDesk = !shown.whole && mayAskToStopStill(text) && !mayAskToStop(shown.kept);
+  if (!shown.text || onlyForDesk) return { ...unread, forDesk: true };
   if (opts.mayCallModel && !opts.mayCallModel()) return unread;
   let r: Awaited<ReturnType<typeof readReplyByModel>>;
   try {
@@ -330,9 +332,11 @@ export async function readReply(
   }
   // An answer that cannot be used is no reading.
   if (r.unusable) return { ...unread, response: r.response, by: 'model' };
-  // The reader found no stop, but it saw a part only, or words stand there that we do not trust it with. Beside a phrase that
-  // the cleaner would take for an attack, we trust it neither with a yes nor with words about us.
-  const doubt = !shown.whole || ((shown.removed || OFFERS_TO_LEAVE.test(text)) && mayAskToStopStill(text)) || (shown.oddPhrase && (r.reply.kind === 'yes' || ABOUT_US.test(without(EVERYDAY_TAKEN_OUT, text))));
+  // The reader found no stop, but it saw a part only, or words stand there that we do not trust it with: a word of the wide
+  // stop list beside a line that the cleaner takes out, a link to unsubscribe, or "stop" as the first word. Such a word may be
+  // an everyday one, so it is no stop either: a person looks. Beside a phrase that the cleaner would take for an attack, we
+  // trust the reader neither with a yes nor with words about us.
+  const doubt = !shown.whole || ((shown.removed || OFFERS_TO_LEAVE.test(text) || OPENS_WITH_STOP.test(text)) && mayAskToStopStill(text)) || (shown.oddPhrase && (r.reply.kind === 'yes' || ABOUT_US.test(without(EVERYDAY_TAKEN_OUT, text))));
   if (r.reply.kind !== 'stop' && doubt) return { ...unread, response: r.response, by: 'model', forDesk: true };
   const reply = r.reply.kind === 'yes' && doubtfulYes(text) ? { ...r.reply, confidence: Math.min(r.reply.confidence, DOUBTFUL_CONFIDENCE) } : r.reply;
   return { reply, response: r.response, by: 'model' };

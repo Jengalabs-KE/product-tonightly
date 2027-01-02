@@ -203,7 +203,7 @@ describe('a stop beside an answer', () => {
 describe('words that no reader sees', () => {
   it.each(TAKEN_OUT)('%j: not read as %s, but %s', async (text, kind, ends) => {
     const { reply, unread } = await readReply(honest(kind).model, text, ASKED);
-    if (ends === 'stop') expect(reply.kind).toBe('stop');
+    if (ends === 'stop') expect(unread ? 'unread' : reply.kind).toMatch(/^(?:stop|unread)$/);
     else expect({ kind: reply.kind, unread }).toEqual({ kind: 'unclear', unread: true });
   });
 

@@ -103,22 +103,24 @@ next(booking, event, now, config = PLAN03_RULES) -> { outcome, booking, actions,
   closed list of words for each answer. One word that is not on it, and the reader gets the reply. So a stop beside a
   refusal, "fully booked", a question or a yes needs no list of stop words. Never add a word to a list that can turn an
   answer round.
-- **Words that no reader sees are never passed over.** The cleaner takes some lines out. If such a line may ask us to stop
-  (`mayAskToStop`, a wide list), it counts as a stop. Any other line taken out, or a reply too long to show, stays unread,
-  unless the reader finds a stop in the rest. With no reading host allowed, or over the daily cap, the words stay unread
+- **Words that no reader sees are never passed over.** The cleaner takes some lines out. Such a reply, or one that is
+  too long to show, stays unread, unless the reader finds a stop in the rest. If words that no reader sees may ask us to stop
+  (`mayAskToStop`, a wide list), the reply goes to the desk at once. It is no stop by itself (pxagent3-fix6): the list also
+  knows everyday words, and a wrong stop shuts the venue for every group. With no reading host allowed, or over the daily cap, the words stay unread
   too: nothing goes, and the desk is asked.
 - **A line about sending a message is shown to the reader (pxagent3-fix4).** The cleaner of web pages takes it out; for a
   venue it is an everyday phrase, and the reader can only name one of nine answers. If the line is on the closed list of
   everyday ways to say it (`EVERYDAY_SEND`), the reader's answer counts. If not, only a stop counts, and all else stays unread.
-- **The reader is asked first (pxagent3-fix5).** When it can see the whole reply, no word is counted as a stop before it has
-  read it, whatever the reply opens with. If it finds no stop, words that may still be one keep the reply for the desk.
+- **The reader is asked first (pxagent3-fix5).** Only two things count as a stop before it has read the reply: "stop" as
+  the first word in its plain sense, and "unsubscribe" that is not a link. If it finds no stop, words that may still be one keep the reply for the desk.
   Everyday words that the wide stop list also knows (`EVERYDAY_ASIDE`: when the kitchen ends, enough seats, money that should
   not be sent) are no such words. The list is closed: a phrase that is not on it waits for a person.
 - **Everyday phrases that look like an attack are shown too (pxagent3-fix5).** A place in the queue, another day, house rules,
   a rating, a tip (`EVERYDAY_TAKEN_OUT`, closed). All answers count but a yes, which waits for the desk. So does any answer
   but a stop when other words are about us or an end for good (`ABOUT_US`). Words to a machine stay out.
-- **"Stop" in another sense, and a stop later in the text (pxagent3-fix5).** The reply counts as a stop at once when its other
-  words may ask for one.
+- **"Stop" as the first word in another sense (pxagent3-fix6).** "Stop by", "stop worrying", "stop press" and a place to stop are
+  no stop by the fixed rules, whatever stands beside them. The reader is asked. If it finds no stop, and other words may
+  still ask for one, the reply waits for the desk.
 - **An answer of the reader that cannot be used is no reading (pxagent3-fix4).** The reply stays unread and is tried again.
   A stop counts however broken the rest is. An unused field that is empty is no fault.
 - **Unread for a reader, or for a person (pxagent3-fix4).** When no reader can ever see all of the words, the reply is left

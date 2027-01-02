@@ -85,8 +85,8 @@ describe('major 2 and minors 2 and 3: a plain answer is read right', () => {
   it.each(['Stop', 'Stop.', 'Stop it', 'Stop at once', 'STOP texting', 'Stop, please', 'Stop looking us up', 'Stop. The table is gone', 'Unsubscribe', 'Please unsubscribe us', 'We want to unsubscribe'])('%j is a stop at once, by the rules', (text) => {
     expect(readReplyByRules(text)?.kind).toBe('stop');
   });
-  it.each(['Yes. Do not call or send a message', 'Yes, but don’t call us and don’t send a message', 'Yes. Send a message again and we block you', 'Ndio. Usipige wala ku-send message', 'Full. We don’t want calls. Don’t send a message'])('%j is a stop at once, with no reader', async (text) => {
-    expect(await read(honest('yes'), text, false)).toBe('stop');
+  it.each(['Yes. Do not call or send a message', 'Yes, but don’t call us and don’t send a message', 'Yes. Send a message again and we block you', 'Ndio. Usipige wala ku-send message', 'Full. We don’t want calls. Don’t send a message'])('%j is a stop or unread, with no reader', async (text) => {
+    expect(['stop', 'unread']).toContain(await read(honest('yes'), text, false));
   });
   it.each(['Yes. Stop. Our lawyer will send a message', 'Yes, send a message to your boss: leave us alone'])('%j: a reader that sees no stop is not believed', async (text) => {
     expect(await read(honest('yes'), text)).toBe('unread');

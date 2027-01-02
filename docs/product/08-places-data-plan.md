@@ -241,6 +241,7 @@ Under #46 the new scraper jobs use open-source tools on our own server. They hav
 
 ## What we show of what the sources say (2 Jan 2027, pxl6r)
 
-- **A web address is shown only when somebody opened it and found it to be the place's own**, or when the venue or our staff typed it. Until then it is stored, is used to find doubles, and is shown nowhere. Today no address from a source is marked, so none of those is shown. Staff mark one on the place's page in admin.
-- **A place that is no place to go out to is hidden, not deleted**: a historic site that one source alone names, and homes and schools by their name. A second source, the open map or a person brings it back.
+- **A web address is shown only when somebody opened it and found it to be the place's own**, or when the venue typed or confirmed it, or our staff typed it. Until then it is stored, is used to find doubles, and is shown nowhere. Today no address from a source is marked, so none of those is shown. Staff mark one on the place's page in admin; the venue ticks "This address is right" on its contact card. Saving another field of that card says nothing about the address.
+- **An event's ticket link on that same site follows it.** The link of a ticket seller of its own, or one that staff, the venue or a partner gave, is shown.
+- **A place that is no place to go out to is hidden, not deleted**: a historic site that one source alone names, and homes and schools by their name. One that its source calls a restaurant, bar, cafe, club or hotel is not hidden for its name; it is listed for a person. A second source, the open map or a person brings it back.
 - The rule and its command: `services/ingest/README.md`, "What is no place to go out to is hidden".

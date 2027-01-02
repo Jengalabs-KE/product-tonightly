@@ -145,7 +145,7 @@ select set_eq(
         'take_listed',
         -- pxl6r: the place page asks which web address may be shown; the lists and the map whether the reader's rule hid
         -- a place. Both answer about what anybody may see.
-        'place_website_shown', 'place_rule_hidden'],
+        'place_website_shown', 'event_link_may_show', 'event_ticket_shown', 'place_rule_hidden'],
   'the app roles can call only the map reads and the yes/no policy helpers');
 select ok(not has_function_privilege('authenticated', 'private.delete_account(uuid, boolean)', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.purge_source(uuid, uuid)', 'EXECUTE')

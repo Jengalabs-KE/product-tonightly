@@ -432,7 +432,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       label: string | null; confidence: number | null; checkedAt: Date; lastChecked: Date | null;
     }[]>`
       select e.id, e.title, e.category, e.subcategories, e.place_id, coalesce(p.name, e.venue_text) as venue, a.name as area,
-             e.starts_at, e.ends_at, e.price_from_minor, e.ticket_url, greatest(e.age_limit, p.age_limit) as age_limit, e.status, e.label,
+             e.starts_at, e.ends_at, e.price_from_minor, private.event_ticket_shown(e.id) as ticket_url, greatest(e.age_limit, p.age_limit) as age_limit, e.status, e.label,
              e.confidence, coalesce(e.last_checked, e.last_seen) as checked_at, e.last_checked
         from public.events e left join public.places p on p.id = e.place_id left join public.areas a on a.id = p.area_id
        where e.id = any(${ids}::uuid[]) and private.event_is_live(e.id)

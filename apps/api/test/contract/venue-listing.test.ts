@@ -216,6 +216,61 @@ describe("the venue's answer is a source that wins", () => {
   });
 });
 
+describe("saving the contact card says nothing about the fields that were not changed (pxl6r)", () => {
+  const ways = { phone: "+254000100001", whatsapp: "+254000100007", website: "https://Open.example/", instagram: "openhall" } as const;
+  type Way = keyof typeof ways;
+  async function place() {
+    const id = await openDataPlace();
+    await env.admin.sql`update public.places set phone = '+254 000 100 001', whatsapp = ${ways.whatsapp}, website = 'https://open.example', instagram = '@OpenHall' where id = ${id}`;
+    const owner = await signIn(env);
+    await claimFor(id, owner.userId);
+    return { id, owner };
+  }
+  const venues = async (id: string) =>
+    (await env.admin.sql<{ field: string }[]>`
+      select v.field from public.place_field_values v join public.sources s on s.id = v.source_id where v.place_id = ${id} and s.key = 'venue' order by 1`).map((r) => r.field);
+  const onPage = async (id: string) => (await env.admin.sql<{ url: string | null }[]>`select private.place_website_shown(${id}) as url`)[0]!.url;
+
+  it.each(["phone", "whatsapp", "website", "instagram"] as Way[])("an older page sends all four: only %s, the one that changed, becomes the venue's", async (way) => {
+    const { id, owner } = await place();
+    const typed = { phone: "+254000100010", whatsapp: "+254000100010", website: "https://own.example/", instagram: "ownhall" }[way];
+    const l = (await patch(owner, id, { ...ways, [way]: typed })).body.listing!;
+    expect(await venues(id)).toEqual([way]);
+    for (const f of Object.keys(ways) as Way[]) expect([f, l.sources[f]?.kind]).toEqual([f, f === way ? "venue" : "open"]);
+    expect(l.fields[way]).toBe(typed);
+    expect(await onPage(id)).toBe(way === "website" ? "https://own.example/" : null);
+    expect(l.websiteOnPage).toBe(way === "website");
+    // The sources keep their word on the rest: a reload changes it as before.
+    if (way !== "phone") {
+      await env.admin.sql`update public.places set phone = '+254000100011' where id = ${id}`;
+      expect((await placeRow(id)).phone).toBe("+254000100011");
+    }
+  });
+
+  it("all four as they are: nothing is written and the page is not marked as checked", async () => {
+    const { id, owner } = await place();
+    const before = await placeRow(id);
+    const a = await patch(owner, id, { ...ways });
+    expect(a.status).toBe(200);
+    expect(await venues(id)).toEqual([]);
+    expect((await placeRow(id)).lastVerified).toEqual(before.lastVerified);
+    expect(a.body.listing!.websiteOnPage).toBe(false);
+  });
+
+  it("the venue confirms an address without typing it: it is the venue's, and on the page; saving again keeps it so", async () => {
+    const { id, owner } = await place();
+    const l = (await confirm(owner, id, ["website"])).body.listing!;
+    expect([l.websiteOnPage, l.sources.website?.kind, await onPage(id)]).toEqual([true, "venue", "https://open.example"]);
+    expect(await venues(id)).toEqual(["website"]);
+    await patch(owner, id, { ...ways, website: "https://open.example", phone: "+254000100012" });
+    expect(await onPage(id)).toBe("https://open.example");
+    expect(await venues(id)).toEqual(["phone", "website"]);
+    // Cleared: the source's word again, and off the page.
+    const cleared = (await patch(owner, id, { website: null })).body.listing!;
+    expect([cleared.fields.website, cleared.websiteOnPage]).toEqual(["https://open.example", false]);
+  });
+});
+
 describe("a listing that is not live stays so", () => {
   it("hidden and removed listings cannot be edited or confirmed back to life", async () => {
     for (const state of ["hidden", "removed"] as const) {

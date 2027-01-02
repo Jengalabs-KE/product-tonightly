@@ -196,7 +196,7 @@ export const placeHandlers: Handlers = {
       description: string | null; ticketUrl: string | null; performers: string[];
       ageLimit: number | null; dressCode: string | null; cityId: string | null; timeZone: string;
     })[]>`
-      select ${EVENT_CARD(tx)}, e.description, e.ticket_url, e.performers,
+      select ${EVENT_CARD(tx)}, e.description, private.event_ticket_shown(e.id) as ticket_url, e.performers,
              e.age_limit, e.dress_code, e.city_id, e.time_zone
         from public.events e where e.id = ${params.eventId}`);
     if (!e) throw notFound("That event isn't listed.");

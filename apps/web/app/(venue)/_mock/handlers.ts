@@ -117,6 +117,7 @@ function listingOf(rec: PlaceRecord, role: T.StaffRole, now: number): T.Listing 
     photos: rec.photos,
     tagOptions: TAG_OPTIONS,
     lastVerified: rec.lastVerified,
+    websiteOnPage: rec.sources.website?.kind === "venue",
     stale: staleFields(rec, now),
     menu: { items: items.length, confirmed: items.filter((i) => i.allergensConfirmed).length, updatedAt: rec.menu?.updatedAt ?? null },
   };

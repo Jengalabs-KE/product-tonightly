@@ -4,7 +4,9 @@
  * opens and says its name. Made-up places only.
  */
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { inflateRawSync } from "node:zlib";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { withShownRequests } from "../../src/modules/privacy/routes";
 import { caller, nairobi, ownWebsite, seedEvent, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
 let env: TestEnv;
@@ -17,6 +19,18 @@ const IP = "203.0.113.61";
 const SITE = "https://unchecked.example/home";
 const tap = (path: string) => env.app.request(path, { headers: { "x-forwarded-for": IP } });
 const source = (id: string, url: string) => env.admin.sql`update public.places set website = ${url} where id = ${id}`;
+
+/** All the text of a zip's files (local headers, as our writer makes them). */
+function unzipped(buf: Buffer): string {
+  let at = 0, out = "";
+  while (buf.readUInt32LE(at) === 0x04034b50) {
+    const size = buf.readUInt32LE(at + 18), from = at + 30 + buf.readUInt16LE(at + 26) + buf.readUInt16LE(at + 28);
+    const raw = buf.subarray(from, from + size);
+    out += buf.readUInt16LE(at + 8) === 8 ? inflateRawSync(raw).toString() : raw.toString();
+    at = from + size;
+  }
+  return out;
+}
 
 describe("a web address nobody checked", () => {
   it("is not on the place page; staff's mark shows it, and a new address takes the mark away", async () => {
@@ -90,6 +104,90 @@ describe("a web address nobody checked", () => {
     expect(byWord.places.map((p) => p.id)).not.toContain(id);
     const found = await caller(env).client.call("search", { query: { q: row!.name } });
     expect(JSON.stringify([places, byWord, found])).not.toContain("unchecked.example");
+  });
+});
+
+describe("an event's ticket link on that same site", () => {
+  // One event a link: each test has a site and links of its own.
+  let HOST = "", HOME = "", TICKET = "", SELLER = "";
+  beforeEach(() => {
+    HOST = `hall-${randomUUID().slice(0, 8)}.example`;
+    HOME = `https://www.${HOST}/home`;
+    TICKET = `https://${HOST}/tickets/1`;
+    SELLER = `https://seller.example/e/${randomUUID()}`;
+  });
+  const ticket = (id: string, url: string) => env.admin.sql`update public.events set ticket_url = ${url} where id = ${id}`;
+  const gigAt = async (url: string) => {
+    const [place] = await seedPlaces(env, 1);
+    const gig = await seedEvent(env, place!);
+    await source(place!, HOME);
+    await ticket(gig, url);
+    return { place: place!, gig };
+  };
+
+  it("is not on the event page and no link-out until somebody checks the address; a seller's own link stays", async () => {
+    const { place, gig } = await gigAt(TICKET);
+    const shown = async (id: string) => (await caller(env).client.call("getEvent", { params: { eventId: id } })).event.ticketUrl;
+    const out = async (id: string) => (await tap(`/out/event/${id}/ticket`)).headers.get("location");
+    expect(await shown(gig)).toBeNull();
+    expect(await out(gig)).toBeNull();
+    await ownWebsite(env, place, HOME);
+    expect(await shown(gig)).toBe(TICKET);
+    expect(await out(gig)).toContain(TICKET);
+
+    const sold = await gigAt(SELLER);
+    expect(await shown(sold.gig)).toBe(SELLER);
+    expect(await out(sold.gig)).toContain(SELLER);
+  });
+
+  it("is not in a plan's card, and goes from a plan that was saved with one; the download gives the plan the same way", async () => {
+    const org = await signIn(env);
+    const { place, gig } = await gigAt(TICKET);
+    await ownWebsite(env, place, HOME);
+    const sold = await gigAt(SELLER);
+    const t = tomorrowEvening();
+    const { plan } = await org.client.call("createPlan", {
+      body: { occasion: "birthday", mode: "open", request: { planDate: t.planDate, window: t.proposedWindow, headCount: 2, cards: [{ placeId: place }, { eventId: gig }, { eventId: sold.gig }] } },
+    });
+    const links = (p: { request?: { cards: { sources: { label: string; url: string }[] }[] } | null }) => p.request!.cards.map((c) => c.sources[0]!);
+    expect(links(plan).map((s) => s.url)).toEqual([HOME, TICKET, SELLER]);
+    // Nobody vouches for the address any more, as in a plan from before this rule.
+    await env.admin.sql`delete from public.place_website_checks where place_id = ${place}`;
+    const again = (await org.client.call("getPlan", { params: { planId: plan.id } })).plan;
+    expect(links(again).map((s) => s.url)).toEqual([`/places/${place}`, `/events/${gig}`, SELLER]);
+    expect(links(again)[1]!.label).toBe("Plansy listing");
+
+    const doc = await env.deps.db.service(org.userId, async (tx) => {
+      const [row] = await tx<{ doc: Record<string, unknown> }[]>`select private.export_user_data(${org.userId}) as doc`;
+      return { kept: row!.doc, given: await withShownRequests(tx, row!.doc) };
+    });
+    expect(JSON.stringify(doc.kept)).toContain(HOST); // as it is stored
+    expect(JSON.stringify(doc.given)).not.toContain(HOST);
+    const mine = (doc.given as { tables: Record<string, { id?: string; settings?: { request?: unknown } }[]> }).tables["plans.organiser_id"]!.find((p) => p.id === plan.id)!;
+    expect(mine.settings!.request).toEqual(again.request);
+    expect({ ...doc.given, tables: null }).toEqual({ ...doc.kept, tables: null }); // nothing else changes
+    const res = await org.raw("GET", "/me/data-export");
+    expect(res.status).toBe(200);
+    expect(unzipped(Buffer.from(await res.arrayBuffer()))).not.toContain(HOST);
+
+    const made = await org.client.call("createPlan", {
+      body: { occasion: "birthday", request: { planDate: t.planDate, window: t.proposedWindow, headCount: 2, cards: [{ eventId: gig }] } },
+    });
+    expect(links(made.plan)[0]!.url).toBe(`/events/${gig}`);
+  });
+
+  it("is in no feed card and no credit link; the credit's name stands", async () => {
+    const { place, gig } = await gigAt(TICKET);
+    await env.admin.sql`
+      insert into public.event_sources (event_id, source_id, url, evidence)
+      select ${gig}, id, ${`https://${HOST}/whats-on`}, '{"credit": "via Made Up Hall"}' from public.sources where key = 'osm'`;
+    await env.admin.sql`update public.sources set paused = false where key = 'osm'`;
+    const read = async () => (await caller(env).client.call("getEvent", { params: { eventId: gig } })).event.source;
+    expect(await read()).toEqual({ name: "Made Up Hall", url: null });
+    const card = async () => JSON.stringify(await env.admin.sql`select ranking.search(null, ${env.admin.sql.json({ city: "nairobi", kinds: ["event"], q: "gig", limit: 50 })}) as r`);
+    expect(await card()).not.toContain(HOST);
+    await ownWebsite(env, place, HOME);
+    expect(await read()).toEqual({ name: "Made Up Hall", url: `https://${HOST}/whats-on` });
   });
 });
 

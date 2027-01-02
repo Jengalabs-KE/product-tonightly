@@ -120,11 +120,26 @@ export async function stillShowable(deps: Deps, a: FinderAnswer): Promise<Finder
     for (const r of await deps.db.service(null, (tx) => tx<{ id: string; website: string | null }[]>`
       select x.id, private.place_website_shown(x.id) as website from unnest(${linked}::uuid[]) as x(id)`)) sites.set(r.id, r.website);
   }
+  // The same for a saved event's links out: one on its place's unchecked web site is not given any more.
+  const isOut = (url: unknown): url is string => typeof url === "string" && /^https?:/i.test(url);
+  const linksOf = (o: FinderOption): string[] => [...o.sources.map((s) => s.url), ...(o.actions ?? []).map((x) => ("url" in x ? x.url : undefined))].filter(isOut);
+  const outLinks = opts.flatMap((o) => (o.origin === "database" && live.has(o.refId) ? linksOf(o).map((url) => ({ id: o.refId, url })) : []));
+  const refused = new Set<string>();
+  if (outLinks.length) {
+    for (const r of await deps.db.service(null, (tx) => tx<{ id: string; url: string }[]>`
+      select x.id, x.url from jsonb_to_recordset(${tx.json(outLinks as never)}::jsonb) as x(id uuid, url text)
+       where exists (select 1 from public.events e where e.id = x.id) and not private.event_link_may_show(x.id, x.url)`)) refused.add(`${r.id} ${r.url}`);
+  }
+  const withoutRefused = (o: FinderOption): FinderOption => {
+    if (!linksOf(o).some((url) => refused.has(`${o.refId} ${url}`))) return o;
+    const ok = (url: unknown) => !isOut(url) || !refused.has(`${o.refId} ${url}`);
+    return { ...o, sources: o.sources.filter((s) => ok(s.url)), actions: (o.actions ?? []).filter((x) => !("url" in x) || ok(x.url)) };
+  };
   const now = new Date();
   const keep: FinderOption[] = [];
   for (const o of opts) {
     if (o.origin === "database") {
-      if (live.has(o.refId)) keep.push({ ...o, sources: o.sources.filter((s) => s.label !== THEIR_WEBSITE || s.url === sites.get(o.refId)) });
+      if (live.has(o.refId)) keep.push(withoutRefused({ ...o, sources: o.sources.filter((s) => s.label !== THEIR_WEBSITE || s.url === sites.get(o.refId)) }));
       continue;
     }
     let ok = true;

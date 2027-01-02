@@ -159,6 +159,8 @@ export type Listing = {
   tagOptions: Array<{ slug: string; label: string; group: string }>;
   /** Reset by every edit and every "still right" (the freshness date on the public page). */
   lastVerified: IsoTime | null;
+  /** False while nobody has checked the website: guests don't see it yet. Missing from an older API. */
+  websiteOnPage?: boolean;
   /** Fields that have gone past their check interval (hours 30 days, status 60, menu 90). */
   stale: ListingFieldName[];
   menu: { items: number; confirmed: number; updatedAt: IsoTime | null };

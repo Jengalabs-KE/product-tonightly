@@ -254,3 +254,29 @@ export function specialsOf(hours: unknown, today: string): PageSpecial[] {
     .map((d) => ({ date: d.date, ranges: (Array.isArray(d.ranges) ? d.ranges : []).map(rangeText).filter((r): r is string => r !== null), note: typeof d.note === "string" ? d.note : null }))
     .sort((a, b) => a.date.localeCompare(b.date));
 }
+
+/** The ways to reach the venue: one card on its page, and an older page sends all four with every save. */
+export const CONTACT_FIELDS = ["phone", "whatsapp", "website", "instagram"] as const satisfies readonly ListingFieldName[];
+
+/** One way to write a contact value, so the same number or address in another spelling counts as the same. */
+function sameForm(f: (typeof CONTACT_FIELDS)[number], v: unknown): string | null {
+  const t = typeof v === "string" ? v.trim() : "";
+  if (!t) return null;
+  if (f === "instagram") return t.replace(/^@+/, "").toLowerCase();
+  if (f !== "website") return t.replace(/[\s().-]/g, "");
+  return t.replace(/^https?:\/\/[^/?#]+/i, (host) => host.toLowerCase()).replace(/\/+$/, "");
+}
+
+/**
+ * Takes out each contact field that says what the page says already on another source's word. Saving a card is no
+ * word about a field the person did not change: it becomes the venue's only when the venue changes or confirms it.
+ */
+export function onlyChangedContacts(
+  values: Map<ListingFieldName, unknown | null>, shownNow: (f: ListingFieldName) => unknown, venuesOwn: (f: ListingFieldName) => boolean,
+): Map<ListingFieldName, unknown | null> {
+  const out = new Map(values);
+  for (const f of CONTACT_FIELDS) {
+    if (out.has(f) && !venuesOwn(f) && sameForm(f, out.get(f)) === sameForm(f, shownNow(f))) out.delete(f);
+  }
+  return out;
+}

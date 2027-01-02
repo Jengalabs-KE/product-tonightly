@@ -97,6 +97,8 @@ export const Listing = z.object({
   photos: z.array(Photo),
   tagOptions: z.array(z.object({ slug: z.string(), label: z.string(), group: z.string() })),
   lastVerified: IsoTime.nullable(),
+  /** False while nobody has checked the website: the public page leaves it out until the venue confirms it. */
+  websiteOnPage: z.boolean(),
   stale: z.array(z.enum(LISTING_FIELDS)),
   menu: z.object({ items: z.number().int(), confirmed: z.number().int(), updatedAt: IsoTime.nullable() }),
 });

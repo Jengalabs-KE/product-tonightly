@@ -11,6 +11,8 @@
  *   winners into `places`. The b08_18 capture trigger keeps the venue's answer on top through any
  *   later bulk reload. `places.hours` is built from the winning week plus the special days (the
  *   `special_days` row; the venue's dates replace other sources' dates), not copied from one row.
+ *   A phone, WhatsApp, website or Instagram that says what the page says already on another source's
+ *   word is not written: saving the card is no word about it. Confirming it (or changing it) is.
  * - When not: a listing that is hidden, removed or a candidate (a takedown, a purge, a curator's
  *   hold), or closed for good, is not changed from here; an edit never sets a listing live. While
  *   the `venue` source is paused or opted out, nothing is written.
@@ -19,7 +21,7 @@ import type { Deps } from "../../deps";
 import { iso, type Tx } from "../../lib/db";
 import { ApiError, bad, forbidden } from "../../lib/errors";
 import { LISTING_FIELDS, type Listing, type ListingFieldName, type UpdateListingBody } from "./contract";
-import { checkListing, cityDate, FIELD_MAP, fieldSourceOf, isEmpty, specialsOf, staleFields, STORED_FIELDS, storedValues, VENUE_SOURCE_KEY, weekOf, fieldOfStored } from "./rules";
+import { checkListing, cityDate, FIELD_MAP, fieldSourceOf, isEmpty, onlyChangedContacts, specialsOf, staleFields, STORED_FIELDS, storedValues, VENUE_SOURCE_KEY, weekOf, fieldOfStored } from "./rules";
 
 const NOT_YOURS = "This page is for the venue's owner or manager. Claim the venue first.";
 
@@ -137,6 +139,7 @@ export async function readListing(tx: Tx, placeId: string, role: Role, now: Date
       from (select id, updated_at from public.menus where place_id = ${placeId} order by fetched_at desc limit 1) m
       left join public.menu_items i on i.menu_id = m.id
      group by m.id, m.updated_at`;
+  const [site] = await tx<{ shown: boolean }[]>`select private.place_website_shown(${placeId}::uuid) is not null as shown`;
 
   return {
     placeId: p.id,
@@ -152,6 +155,7 @@ export async function readListing(tx: Tx, placeId: string, role: Role, now: Date
     photos: [], // photos are another row's work (routes.ts: addVenuePhotos is pending)
     tagOptions: await tagOptions(tx),
     lastVerified: iso(p.lastVerified),
+    websiteOnPage: site?.shown ?? false,
     stale: staleFields(at, fields.hours !== null, now.getTime()),
     menu: { items: menu?.items ?? 0, confirmed: menu?.confirmed ?? 0, updatedAt: iso(menu?.updatedAt ?? null) },
   };
@@ -194,7 +198,9 @@ export async function updateListing(deps: Deps, placeId: string, userId: string,
       throw bad(issues[0]!.message, issues);
     }
     const edit: UpdateListingBody = checked.edit;
-    const values = storedValues(edit);
+    const cur = await currentValues(tx, placeId);
+    const values = onlyChangedContacts(storedValues(edit), (f) => p.columns[FIELD_MAP[f].field], (f) => cur.get(FIELD_MAP[f].field)?.sourceId === src.id);
+    if (values.size === 0) return readListing(tx, placeId, role, now); // nothing new was said
     const wasClosed = p.status === "closed_temporarily";
     await writeVenueValues(tx, p, src, values);
     if (edit.status === "closed_temporarily" && !wasClosed) {

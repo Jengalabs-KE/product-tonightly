@@ -70,7 +70,8 @@ const DaysQuery = z.coerce.number().int().min(1).max(90).default(30);
 
 /**
  * Reads live places and events as a signed-out visitor, so hidden listings are never linked to. A web address
- * nobody opened and found to be the place's own is no address: there is no link-out to it.
+ * nobody opened and found to be the place's own is no address: there is no link-out to it, and none to an event's
+ * ticket link on that same site.
  */
 export function dbLinkoutRecords(deps: Deps): LinkoutRecords {
   return {
@@ -86,7 +87,7 @@ export function dbLinkoutRecords(deps: Deps): LinkoutRecords {
         return { subject, website: p.website, ticketUrl: null, location: loc(p.lat, p.lng), timeZone: p.timeZone ?? DEFAULT_ZONE };
       }
       const [e] = await deps.db.asAnon((tx) => tx<{ ticketUrl: string | null; timeZone: string | null; website: string | null; lat: number | null; lng: number | null }[]>`
-        select e.ticket_url, e.time_zone, private.place_website_shown(p.id) as website,
+        select private.event_ticket_shown(e.id) as ticket_url, e.time_zone, private.place_website_shown(p.id) as website,
                extensions.st_y(coalesce(p.location, e.venue_location)::extensions.geometry) as lat,
                extensions.st_x(coalesce(p.location, e.venue_location)::extensions.geometry) as lng
           from public.events e left join public.places p on p.id = e.place_id

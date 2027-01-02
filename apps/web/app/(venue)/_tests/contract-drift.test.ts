@@ -101,7 +101,7 @@ describe("the listing (ps2010) matches the API's venue contract", () => {
         placeId: U, name: "Saffron Yard", category: "food", subcategory: null, address: null, areaName: "Westlands", currency: "KES", role: "owner",
         fields: { ...fields, phone: "0712345678", instagram: "saffronyard" },
         sources: { hours: { kind: "venue", label: "You", at: T }, website: { kind: "open", label: "OpenStreetMap", at: T } },
-        photos: [], tagOptions: [{ slug: "rooftop", label: "Rooftop", group: "setting" }], lastVerified: T, stale: ["status"],
+        photos: [], tagOptions: [{ slug: "rooftop", label: "Rooftop", group: "setting" }], lastVerified: T, websiteOnPage: false, stale: ["status"],
         menu: { items: 0, confirmed: 0, updatedAt: null },
       },
     };

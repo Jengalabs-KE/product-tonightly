@@ -7,7 +7,7 @@ import { CostMeter, type DailyReport } from './cost/meter.js';
 import { ContactLinks, type FlowContext } from './flows/context.js';
 import * as notify from './flows/notify.js';
 import { handleUserMessage } from './flows/user.js';
-import { bookingDeliveryFailed, bookingTick, type BookingRequestInput, decideCounter, handleVenueMessage, registerStoppedVenue, registerVenueOptIn, requestBooking, type VenueOptInInput, venueOptOut } from './flows/venue.js';
+import { bookingDeliveryFailed, bookingTick, type BookingRequestInput, closeAtNumber, decideCounter, handleVenueMessage, registerStoppedVenue, registerVenueOptIn, requestBooking, stopVenues, type VenueOptInInput, venueOptOut } from './flows/venue.js';
 import { type ConsentKind, ConsentLog } from './privacy/consent.js';
 import { memberRefFor, type PhoneHash, PhoneHasher } from './privacy/hash.js';
 import { OptOutList } from './privacy/optout.js';
@@ -15,11 +15,11 @@ import { normalisePhone } from './privacy/redact.js';
 import { forgetContact, sweepRetention } from './privacy/retention.js';
 import { EncryptedContactVault } from './privacy/vault.js';
 import { SendRateLimiter } from './send/rate-limit.js';
-import { Sender, type SendKeyStore } from './send/sender.js';
+import { Sender, type SenderDeps, type SendKeyStore } from './send/sender.js';
 import { StatusTracker } from './send/status.js';
 import { FetchTransport, type GraphTransport } from './send/transport.js';
 import { type Line, ServiceWindows } from './send/windows.js';
-import { classify, classifyText } from './flows/scope-guard.js';
+import { asksToStop, classify } from './flows/scope-guard.js';
 import { copy, NOTICE_VERSIONS } from './templates/copy.js';
 import type { TemplateName } from './templates/catalogue.js';
 import { type Change, cloneSnapshot, diffSnapshots, emptySnapshot, type Snapshot } from './store/snapshot.js';
@@ -51,8 +51,19 @@ export interface GatewayDeps {
   sendKeys?: SendKeyStore;
   /** Only these templates may go out (the ones Meta approved). Missing: all catalogue templates. */
   templateApproved?: (name: TemplateName) => boolean;
+  /** A person's own setting in the app, asked before every message to them (send/sender.ts). */
+  personSaysNo?: SenderDeps['personSaysNo'];
+  /** A no that was given and is not carried out yet (Sender). The host reads its queue. */
+  noWaits?: SenderDeps['noWaits'];
   onBudgetAlert?: (level: 'warn' | 'over' | 'hard_stop', report: DailyReport) => void;
   random?: () => number;
+}
+
+/** Why and since when a number is forgotten. `reason` is what the proof of consent says about the yes that ends. */
+export interface Forget {
+  stays?: boolean;
+  reason?: string;
+  at?: Date;
 }
 
 export interface WebhookResult {
@@ -102,6 +113,8 @@ export class Gateway {
       vault,
       optOut,
       consent,
+      ...(deps.personSaysNo ? { personSaysNo: deps.personSaysNo } : {}),
+      ...(deps.noWaits ? { noWaits: deps.noWaits } : {}),
       logger,
       allowedLinkHosts: linkHosts(cfg),
       ...(deps.random ? { random: deps.random } : {}),
@@ -200,12 +213,35 @@ export class Gateway {
   /** Is this message a STOP, read as `handleEvent` reads it? The host never makes a STOP wait behind other messages. */
   asksToStop(ev: InboundEvent): boolean {
     if (ev.kind !== 'message') return false;
-    const line = this.lineOf(ev.phoneNumberId);
-    if (!line) return false;
-    const asVenue = (line === 'venue' || !this.cfg.venuePhoneNumberId) && this.ctx.venues.byPhone(this.ctx.hasher.hash(ev.from));
-    if (asVenue) return ev.content.type === 'text' && classifyText(ev.content.text, { venue: true }).kind === 'stop';
-    const intent = classify(ev.content);
-    return intent.kind === 'stop' || (intent.kind === 'tap' && intent.payload.action === 'stop');
+    return this.lineOf(ev.phoneNumberId) !== null && asksToStop(ev.content, this.asVenue(ev));
+  }
+
+  /** Is this read as a venue's booking talk? */
+  private asVenue(ev: Extract<InboundEvent, { kind: 'message' }>): boolean {
+    return (this.lineOf(ev.phoneNumberId) === 'venue' || !this.cfg.venuePhoneNumberId) && this.ctx.venues.byPhone(this.ctx.hasher.hash(ev.from)) !== undefined;
+  }
+
+  /**
+   * A person sent this before we forgot their number, and it is read only now. It is about what is gone: acted on, a
+   * START or JOIN would start the number again. A STOP still holds (`stopNumber`). A venue's booking talk is its own.
+   * `gone`: when the host knows an account on this number to have gone, of which nothing was held here.
+   */
+  sentBeforeForgotten(ev: InboundEvent, gone: Date | null = null): boolean {
+    if (ev.kind !== 'message' || this.asVenue(ev)) return false;
+    return [this.ctx.consent.forgottenAt(this.ctx.hasher.hash(ev.from)), gone].some((at) => at && ev.at <= at);
+  }
+
+  /**
+   * A STOP whose words are gone before it could be handled (the host keeps a message for a short time only): it still
+   * holds, for this number and for the venue behind it. No answer goes out, there is nothing left to answer.
+   */
+  async stopNumber(who: PhoneHash, sentAt: Date): Promise<void> {
+    const c = this.ctx;
+    c.optOut.add(who, sentAt);
+    c.consent.withdrawAll(who, 'whatsapp_reply', NOTICE_VERSIONS.stop, c.clock.now());
+    const venue = c.venues.byPhone(who);
+    if (venue) await stopVenues(c, venue, sentAt);
+    await closeAtNumber(c, who);
   }
 
   /** Would this message lift a STOP? Only START does. */
@@ -240,15 +276,19 @@ export class Gateway {
     if (line === 'venue') {
       // The venue number takes booking talk only.
       if (venue) await handleVenueMessage(c, ev, venue);
-      else await this.venueLineOnly(ev, who);
+      else {
+        await this.venueLineOnly(ev, who);
+        if (intent.kind === 'stop') await closeAtNumber(c, who);
+      }
     } else if (venue && !twoNumbers) {
       await handleVenueMessage(c, ev, venue);
     } else {
       await handleUserMessage(c, ev, who);
       // A venue's number that sends STOP to the people number has said stop to us: its booking
       // requests stop too, its open requests close and Tilly is told.
-      if (venue && intent.kind === 'stop' && ev.content.type === 'text' && classifyText(ev.content.text, { venue: true }).kind === 'stop') {
-        await venueOptOut(c, venue, 'whatsapp_stop', ev.at);
+      if (asksToStop(ev.content, venue !== undefined && ev.content.type === 'text')) {
+        if (venue) await stopVenues(c, venue, ev.at);
+        await closeAtNumber(c, who);
       }
     }
     return true;
@@ -289,7 +329,7 @@ export class Gateway {
         // The venue wrote to us from its own number and agreed on the venue page: that is its own opt-in.
         // A code is not a START, though: a number that sent STOP gets nothing until it asks for it.
         const input: VenueOptInInput = { venueId: r.placeId, name: r.venueName, phone: normalisePhone(ev.from), method: 'venue_claim_flow', recordedBy: `claim:${r.claimId}`, evidenceRef: `venue_claims:${r.claimId}:terms:${r.termsVersion}` };
-        if (stopped) registerStoppedVenue(c, input);
+        if (stopped) await registerStoppedVenue(c, input);
         else registerVenueOptIn(c, input);
       }
       const optedIn = r.bookingOptIn && !stopped;
@@ -386,11 +426,16 @@ export class Gateway {
     return notify.sendTakePrompt(this.ctx, input.memberRef, input.placeName, input.takeLink);
   }
 
-  /** Data subject deletion request (account deleted in the app). */
-  async forgetPerson(memberRef: string): Promise<boolean> {
+  /**
+   * The number is forgotten: its account was deleted in the app, or it was silent for 12 months. Their yes goes first,
+   * so that a number that writes again later starts with none. `stays`: an account that stays has this number, so it
+   * keeps its yes and its link. A venue that takes booking requests on this number keeps it for those.
+   */
+  async forgetPerson(memberRef: string, why: Forget = {}): Promise<boolean> {
     const h = this.ctx.contacts.resolve(memberRef);
     if (!h) return false;
-    await forgetContact(this.ctx, h);
+    if (!why.stays) this.withdraw(h, why.reason ?? NOTICE_VERSIONS.accountDeleted);
+    await forgetContact(this.ctx, h, { keepNumber: this.ctx.venues.byPhone(h)?.optedIn === true, keepLinks: why.stays === true, ...(why.at ? { at: why.at } : {}) });
     return true;
   }
 
@@ -486,11 +531,15 @@ export class Gateway {
     const c = this.ctx;
     const h = c.contacts.resolve(memberRef);
     if (!h) return false;
-    const now = c.clock.now();
-    for (const kind of ['wa_plan_updates', 'wa_marketing'] as ConsentKind[]) {
-      if (c.consent.has(h, kind)) c.consent.record({ subject: h, kind, granted: false, source: 'app_settings', noticeVersion, at: now });
-    }
+    this.withdraw(h, noticeVersion);
     if (!memberRef.startsWith('wa:')) c.contacts.unlink(memberRef);
     return true;
+  }
+
+  private withdraw(h: PhoneHash, noticeVersion: string): void {
+    const { consent, clock } = this.ctx;
+    for (const kind of ['wa_plan_updates', 'wa_marketing'] as ConsentKind[]) {
+      if (consent.has(h, kind)) consent.record({ subject: h, kind, granted: false, source: 'app_settings', noticeVersion, at: clock.now() });
+    }
   }
 }

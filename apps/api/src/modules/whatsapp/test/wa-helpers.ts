@@ -123,6 +123,31 @@ export async function api(c: ReturnType<typeof caller>, method: string, path: st
   return { status: r.status, json: text ? JSON.parse(text) : null };
 }
 
+/** WhatsApp itself answers with an error to everything, while `run`. */
+export async function hostDown(e: WaEnv, run: () => Promise<void>): Promise<void> {
+  const request = e.graph.request;
+  e.graph.request = async () => ({ status: 500, json: { error: { message: "made-up outage", code: 131000, type: "OAuthException" } } });
+  try {
+    await run();
+  } finally {
+    e.graph.request = request;
+  }
+}
+
+/** Every unit of work does its work and its sends, and then can not be saved, while `run`. */
+export async function saveFails(e: WaEnv, run: () => Promise<void>): Promise<void> {
+  const rt = e.rt as unknown as { save: () => Promise<void> };
+  const save = rt.save;
+  rt.save = async () => {
+    throw new Error("the database is away");
+  };
+  try {
+    await run().catch(() => {});
+  } finally {
+    rt.save = save;
+  }
+}
+
 /** The time zone of the city the made-up places are in, as the database holds it. */
 export async function cityZone(env: TestEnv): Promise<string> {
   const [c] = await env.admin.sql<{ timeZone: string }[]>`select time_zone from public.cities where slug = 'nairobi'`;

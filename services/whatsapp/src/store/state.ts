@@ -1,4 +1,5 @@
 import type { PhoneHash } from '../privacy/hash.js';
+import type { OutboundMessage } from '../send/messages.js';
 import { compact, date, iso, type Snapshot } from './snapshot.js';
 
 /**
@@ -135,7 +136,9 @@ export class VenueDirectory {
   }
   byPhone(hash: PhoneHash): VenueRecord | undefined {
     const id = this.byHash.get(hash);
-    return id ? this.byId.get(id) : undefined;
+    const v = id ? this.byId.get(id) : undefined;
+    // Two venues can share a number: the one that is on speaks for it.
+    return v && !v.optedIn ? (this.all().find((x) => x.phoneHash === hash && x.optedIn) ?? v) : v;
   }
   isOptedIn(venueId: string): boolean {
     const v = this.byId.get(venueId);
@@ -235,6 +238,8 @@ export interface BookingRequest {
   asked: Record<string, number>;
   /** For each counter-offer message to the organiser: the time (ms) it offered. */
   offeredToOrganiser: Record<string, number>;
+  /** Messages to the venue that wait for another venue's "off" on the same number to be carried out. Sent in this order. */
+  later?: { msg: OutboundMessage; purpose: string; closing: boolean; asks?: number }[];
 }
 
 export class BookingStore {

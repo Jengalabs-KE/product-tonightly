@@ -4,6 +4,18 @@
 
 A place's web address is shown only when staff opened it and marked it as the place's own, or when the venue or staff typed it. None from the sources is marked today, so those are gone from the place page, the link-outs, plans and Tilly's answers. Historic sites that one source alone names, and homes and schools by their name, are hidden and not deleted; a second source or a person brings one back. Every load keeps the rule. For the places that are there already somebody runs one command, first as a dry run; it was not run on any server. One database step (20261224091100), before the API. What stays open stands in docs/OPEN-ITEMS.md. See `.handover/pxL6-r.md`.
 
+## 2 Jan 2027: a venue's no on WhatsApp also ends a request that is already open (pxwaoff2)
+
+A venue can move to another number while a request is open at the old one. Its no now ends that request, and nothing more goes for it, to no number. Three small findings beside it are mended; the part that needs a database step has its row in docs/OPEN-ITEMS.md. Its no now also holds when the worker starts anew before it is carried out, and a STOP from its new number counts while the move there still waits (pxwaoff2-fix6). That STOP holds only the venue that gave it, not another one on its old number, and neither staff's pause nor an older code undoes what the venue said last (pxwaoff2-fix7). WhatsApp is off and stays off. See `.handover/pxwaoff2-fix5.md`, `.handover/pxwaoff2-fix6.md` and `.handover/pxwaoff2-fix7.md`.
+
+## API tests that went red by chance (pxred1)
+
+Tests only, no product code. A test no longer goes red because a random id holds the digits it looks for, because other files left jobs waiting in front of its own, or because a party's limit went up and down inside one round of the random orders. See `.handover/pxred1.md` and `.review/pxred1-r2.md`.
+
+## API tests that went red by chance (pxred1)
+
+Tests only, no product code. A test no longer goes red because a random id holds the digits it looks for, or because other files left jobs waiting in front of its own. See `.handover/pxred1.md`.
+
 ## The small tests in tests/unit are in the normal run (pxunit1)
 
 `pnpm test` and `pnpm check` at the root take the folder tests/unit first, and fail when one of its tests fails. Two of them were red and nobody saw it: four storage keys with the old code name are allowed as written, and the list of files behind the store answers is brought up to date; no answer changed. The check on GitHub is not changed: the lines for it stand in `.handover/pxunit1.md`. See `.review/pxunit1-r1.md`.

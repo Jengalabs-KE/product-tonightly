@@ -32,7 +32,8 @@ founder's account and numbers: [GO-LIVE.md](GO-LIVE.md)).
   plain messages; a JOIN code must look like a code. The off-topic reply says how to STOP.
 - A venue's START undoes its own STOP, not booking requests switched off on the venue page. A venue
   that changes its number: the old number no longer answers for it. STOP on the venue number from
-  anyone is recorded; a venue's STOP on the people number also closes its booking requests.
+  anyone is recorded; a venue's STOP on the people number also closes its booking requests. A venue's no
+  closes its open requests at every number, and a STOP closes what is open at the number it came from.
 - The cost meter never cuts booking and plan-of-tonight messages, also at the hard stop (plan 03,
   section 7); B06 had cut every paid send at 150%.
 - A send repeated by a retried unit of work returns the message that already went out under its key,

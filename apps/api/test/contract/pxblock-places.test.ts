@@ -163,7 +163,7 @@ describe("a block and something that did not see it", () => {
     const jobs = await sql()<{ runAt: Date }[]>`select run_at from public.jobs where kind = 'blocks.settle' and payload ->> 'blockerId' = ${a.userId} order by run_at`;
     expect(jobs).toHaveLength(2);
     await sql()`insert into public.follows (follower_id, followed_id) values (${b.userId}, ${a.userId})`;
-    await sql()`update public.jobs set run_at = now() - interval '1 second' where kind = 'blocks.settle' and payload ->> 'blockerId' = ${a.userId}`;
+    await sql()`update public.jobs set run_at = now() - interval '1 second', priority = 0 where kind = 'blocks.settle' and payload ->> 'blockerId' = ${a.userId}`;
     await env.worker.tick();
     const follows = () => sql()`select 1 from public.follows where follower_id = ${b.userId} and followed_id = ${a.userId}`;
     expect(await follows()).toHaveLength(0);
@@ -573,6 +573,9 @@ describe("the line that says how a plan was decided", () => {
     for (const id of coin.ids) await vote(c, coin.planId, id);
     await sql()`update public.plans set deadline = now() - interval '20 minutes', settings = settings || '{"custom_deadline": true}'::jsonb where id = ${coin.planId}`;
     await sql()`update public.job_timers set due_at = now() - interval '1 minute' where target_id = ${coin.planId} and fired_at is null`;
+    // The timer's job goes first: the tick takes 50, and other files' jobs may be waiting.
+    await env.worker.sweepTimers();
+    await sql()`update public.jobs set priority = 0 where state = 'queued' and payload ->> 'planId' = ${coin.planId}`;
     await env.worker.tick();
     await block(m, org);
     const [a, b] = [(await lines(c, tie.planId)).page, (await lines(c, coin.planId)).page];

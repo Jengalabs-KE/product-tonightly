@@ -1,5 +1,8 @@
 import type { Tx } from "../../lib/db";
 import { lockConsent } from "../consents/switch";
+import { enqueueWhatsapp } from "./enqueue";
+import { accountsBehind, noOf, type Said, saidBefore } from "./person";
+import { claimOf, codeSaysYes, holdCodes } from "./waits";
 import { type Change, emptySnapshot, type Snapshot, type SnapshotKind } from "./lib";
 
 /**
@@ -109,6 +112,8 @@ export interface WriteContext {
   phoneOf(hash: string): string | undefined;
   /** The number (hash) a venue had when the gateway last loaded or saved it. */
   venueHashBefore(placeId: string): string | undefined;
+  /** The message this unit of work handles, if any: a yes in it may be older than a no in the app. */
+  said?: Said | null;
   /** Rows the gateway keeps that this database refuses (for example a venue id that is not a place). */
   skipped: string[];
 }
@@ -139,10 +144,13 @@ async function writeOne(tx: Tx, c: Change, w: WriteContext): Promise<void> {
       const windows = (v.windows ?? {}) as Record<string, string>;
       // B08's retention reads last_inbound_at (12 months of silence): the last time the number wrote
       // to us, which the 24-hour windows forget after a day. So it is the contact's last-seen time.
+      // A number that was silent for long and writes again belongs to the account that kept its link.
       const last = [String(v.lastSeen), ...Object.values(windows)].sort().at(-1)!;
       await tx`
-        insert into public.whatsapp_contacts (phone_hash, phone_enc, last_seen_at, windows, last_inbound_at, opted_out)
-        values (${c.key}, ${Buffer.from(String(v.sealed), "base64")}, ${String(v.lastSeen)}, ${tx.json(windows)}, ${last},
+        insert into public.whatsapp_contacts (phone_hash, user_id, phone_enc, last_seen_at, windows, last_inbound_at, opted_out)
+        values (${c.key}, (select u.id from public.whatsapp_member_links l join public.users u on u.id::text = l.member_ref
+                            where l.phone_hash = ${c.key} and u.deleted_at is null order by l.updated_at desc limit 1),
+                ${Buffer.from(String(v.sealed), "base64")}, ${String(v.lastSeen)}, ${tx.json(windows)}, ${last},
                 exists (select 1 from public.whatsapp_optouts where phone_hash = ${c.key}))
         on conflict (phone_hash) do update set phone_enc = excluded.phone_enc, last_seen_at = excluded.last_seen_at,
           windows = excluded.windows,
@@ -171,20 +179,23 @@ async function writeOne(tx: Tx, c: Change, w: WriteContext): Promise<void> {
         values (${c.key}, ${String(v.subject)}, ${String(v.kind)}, ${Boolean(v.granted)}, ${String(v.source)}, ${String(v.noticeVersion)},
                 ${String(v.at)}, ${(v.recordedBy as string | undefined) ?? null}, ${(v.evidenceRef as string | undefined) ?? null})
         on conflict (id) do nothing returning id`;
-      // A STOP or START on WhatsApp also shows in the account's consents (plan/02 section 4), when
-      // the number is linked to an account. App settings write that row themselves.
+      // A yes or a no on WhatsApp also shows in the account's consents (plan/02 section 4): the account whose
+      // number it is, linked by the app or not, so the app says what is true. App settings write that row themselves.
       const type = v.kind === "wa_plan_updates" ? "whatsapp_reminders" : v.kind === "wa_marketing" ? "marketing" : null;
       if (inserted.length && type && v.source === "whatsapp_reply") {
-        const people = await tx<{ userId: string }[]>`
-          select u.user_id
-            from (select user_id from public.whatsapp_contacts where phone_hash = ${String(v.subject)} and user_id is not null
-                  union
-                  select member_ref::uuid from public.whatsapp_member_links
-                   where phone_hash = ${String(v.subject)} and member_ref ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') u
-           where exists (select 1 from public.users x where x.id = u.user_id and x.deleted_at is null)
-           order by 1`;
+        const hash = String(v.subject);
+        const digits = w.phoneOf(hash);
+        const all = await accountsBehind(tx, hash, digits);
+        // A yes is only the yes of the account whose number it is now; a no counts for everyone it was linked to.
+        const people = v.granted && all.some((a) => a.owner) ? all.filter((a) => a.owner) : all;
+        for (const { userId } of people) await lockConsent(tx, userId, type);
+        const no = v.granted && w.said?.hash === hash ? await noOf(tx, hash, digits, type) : null;
+        if (no && saidBefore(w.said!.at, no)) {
+          // They wrote it before they turned it off in the app: the no stands, and the gateway's yes goes again.
+          await enqueueWhatsapp(tx, { name: type === "marketing" ? "marketing_off" : "contact_off", userId: no.userId, noticeVersion: no.wordingVersion });
+          return;
+        }
         for (const { userId } of people) {
-          await lockConsent(tx, userId, type);
           await tx`insert into public.consents (user_id, type, granted, wording_version, surface)
                    values (${userId}, ${type}, ${Boolean(v.granted)}, ${String(v.noticeVersion)}, 'whatsapp')`;
         }
@@ -217,25 +228,41 @@ async function writeOne(tx: Tx, c: Change, w: WriteContext): Promise<void> {
       // The number was changed in the table (venue page or staff) since the gateway last read it, and the
       // command that tells the gateway is still waiting. What the gateway holds is about the old number:
       // the row stays as it is, and the command brings the gateway to it.
-      const [row] = await tx<{ phoneHash: string | null }[]>`
-        select phone_hash from public.venue_messaging_optins where place_id = ${c.key} and channel = 'whatsapp' for update`;
-      if (row?.phoneHash && row.phoneHash !== v.phoneHash && row.phoneHash !== w.venueHashBefore(c.key)) return;
+      const hash = String(v.phoneHash);
+      const claimId = v.revokedBy === "page" ? null : claimOf(v.evidenceRef);
+      if (claimId) await holdCodes(tx, claimId, hash);
+      const [row] = await tx<{ phoneHash: string | null; offAt: Date | null; offReason: string | null }[]>`
+        select phone_hash, opted_out_at as off_at, off_reason from public.venue_messaging_optins where place_id = ${c.key} and channel = 'whatsapp' for update`;
+      if (row?.phoneHash && row.phoneHash !== hash && row.phoneHash !== w.venueHashBefore(c.key)) return;
+      // The page said on again while its off was being saved: the row stays, and the job of that yes brings the gateway to it.
+      if (row && !row.offAt && !v.optedIn && v.revokedBy === "page") return;
+      // A code moved the venue, and its page named another number while that was being saved: the page's yes is the newer one.
+      if (row?.phoneHash && !row.offAt && row.phoneHash !== hash && claimId && !(await codeSaysYes(tx, claimId, hash))) return;
       const how = HOW_TO_DB[String(v.method)] ?? "claim_flow";
-      const optedOutAt = v.optedIn ? null : ((v.revokedAt as string | undefined) ?? new Date().toISOString());
-      const offReason = v.optedIn ? null : v.revokedBy === "stop" ? "stop" : "page";
+      let optedOutAt = v.optedIn ? null : ((v.revokedAt as string | undefined) ?? new Date().toISOString());
+      let offReason = v.optedIn ? null : v.revokedBy === "stop" ? "stop" : "page";
+      let offStands = false;
+      if (row?.offAt) {
+        // Off by the page or a change of owner, perhaps this very moment and unknown to the gateway: neither a yes nor a
+        // STOP is written over it, and its job brings the gateway to it. Only a code that says yes since then undoes it.
+        const byPage = row.offReason === "page" || row.offReason === "handover";
+        const yes = byPage && claimId !== null && (await codeSaysYes(tx, claimId, hash));
+        offStands = byPage ? !yes : v.optedIn === true && new Date(row.offAt).getTime() > Date.parse(String(v.recordedAt));
+      } else if (!row && v.optedIn && claimId && !(await codeSaysYes(tx, claimId, hash))) {
+        // The first yes of a venue, and its page said off while the code was being handled: there was no row to say so in.
+        optedOutAt = new Date().toISOString();
+        offReason = "page";
+        await enqueueWhatsapp(tx, { name: "venue_optin", placeId: c.key });
+      }
       // The number follows the hash: a confirmed new booking number replaces the old one in the row.
-      const digits = w.phoneOf(String(v.phoneHash));
+      const digits = w.phoneOf(hash);
       const updated = await tx`
-        update public.venue_messaging_optins set phone_hash = ${String(v.phoneHash)}, opted_in_at = ${String(v.recordedAt)}, how = ${how},
+        update public.venue_messaging_optins set phone_hash = ${hash}, opted_in_at = ${String(v.recordedAt)}, how = ${how},
                whatsapp_number = coalesce(${digits ? `+${digits}` : null}, whatsapp_number),
-               off_reason = case when ${optedOutAt}::timestamptz is null and opted_out_at is not null and opted_out_at > ${String(v.recordedAt)}::timestamptz
-                                 then off_reason when ${offReason}::text = 'page' and off_reason = 'handover' then off_reason else ${offReason}::text end,
-               evidence_ref = ${(v.evidenceRef as string | undefined) ?? "none"}, recorded_by = ${String(v.recordedBy).slice(0, 80)},
-               -- The pause belongs to ops (the table); the gateway never writes it. An opt-out made on
-               -- the venue page after this record was made is never cleared from memory.
-               opted_out_at = case when ${optedOutAt}::timestamptz is null and opted_out_at is not null and opted_out_at > ${String(v.recordedAt)}::timestamptz
-                                   then opted_out_at else ${optedOutAt}::timestamptz end,
-               updated_at = now()
+               off_reason = case when ${offStands} then off_reason else ${offReason}::text end,
+               opted_out_at = case when ${offStands} then opted_out_at else ${optedOutAt}::timestamptz end,
+               -- The pause belongs to ops (the table); the gateway never writes it.
+               evidence_ref = ${(v.evidenceRef as string | undefined) ?? "none"}, recorded_by = ${String(v.recordedBy).slice(0, 80)}, updated_at = now()
          where place_id = ${c.key} and channel = 'whatsapp' returning id`;
       if (updated.length) return;
       const number = digits;

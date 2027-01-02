@@ -473,7 +473,8 @@ describe("pxagent3-fix2, major 2: a stop beside another answer", () => {
     await still(id, other.id);
     const before = await outbound(other.id);
     await says(other.id, text);
-    expect([(await memory(other.id)).state, await answers(other.id)]).toEqual(unread ? ["human_review", [null]] : ["venue_opted_out", ["stop"]]);
+    expect([(await memory(other.id)).state === "venue_opted_out", await answers(other.id)]).toEqual(unread ? [false, [null]] : [true, ["stop"]]);
+    if (unread) expect(await asked2desk(other.id)).toBe(true);
     await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
     expect(await notes(id)).toBe(0);
     expect(await outbound(other.id)).toBe(before);

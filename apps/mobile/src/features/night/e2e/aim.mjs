@@ -7,7 +7,7 @@
  * open. It must be that thing, or nothing. A way to help that did not move must answer at each of them. 999 and 112 must
  * answer wherever they stood before and stand now.
  * It asks each time too: is a word of the page in view? And when a way to help was in view before: is one now, or else
- * the page's first words?
+ * the page's first words? A way that new words push down and out of view, on a page that grows, is counted on its own.
  * Each moment runs in the window of a real phone (320 x 568, 393 x 852, 430 x 932), at the top of the page and scrolled
  * to its end, with normal and with double letters.
  *
@@ -59,7 +59,7 @@ function watcher({ delays, clock }) {
 
   const WAYS = /^(go-home-safe|act-(directions|ride|call|whatsapp)|going-home-ride-.+|trip-.+|call-999|call-112|contact-(whatsapp|sms)|home-ride-.+)$/;
   const ALL = '[role="button"],[role="radio"],[role="switch"],[role="checkbox"],[role="link"],a,button,input';
-  const A = (window.__aim = { step: "open", wrong: [], held: [], empty: [], gone: [], sights: 0, presses: 0, late: 0, moves: 0, quiet: 0 });
+  const A = (window.__aim = { step: "open", wrong: [], held: [], empty: [], gone: [], sights: 0, grown: 0, presses: 0, late: 0, moves: 0, quiet: 0 });
   const was = new Map();
   const moved = new Map();
   let due = [];
@@ -114,6 +114,9 @@ function watcher({ delays, clock }) {
   };
   /** A way to help was in view since the page was last scrolled. */
   let hadWay = false;
+  /** How high its words were then. */
+  let wasHigh = 0;
+  const high = () => document.querySelector('[data-testid="steady-words"]')?.getBoundingClientRect().height ?? 0;
   A.sight = () => { const w = A.words(); return { ways: waysIn(was), words: w?.count ?? 0, first: !!w?.first }; };
   const near = (a, b) => Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1 && Math.abs(a.w - b.w) <= 1 && Math.abs(a.h - b.h) <= 1;
   const look = (why) => {
@@ -146,14 +149,15 @@ function watcher({ delays, clock }) {
       return false;
     });
     const ways = waysIn(seen);
-    if (ways.length) hadWay = true;
+    if (ways.length) { hadWay = true; wasHigh = high(); }
     for (const s of sights.filter((x) => x.due <= now)) {
       const w = A.words();
       // No page is drawn yet.
       if (!w) continue;
       A.sights += 1;
       if (!w.count) A.empty.push(`${s.step}: no word in view after ${s.ms} ms`);
-      if (hadWay && !ways.length && !w.first) A.gone.push(`${s.step}: no way to help in view after ${s.ms} ms`);
+      if (hadWay && !ways.length && !w.first && high() > wasHigh + 1) A.grown += 1;
+      else if (hadWay && !ways.length && !w.first) A.gone.push(`${s.step}: no way to help in view after ${s.ms} ms`);
     }
     sights = sights.filter((x) => x.due > now);
     let change = why;
@@ -182,7 +186,7 @@ function watcher({ delays, clock }) {
     // Nobody aims in the same moment as they scroll.
     A.blind = true;
   };
-  A.over = () => { A.blind = false; hadWay = false; was.clear(); moved.clear(); look(false); due = []; sights = []; };
+  A.over = () => { A.blind = false; due = []; sights = []; hadWay = false; was.clear(); moved.clear(); look(false); due = []; sights = []; };
   A.boxes = () => [...was].map(([id, r]) => ({ id, ...r }));
   A.tops = () => Object.fromEntries([...was].filter(([id]) => WAYS.test(id)).map(([id, r]) => [id, Math.round(r.y)]));
   A.done = () => !due.length && performance.now() - A.quiet > 1200;
@@ -270,10 +274,10 @@ async function scene(browser, origin, { width, big, hour = 1, status = "happened
   // Letters at twice their size: the browser's own setting for it.
   if (big) await ctx.addInitScript(() => addEventListener("DOMContentLoaded", () => { const e = document.createElement("style"); e.textContent = "html{-webkit-text-size-adjust:200%!important;text-size-adjust:200%!important}"; document.head.appendChild(e); }));
   const url = `${origin}/plan/${plan.id}/${path}`;
-  const errs = { errors, wrong: [], held: [], empty: [], gone: [], sights: 0, presses: 0, late: 0, moves: 0 };
+  const errs = { errors, wrong: [], held: [], empty: [], gone: [], sights: 0, grown: 0, presses: 0, late: 0, moves: 0 };
   const take = async () => {
-    const a = await page.evaluate(() => ({ wrong: window.__aim.wrong, held: window.__aim.held, empty: window.__aim.empty, gone: window.__aim.gone, sights: window.__aim.sights, presses: window.__aim.presses, late: window.__aim.late, moves: window.__aim.moves }));
-    errs.wrong.push(...a.wrong); errs.held.push(...a.held); errs.empty.push(...a.empty); errs.gone.push(...a.gone); errs.sights += a.sights; errs.presses += a.presses; errs.late += a.late; errs.moves += a.moves;
+    const a = await page.evaluate(() => ({ wrong: window.__aim.wrong, held: window.__aim.held, empty: window.__aim.empty, gone: window.__aim.gone, sights: window.__aim.sights, grown: window.__aim.grown, presses: window.__aim.presses, late: window.__aim.late, moves: window.__aim.moves }));
+    errs.wrong.push(...a.wrong); errs.held.push(...a.held); errs.empty.push(...a.empty); errs.gone.push(...a.gone); errs.sights += a.sights; errs.grown += a.grown; errs.presses += a.presses; errs.late += a.late; errs.moves += a.moves;
   };
   let ended = false;
   const t = {
@@ -577,7 +581,7 @@ if (!existsSync(resolve(DIST, "index.html"))) throw new Error(`No web build at $
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const server = await startServer({ port: PORT, dist: DIST, getWorld: () => null });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? (existsSync("/opt/pw-browsers/chromium") ? "/opt/pw-browsers/chromium" : undefined) });
-const all = { wrong: 0, held: 0, empty: 0, gone: 0, sights: 0, presses: 0, late: 0, moves: 0, failed: 0 };
+const all = { wrong: 0, held: 0, empty: 0, gone: 0, sights: 0, grown: 0, presses: 0, late: 0, moves: 0, failed: 0 };
 const tops = {};
 const worker = async () => {
   for (let j = jobs.shift(); j; j = jobs.shift()) {
@@ -590,7 +594,7 @@ const worker = async () => {
       if (TOPS) tops[label] = await t.tops();
       if (SHOTS) await t.page.screenshot({ path: resolve(SHOTS, `${label.replace(/[^\w.-]+/g, "-")}.png`) });
       const r = await t.close();
-      all.presses += r.presses; all.sights += r.sights; all.late += r.late; all.moves += r.moves;
+      all.presses += r.presses; all.sights += r.sights; all.grown += r.grown; all.late += r.late; all.moves += r.moves;
       for (const k of ["wrong", "held", "empty", "gone"]) { const list = [...new Set(r[k])]; all[k] += r[k].length; if (list.length) console.log(`${k.toUpperCase().padEnd(5)} ${label}\n    ${list.slice(0, 8).join("\n    ")}${list.length > 8 ? `\n    and ${list.length - 8} more` : ""}`); }
       if (r.errors.length) { all.failed += 1; console.log(`PAGE ERROR ${label}: ${r.errors[0]}`); }
     } catch (e) {
@@ -611,5 +615,5 @@ try {
   await server.close();
 }
 if (TOPS) console.log(JSON.stringify(tops));
-else if (!process.argv.includes("--touch") && !process.argv.includes("--scroll")) console.log(`${all.presses} presses after ${all.moves} changes: ${all.wrong} open something else; ${all.held} on a way that did not move got no answer; ${all.failed} scenes failed; ${all.late} looks came too late to count\n${all.sights} times asked what is in view: ${all.empty} without a word; ${all.gone} without the way to help that was there`);
+else if (!process.argv.includes("--touch") && !process.argv.includes("--scroll")) console.log(`${all.presses} presses after ${all.moves} changes: ${all.wrong} open something else; ${all.held} on a way that did not move got no answer; ${all.failed} scenes failed; ${all.late} looks came too late to count\n${all.sights} times asked what is in view: ${all.empty} without a word; ${all.gone} without the way to help that was there; ${all.grown} where a page that grew pushed it down`);
 process.exit(touched || all.wrong || all.held || all.empty || all.gone || all.failed ? 1 : 0);

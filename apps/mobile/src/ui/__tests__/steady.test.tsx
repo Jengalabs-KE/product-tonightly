@@ -263,6 +263,24 @@ describe("a page in Steady", () => {
       pass(300);
       expect(held()).toEqual([]);
     });
+    it("another body of the same page, after a tap on it: the whole second is counted from the change, not from the look before it", () => {
+      at = { go: [0, 300, 100, 50], a: [0, 100, 100, 50], b: [0, 100, 100, 50] };
+      const Body = ({ n }: { n: "a" | "b" }) => (
+        <ThemeProvider theme="light" fonts="system">
+          <Steady><SteadyScroll key={n} testID="view"><Pressable testID="go" onPress={() => undefined} /><Pressable testID={n} onPress={() => undefined} /></SteadyScroll></Steady>
+        </ThemeProvider>
+      );
+      const { rerender } = render(<Body n="a" />);
+      pass(3000);
+      fireEvent.click(screen.getByTestId("go"));
+      // Between two looks, which are 80 apart.
+      pass(155);
+      rerender(<Body n="b" />);
+      pass(1030);
+      expect(held()).toEqual([[0, 100, 100, 50]]);
+      pass(200);
+      expect(held()).toEqual([]);
+    });
     it("a press from longer ago holds nothing", () => {
       open(1500);
       expect(held()).toEqual([]);

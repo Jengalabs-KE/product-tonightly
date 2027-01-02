@@ -158,7 +158,8 @@ class Ground implements PressTargets {
     const b = rect(here?.body.current);
     const v = rect(here?.view.current);
     if (!here || !b || !v) {
-      this.away = true;
+      // Drawn, and no room on the screen: another page is over it. While its window is not known yet it is only being drawn.
+      if (here?.view.current) this.away = true;
       return;
     }
     // A line above slides open and shut, and takes room from the page: each drawing of that counts, not one in five.

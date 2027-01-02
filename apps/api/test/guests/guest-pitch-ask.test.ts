@@ -3,7 +3,7 @@
  * `pnpm --filter api test:db`. Every person, place and need here is made up.
  */
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { GUEST } from "../../src/lib/limits";
 import { whenOf } from "../../src/modules/ask/guest";
 import { lift, pause } from "../pause";
@@ -21,6 +21,8 @@ beforeAll(async () => {
   rooftops = await seedTagged(env, { area: "Westlands", tag: "rooftop", category: "drinks", n: 3 });
 });
 afterAll(async () => env.close());
+// A spy is put back also when a claim failed before its own restore.
+afterEach(() => { vi.restoreAllMocks(); });
 
 interface PlanOpts {
   mode?: "simple" | "open";
@@ -264,6 +266,13 @@ describe("a guest's pitch", () => {
 const askAs = (g: { client: ReturnType<typeof caller>["client"] }, params: { linkCode: string }, question: string) =>
   g.client.call("askGuestPlan", { params, body: { question } });
 
+/**
+ * The text of what was given on, without its random parts (record ids, the tail of a made-up place's
+ * name): either may hold any short run of digits by chance.
+ */
+const withoutIds = (v: unknown) =>
+  JSON.stringify(v).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?<=Made-up [a-z-]+ )[0-9a-f]{6}\b/g, "<id>");
+
 /** Everything Ask must not write for a guest. */
 const written = async (e: TestEnv) =>
   (await e.admin.sql<{ runs: number; demand: number; candidates: number; usage: number; pitches: number; bookings: number }[]>`
@@ -323,14 +332,24 @@ describe("a guest asks Tilly", () => {
                         values (${p.host.userId}, '{vegan}', '{zzplantedallergen}', 12300)`;
     await env.admin.sql`insert into public.plan_private_needs (plan_id, user_id, budget_cap_minor, currency, not_tonight)
                         values (${p.id}, ${p.host.userId}, 12300, 'KES', '{zzplantednot}')`;
+    const [start] = await env.admin.sql<{ id: string }[]>`
+      update public.plan_private_needs
+         set start_area_id = (select id from public.areas where name = 'Karen' limit 1),
+             start_point = extensions.st_setsrid(extensions.st_makepoint(36.70433, -1.31877), 4326)::extensions.geography
+       where plan_id = ${p.id} and user_id = ${p.host.userId}
+      returning start_area_id as id`;
+    expect(start!.id).toBeTruthy();
     const g = await join(p.code);
     const findThings = vi.spyOn(env.rt.catalog, "findThings");
     const calls = env.model.calls.length;
     const a = await askAs(g, p.params, "rooftop drinks");
     // None of these places is tagged vegan and each costs 1,500: either limit would have dropped them.
     expect(a.picks.map((x) => x.refId).some((id) => rooftops.includes(id))).toBe(true);
-    expect(JSON.stringify(a)).not.toMatch(/zzplanted|vegan|123|your needs/i);
-    expect(JSON.stringify(findThings.mock.calls)).not.toMatch(/zzplanted|vegan|123/i);
+    for (const given of [a, findThings.mock.calls]) {
+      expect(JSON.stringify(given)).not.toMatch(/zzplanted|vegan|your needs|karen|36\.70433|1\.31877/i);
+      expect(JSON.stringify(given)).not.toContain(start!.id);
+      expect(withoutIds(given)).not.toMatch(/123|12,300/);
+    }
     findThings.mockRestore();
     expect(env.model.calls.length).toBe(calls);
     expect(JSON.stringify(env.model.calls)).not.toMatch(/zzplanted/i);

@@ -331,7 +331,7 @@ describe("the host", () => {
     expect((await a.client.call("getMyParty", { params: { planId } })).address).toBe("Flat 2, Other Road (made up)");
 
     // Reminders: the old ones do nothing; the new ones reach the host and the guest.
-    await env.admin.sql`update public.jobs set run_at = now() - interval '1 second'
+    await env.admin.sql`update public.jobs set run_at = now() - interval '1 second', priority = 0
                          where kind = 'party.reminder' and payload ->> 'planId' = ${planId} and state = 'queued'`;
     const tick = await env.worker.tick(200);
     expect(tick.jobs.filter((j) => j.kind === "party.reminder").every((j) => j.outcome === "done")).toBe(true);
@@ -361,7 +361,7 @@ describe("the host", () => {
     await expectApiError(h.client.call("postPartyMessage", { params: { planId }, body: { body: "Hi" } }), 409, "plan_closed");
     expect((await h.client.call("cancelParty", { params: { planId } })).party.status).toBe("cancelled");
     // Reminders do nothing for a party that was called off.
-    await env.admin.sql`update public.jobs set run_at = now() - interval '1 second'
+    await env.admin.sql`update public.jobs set run_at = now() - interval '1 second', priority = 0
                          where kind = 'party.reminder' and payload ->> 'planId' = ${planId} and state = 'queued'`;
     await env.worker.tick(200);
     expect(await notes(a.userId, "party_reminder")).toBe(0);

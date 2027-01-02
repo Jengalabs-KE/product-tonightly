@@ -54,6 +54,9 @@ class FixtureReader implements SubmissionReader {
   }
 }
 
+/** The text without record ids: an id may hold a short run of digits by chance. */
+const withoutIds = (v: unknown) => JSON.stringify(v).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "<id>");
+
 async function queueRow(candidateId: string) {
   const [q] = await env.admin.sql<{ id: string; reasonCodes: string[]; urgent: boolean; state: string; kind: string; fields: Record<string, unknown>; evidence: Record<string, unknown>; source: string; decision: string }[]>`
     select q.id, q.reason_codes, q.urgent, q.state, c.kind, c.fields, c.evidence, s.key as source, c.decision
@@ -189,7 +192,7 @@ describe("events", () => {
     const [log] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.audit_log where action = 'submission.poster_viewed' and target_id = ${s.id}`;
     expect(log!.n).toBe(1);
     // A poster never sent with a submission is deleted the next day; a used one is kept.
-    await env.admin.sql`update public.jobs set run_at = now() - interval '1 second' where kind = 'submissions.orphan_poster' and payload ->> 'path' in (${up.posterPath}, ${big.posterPath})`;
+    await env.admin.sql`update public.jobs set run_at = now() - interval '1 second', priority = 0 where kind = 'submissions.orphan_poster' and payload ->> 'path' in (${up.posterPath}, ${big.posterPath})`;
     await env.worker.tick(200);
     expect(env.storage.removed.map((r) => r.path)).toContain(big.posterPath);
     expect(env.storage.removed.map((r) => r.path)).not.toContain(up.posterPath);
@@ -206,7 +209,7 @@ describe("events", () => {
     const [d] = await env.admin.sql<{ due: Date }[]>`select due_by as due from public.verification_queue where id = ${q!.id}`;
     expect(Math.abs(d!.due.getTime() - dueBy(Date.now(), true).getTime())).toBeLessThan(60_000);
     // Phone numbers never reach the evidence.
-    expect(JSON.stringify(q!.evidence)).not.toContain("0712");
+    expect(withoutIds(q!.evidence)).not.toContain("0712");
     expect(String(q!.evidence.text)).toContain("[number removed]");
     expect(reasonCodes({ kind: "event", fields: { title: "Surprise birthday at my place, RSVP" }, link: null, text: null, posterPath: null, confidence: null, fieldEvidence: {}, readerFlags: [], submissionId: "x", cityId: null })).toEqual(["private_party_like"]);
     expect(reasonCodes({ kind: "event", fields: { title: "Founders breakfast", category: "business", priceFromMinor: 200_000 }, link: null, text: null, posterPath: null, confidence: null, fieldEvidence: {}, readerFlags: [], submissionId: "x", cityId: null })).toEqual(["paid_business_event_unknown_organiser"]);
@@ -277,7 +280,7 @@ describe("yours only, and the decision comes back", () => {
     const kept = await u.client.call("createSubmission", { body: { kind: "place", channel: "app" } });
     // A sent one is kept, whatever its age.
     await env.admin.sql`update public.place_submissions set status = 'reviewing' where id = ${kept.id}`;
-    await env.admin.sql`update public.jobs set run_at = now() - interval '1 second' where kind = 'submissions.expire_draft' and payload ->> 'submissionId' in (${s.id}, ${kept.id})`;
+    await env.admin.sql`update public.jobs set run_at = now() - interval '1 second', priority = 0 where kind = 'submissions.expire_draft' and payload ->> 'submissionId' in (${s.id}, ${kept.id})`;
     await env.worker.tick(200);
     expect(await env.admin.sql`select 1 from public.event_submissions where id = ${s.id}`).toHaveLength(0);
     expect(await env.admin.sql`select 1 from public.place_submissions where id = ${kept.id}`).toHaveLength(1);
@@ -390,7 +393,7 @@ describe("review round 2", () => {
     const s = await u.client.call("createSubmission", { body: { kind: "event", channel: "app", text: "Rooftop jazz" } });
     await u.client.call("confirmSubmission", { params: { submissionId: s.id }, body: { kind: "event", fields: { title: "Rooftop jazz", category: "culture", startsAt: inDays(9), venueName: "A roof (made up)" }, hasRights: true } });
     const q = await queueRow(await candidateOf("event", s.id));
-    expect(JSON.stringify(q!.evidence)).not.toContain("0722");
+    expect(withoutIds(q!.evidence)).not.toContain("0722");
     expect(q!.fields).not.toHaveProperty("status");
     expect(q!.fields.city_id).toBeTruthy();
   });

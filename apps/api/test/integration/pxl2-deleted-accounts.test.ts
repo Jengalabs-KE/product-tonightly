@@ -23,10 +23,16 @@ import { nairobi, signIn, TEST_DB_URL, testEnv, tomorrowEvening, type TestEnv } 
 import { call, ok, type Person } from "../contract/bookings-self-helpers";
 
 let env: TestEnv;
+let started: Date;
 beforeAll(async () => {
   env = await testEnv();
+  started = (await env.admin.sql<{ now: Date }[]>`select now() as now`)[0]!.now;
 });
-afterAll(async () => env.close());
+afterAll(async () => {
+  // The files share a database: jobs left here would stand before the ones another file waits for.
+  await env.admin.sql`delete from public.jobs where state = 'queued' and kind in ('booking.demo_delivery', 'plan.organiser_gone') and created_at >= ${started}`;
+  await env.close();
+});
 beforeEach(async () => {
   await env.admin.sql`delete from public.rate_limits`;
   daytime();

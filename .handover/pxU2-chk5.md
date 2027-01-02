@@ -44,7 +44,7 @@ The 2 failed are the two tests that depend on the hour (report, minor 4).
 
 ## What is left
 
-1. Mend major 1 in `apps/mobile/src/ui/Steady.tsx`, with a test. The owner has the detail.
+1. Mend major 1, with a test. The owner has the detail.
 2. Mend the two tests in `takes.test.tsx`.
 3. Put the ready rows into `docs/OPEN-ITEMS.md`.
 4. Check those two repairs alone, then land. Keep both first sections at the top of `STATUS.md`.

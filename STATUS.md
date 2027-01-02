@@ -1,5 +1,9 @@
 # Status
 
+## 2 Jan 2027: an API test that was red by the order of the files (pxred3)
+
+Tests only, no product code. The test of deleted accounts looked at every booking in the database, also at those that other files had left. It now tells them apart by whose they are, and still looks at the whole database for the people it deleted. It also clears up its own timers, which had made another test red. See `.handover/pxred3.md`.
+
 ## 2 Jan 2027: the phone's night page, Home safe and the plan pages (pxU2)
 
 A night on the phone is on from its start until 6am, as on the website. The plan leads to the night. On the night page the way to Home safe, Directions, Ride, Call, the rides home and "Share my trip" stand together at the top, and what is about the crew comes after. On Home safe the emergency numbers are first and stay where they are, then the trusted contact and the rides; "I'm home" is there all night and after it. When the answer is slow or missing, the saved copy is there after one second and says that it is a copy.

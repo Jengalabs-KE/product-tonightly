@@ -80,6 +80,9 @@ beforeAll(async () => {
   real = await place(`Real Looking Grill ${randomUUID().slice(0, 6)}`, PHONE, SITE);
   made = await place(`Made Up Rooftop ${randomUUID().slice(0, 6)} (demo)`, reserved("venue", 41), "https://made-up.example");
   await env.admin.sql`insert into public.demo_venues (place_id, script, added_by) values (${made}, 'confirms', 'script')`;
+  // Both addresses are checked (pxl6r), so what hides the real one below is the guard.
+  await ownWebsite(env, real, SITE);
+  await ownWebsite(env, made, "https://made-up.example");
   realEvent = await seedEvent(env, real);
   await env.admin.sql`update public.events set ticket_url = ${`https://tickets.co.ke/e/${randomUUID()}`}, status = 'sold_out' where id = ${realEvent}`;
 });

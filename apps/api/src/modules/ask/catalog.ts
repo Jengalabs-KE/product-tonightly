@@ -376,7 +376,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       // U45: the data source is credited on our own listing; the venue's site is named as its site.
       sources: [
         { url: `/places/${r.id}`, label, seenAt: checkedAt },
-        ...(r.website && /^https?:\/\//.test(r.website) ? [{ url: r.website, label: THEIR_WEBSITE, seenAt: "" }] : []),
+        ...(r.website && /^https?:\/\//.test(r.website) ? [{ url: r.website, label: "Their website" satisfies typeof THEIR_WEBSITE, seenAt: "" }] : []),
       ],
     };
   }

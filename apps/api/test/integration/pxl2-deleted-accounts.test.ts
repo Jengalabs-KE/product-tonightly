@@ -24,10 +24,21 @@ import { call, ok, type Person } from "../contract/bookings-self-helpers";
 
 let env: TestEnv;
 let started: Date;
+/** What other files left in the shared database: their accounts and plans, and the rows that hang on those. Read before this file makes its first account. */
+let leftByOthers: Set<string>;
 beforeAll(async () => {
   env = await testEnv();
   started = (await env.admin.sql<{ now: Date }[]>`select now() as now`)[0]!.now;
+  leftByOthers = new Set((await env.admin.sql<{ id: string }[]>`
+    select id from public.users union all select id from public.plans union all select id from public.bookings
+    union all select id from public.booking_desk_requests union all select id from public.user_approvals`).map((r) => r.id));
 });
+/**
+ * A row is another file's only when it was there first, everybody and every plan it names was there first too, and
+ * it holds no word of ours. Any other row is looked at, wherever it stands.
+ */
+const ofAnotherFile = (ids: (string | null)[], words: (string | null)[]) =>
+  ids.every((id) => id === null || leftByOthers.has(id)) && !words.some((w) => w !== null && /zq[nt][0-9a-f]{10}/i.test(w));
 afterAll(async () => {
   // The files share a database: jobs left here would stand before the ones another file waits for.
   await env.admin.sql`delete from public.jobs where state = 'queued' and kind in ('booking.demo_delivery', 'plan.organiser_gone') and created_at >= ${started}`;
@@ -854,11 +865,12 @@ describe("many accounts, in every order", () => {
       }
     }
 
-    interface HeldBooking { by: string | null; over: boolean; sent: boolean; name: string | null; note: string | null; mName: string | null; mNote: string | null; organiser: string | null; unsent: boolean; desk: boolean; live: boolean; could: string[] | null; askedBy: string | null; takes: boolean }
+    interface HeldBooking { plan: string | null; by: string | null; over: boolean; sent: boolean; name: string | null; note: string | null; mName: string | null; mNote: string | null; organiser: string | null; unsent: boolean; desk: boolean; live: boolean; could: string[] | null; askedBy: string | null; takes: boolean }
     interface Held { there: Set<string>; bookings: Map<string, HeldBooking>; desk: Map<string, { note: string | null; plan: string }>; approvals: Map<string, { user: string; details: string; over: boolean }> }
+    /** Every booking, request to the desk and approval in the database but those of other files. */
     async function held(): Promise<Held> {
       const b = await sql()<(HeldBooking & { id: string })[]>`
-        select b.id, name_by as "by", b.state = any(${[...OVER]}::text[]) as over, table_name as name, notes as note,
+        select b.id, b.plan_id as plan, name_by as "by", b.state = any(${[...OVER]}::text[]) as over, table_name as name, notes as note,
                exists (select 1 from public.booking_messages m where m.booking_id = b.id and m.direction = 'outbound') as sent, nullif(agent_memory #>> '{details,tableName}', '') as m_name, agent_memory #>> '{details,notes}' as m_note,
                p.organiser_id as organiser, (b.state in ('draft', 'send_failed') or (b.state = 'approved' and b.message_count = 0)) and not coalesce(h.with_desk, false) as unsent,
                exists (select 1 from public.booking_events e where e.booking_id = b.id and e.cause = 'staff') as desk,
@@ -870,7 +882,10 @@ describe("many accounts, in every order", () => {
         select id, user_id as "user", details::text as details, used_at is not null or expires_at < now() as over from public.user_approvals`;
       const there = await sql()<{ id: string }[]>`select id from public.users where id = any(${people.map((w) => w.userId)}::uuid[])`;
       return {
-        there: new Set(there.map((r) => r.id)), bookings: new Map(b.map(({ id, ...x }) => [id, x])), desk: new Map(d.map(({ id, ...x }) => [id, x])), approvals: new Map(a.map(({ id, ...x }) => [id, x])),
+        there: new Set(there.map((r) => r.id)),
+        bookings: new Map(b.filter((x) => !ofAnotherFile([x.id, x.plan, x.by, x.askedBy, x.organiser, ...(x.could ?? [])], [x.name, x.note, x.mName, x.mNote])).map(({ id, ...x }) => [id, x])),
+        desk: new Map(d.filter((x) => !ofAnotherFile([x.id, x.plan], [x.note])).map(({ id, ...x }) => [id, x])),
+        approvals: new Map(a.filter((x) => !ofAnotherFile([x.id, x.user], [x.details])).map(({ id, ...x }) => [id, x])),
       };
     }
     const owners = (w: string | null) => (w === null ? [] : byWord.get(w.toLowerCase()) ?? []);

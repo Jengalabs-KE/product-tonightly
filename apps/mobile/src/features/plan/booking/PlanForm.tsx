@@ -4,9 +4,10 @@
  * the booking sheet (`Sheet.tsx`) shares. Calm and exact: numbers first, every detail before the tap.
  */
 import { placeShutNotice, tableSizeOf } from "@tonightly/contracts";
-import { Badge, Button, Card, Chip, ChipRow, Notice, Text, TextField, TillyBubble, formatClock, useTheme } from "@tonightly/ui-native";
+import { Badge, Card, Chip, ChipRow, Notice, Text, TextField, TillyBubble, formatClock, useTheme } from "@tonightly/ui-native";
+import { Button, HALF, PAIR } from "../ui/Button";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { Linking, View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useSession } from "@/src/shell/Shell";
 import { callScript, selfRequest, tillyRequest } from "../logic/invite";
@@ -15,6 +16,9 @@ import type { Pitch, Place } from "../logic/types";
 import { useBookings } from "../data/bookingPort";
 import { type UsePlan, type PlanBundle } from "../data/usePlan";
 import { CantMakeIt, PlanHeader, Row, SectionLabel, Stepper, nameOf, useBack } from "../ui/parts";
+import { otherSite } from "./logic";
+import { bookingWay, friendLines, noFormLine } from "./takes";
+import { Reach } from "./Reach";
 import { useBookingForm } from "./useBookingForm";
 import { useBookingWords } from "./words";
 import { BookingSkeleton } from "../ui/skeletons";
@@ -39,6 +43,8 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
   });
   const { details, route, why, size, time, name, notes, times, busy, err, opened, ready } = f;
   const clock = formatClock;
+  const [saving, setSaving] = useState(false);
+  const [siteFailed, setSiteFailed] = useState(false);
   // The last organiser deleted their account while a request was ready: say that it is this one's now (pxL2).
   const port = useBookings();
   const [newName, setNewName] = useState<string | null>(null);
@@ -66,7 +72,10 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
   const host = plan.members.find((m) => m.role === "organiser");
   const closed = placeShutNotice(venue, pitch.target?.placeStatus ?? place?.status, iOrganise ? undefined : host ? nameOf(host) : "the organiser");
 
-  if (!closed && !f.routeKnown) {
+  // A link straight here offers no form for a place that takes no bookings of this kind (`takes.ts`).
+  const noForm = closed ? null : noFormLine(place, venue);
+
+  if (!closed && !noForm && !f.routeKnown) {
     return (
       <Screen testID="plan-booking">
         <PlanHeader title="Booking" sub={sub} onBack={back} />
@@ -77,25 +86,44 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
 
   const warning = closed ? <View testID="place-closed" style={{ marginBottom: 12 }}><Notice tone="warning">{closed}</Notice></View> : null;
   // Switch off and no number: no message or call to offer, so only a table got another way can be saved.
-  const noNumber = closed || route !== "none" ? null : words.noNumber(venue);
+  const noNumber = closed || noForm || route !== "none" ? null : words.noNumber(venue);
 
   if (!iOrganise) {
     return (
       <Screen testID="plan-booking">
         <PlanHeader title="Booking" sub={sub} onBack={back} />
         {warning}
-        <Notice tone="plain">{words.organiserBooks}</Notice>
+        {/* The place's own sentence first: nobody calls a place that takes no bookings. */}
+        <View style={{ gap: 12 }} testID="friend-booking">{(closed ? [words.organiserBooks] : friendLines(place, venue, words.organiserBooks)).map((l) => <Notice key={l} tone="plain">{l}</Notice>)}</View>
         <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
       </Screen>
     );
   }
 
-  if (closed || noNumber) {
+  if (noForm && !saving) {
+    const site = bookingWay(place?.bookingMethod) === "own_site" ? otherSite(place?.website) : null;
+    return (
+      <Screen testID="plan-booking">
+        <PlanHeader title="Booking" sub={sub} onBack={back} />
+        <View testID="no-form" style={{ gap: 12 }}>
+          <Notice tone="plain">{noForm}</Notice>
+          {site ? <Button full onPress={() => void Linking.openURL(site).catch(() => setSiteFailed(true))} testID="own-site">Open their website</Button> : null}
+          {siteFailed ? <Notice tone="error">That link didn't open on this phone.</Notice> : null}
+          {place ? <Reach place={place} without={site ? "site" : undefined} /> : null}
+          <Button variant="secondary" full onPress={() => setSaving(true)} testID="have-table">Booked it? Save it here</Button>
+        </View>
+        <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
+      </Screen>
+    );
+  }
+
+  if (closed || noNumber || noForm) {
     return (
       <Screen testID="plan-booking" bottom={<Button full disabled={!ready} loading={busy} onPress={() => void f.save()} testID="save-booked">Booked it? Save it here</Button>}>
         <PlanHeader title="Booking" sub={sub} onBack={back} />
         {warning}
-        {noNumber ? <View style={{ marginBottom: 12 }}><Notice tone="plain">{noNumber}</Notice></View> : null}
+        {noNumber || noForm ? <View style={{ marginBottom: 12 }}><Notice tone="plain">{(noNumber ?? noForm)!}</Notice></View> : null}
+        {noNumber && place ? <View style={{ marginBottom: 12 }}><Reach place={place} /></View> : null}
         <SectionLabel>The table you booked</SectionLabel>
         <Text variant="label">Time</Text>
         <View style={{ marginTop: 8 }}>
@@ -124,6 +152,12 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
       <View style={{ flexDirection: "row", gap: 8 }}>
         <Button variant="secondary" style={{ flex: 1 }} loading={busy} onPress={() => void f.own("no")} testID="they-said-no">They said no</Button>
         <Button style={{ flex: 1 }} loading={busy} onPress={() => void f.own("yes")} testID="they-said-yes">They said yes</Button>
+      </View>
+    ) : place?.phone && place.whatsapp ? (
+      // Both ways when we have both. The one the text above is written for is the filled one.
+      <View style={PAIR}>
+        <Button style={HALF} variant={route === "call_self" ? "primary" : "secondary"} icon="device-mobile" disabled={!ready} onPress={() => void f.call()} testID="call-venue">Call them</Button>
+        <Button style={HALF} variant={route === "call_self" ? "secondary" : "whatsapp"} icon="whatsapp-logo" disabled={!ready} onPress={() => void f.openWhatsApp()} testID="message-venue">WhatsApp them</Button>
       </View>
     ) : route === "self_whatsapp" ? (
       <Button full variant="whatsapp" icon="whatsapp-logo" disabled={!ready} onPress={() => void f.openWhatsApp()} testID="message-venue">Message them on WhatsApp</Button>

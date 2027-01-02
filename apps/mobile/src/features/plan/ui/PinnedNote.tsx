@@ -3,7 +3,8 @@
  * Everyone in the plan reads it here. The organiser pins, changes or removes it; the people Going and
  * Maybe are told there is a note, never its words (those stay in the app).
  */
-import { Button, Card, Icon, Notice, Text, TextField, useTheme } from "@tonightly/ui-native";
+import { Card, Icon, Notice, Text, TextField, useTheme } from "@tonightly/ui-native";
+import { Button } from "./Button";
 import { useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";

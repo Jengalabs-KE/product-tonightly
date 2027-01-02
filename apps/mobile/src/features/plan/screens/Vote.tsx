@@ -3,19 +3,21 @@
  * decision 17). Totals follow the one rule (voteTotalsVisible); names never shown.
  */
 import { allGoneText, comingGuests, comingOf, TABLE_STATUS_TEXT, voteTotalsVisible } from "@tonightly/contracts";
-import { Avatar, Badge, Button, Card, HuddleVote, IconButton, Illustration, Notice, RoundVoteButtons, Sheet, SwipeCard, Text, TillyAvatar, useTheme } from "@tonightly/ui-native";
+import { Avatar, Card, HuddleVote, IconButton, Illustration, Notice, RoundVoteButtons, Sheet, SwipeCard, Text, TillyAvatar, useTheme } from "@tonightly/ui-native";
+import { Button, HALF, PAIR } from "../ui/Button";
 import { List, useHaptics } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
+import { Tag } from "@/src/ui";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi } from "@/src/shell/Shell";
 import { agreedPitch } from "../logic/agreed";
 import { activePitches, artFor, pitchMeta, pitchReasons, swipeQueue, votablePitches, type AppVote } from "../logic/huddle";
-import { inJoinAndPitch } from "../logic/flow";
+import { flowHasMain, inJoinAndPitch } from "../logic/flow";
 import { isDecided, isOpen } from "../logic/rules";
-import { deadlineText } from "../logic/time";
+import { closesLine } from "../logic/time";
 import type { Pitch } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { EveryoneIn, NextCard, PEEK } from "../ui/deck";
@@ -23,12 +25,13 @@ import { FlowPanel } from "../ui/Flow";
 import { CantMakeIt, NoteLine, PlanFrame, PlanHeader, QueueNotice, SmallPlanNotice, TotalsLine, nameOf, useBack } from "../ui/parts";
 import { Swap } from "../ui/swap";
 import { planTitle } from "./Plans";
+import { VoteSkeleton } from "../ui/skeletons";
 
 export function PlanVoteScreen() {
   const { planId, mode } = useLocalSearchParams<{ planId: string; mode?: string }>();
   const q = usePlan(planId);
   return (
-    <PlanFrame q={q} back={`/plan/${planId}`} title="Huddle" testID="plan-vote">
+    <PlanFrame q={q} back={`/plan/${planId}`} title="Huddle" testID="plan-vote" skeleton={<VoteSkeleton />}>
       {(d) => <Huddle q={q} d={d} startSwipe={mode === "swipe"} />}
     </PlanFrame>
   );
@@ -121,9 +124,9 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
   const actions = !open ? (
     <Button full onPress={() => router.replace(`/plan/${plan.id}/result` as never)}>See what won</Button>
   ) : plan.myRole === "organiser" && !allGone && !joining ? (
-    <View style={{ flexDirection: "row", gap: 8 }}>
-      <Button variant="secondary" style={{ flex: 1 }} onPress={back} testID="done-voting">Done for now</Button>
-      <Button style={{ flex: 1 }} icon="check" onPress={() => setLockOpen(true)} testID="lock-now">Lock it now</Button>
+    <View style={PAIR}>
+      <Button variant="secondary" style={{ ...HALF, paddingHorizontal: 14 }} onPress={back} testID="done-voting">Done for now</Button>
+      <Button variant={flowHasMain(plan) ? "secondary" : "primary"} style={{ ...HALF, paddingHorizontal: 14 }} onPress={() => setLockOpen(true)} testID="lock-now">Lock it now</Button>
     </View>
   ) : (
     <Button full onPress={back} testID="done-voting">{voted === votable.length && votable.length ? "Done. Votes saved" : "Done for now"}</Button>
@@ -174,17 +177,17 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
   const above = (
     <>
       <PlanHeader title="Huddle" sub={swipe ? `${planTitle(plan)} · ${Math.min(votable.length, votable.length - queue.length + 1)} of ${votable.length}` : planTitle(plan)} onBack={back}
-        right={allGone || joining ? null : <IconButton icon={swipe ? "list-bullets" : "cards"} label={swipe ? "Show as a list" : "Swipe through"} onPress={() => setSwipe((v) => !v)} />} />
+        right={allGone || joining ? null : <IconButton icon={swipe ? "list-bullets" : "cards"} size={44} label={swipe ? "Show as a list" : "Swipe through"} onPress={() => setSwipe((v) => !v)} />} />
       <NoteLine q={q} />
       <Card flat style={{ padding: 14 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
           {/* The group loop counts guests' votes too, who are not in the members list: no "of". */}
           {!d.totals ? <Text variant="label" testID="voters">{"Couldn't load the votes"}</Text> : countsKnown ? <Text variant="label" testID="voters">{plan.loop ? `${voters} voted` : `${voters} of ${inMembers} voted`}</Text> : <View />}
-          {open && plan.deadline ? <Text variant="caption" color="warning">{`Closes ${deadlineText(plan.deadline, new Date())}`}</Text> : null}
+          {open && plan.deadline ? <Text variant="caption" color="warning">{closesLine(plan.deadline)}</Text> : null}
         </View>
         {plan.loop || !d.totals || !countsKnown ? null : (
           <View style={{ marginTop: 10, height: 6, borderRadius: 3, backgroundColor: c.line, overflow: "hidden" }} aria-hidden>
-            <View style={{ width: `${inMembers ? Math.min(100, (voters / inMembers) * 100) : 0}%`, height: 6, backgroundColor: c.accent }} />
+            <View style={{ width: `${inMembers ? Math.min(100, (voters / inMembers) * 100) : 0}%`, height: 6, backgroundColor: c.success }} />
           </View>
         )}
       </Card>
@@ -222,7 +225,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
                   meta={pitchMeta(queue[0])}
                   art={artFor(queue[0].target?.category, queue[0].id).kind}
                   artVariant={artFor(queue[0].target?.category, queue[0].id).variant}
-                  badge={queue[0].byTilly ? <Badge tone="glow" icon="sparkle">Tilly's pick</Badge> : undefined}
+                  badge={queue[0].byTilly ? <Tag kind="tilly">{"Tilly's pick"}</Tag> : undefined}
                   reasons={pitchReasons(queue[0])}
                   onVote={(v) => void cast(queue[0]!, v, "swipe")}
                 />

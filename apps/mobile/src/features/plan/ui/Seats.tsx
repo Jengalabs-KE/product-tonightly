@@ -3,7 +3,8 @@
  * on the Who's coming screen. The organiser sets the limit and sees the line; someone waiting sees
  * their place, and takes a seat offered to them or leaves the line. Others see the counts only.
  */
-import { Button, Card, Notice, Text, TextField, Toggle } from "@tonightly/ui-native";
+import { Card, Notice, Text, TextField, Toggle } from "@tonightly/ui-native";
+import { Button } from "./Button";
 import { useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";

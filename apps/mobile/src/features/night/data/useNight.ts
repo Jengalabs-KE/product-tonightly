@@ -3,6 +3,8 @@
  *
  * - Live: B14's plan bundle (`usePlan`: polling or Realtime), B14's booking, and the place or event
  *   the night is at (`getPlace`, `getEvent`), all through packages/contracts.
+ * - A slow answer: after one second the saved copy is there, marked as one, and the page goes live when the answer comes.
+ *   With no copy the page says after ten seconds that it is slow. The website waits as long.
  * - Offline (E12): the last card saved on this phone for this account opens with no network, even
  *   after the app was closed (flight mode). The screen says when it was saved.
  * - The saved copy is written only once the booking and the place have both answered, and a failed
@@ -13,6 +15,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSession, useShell } from "@/src/shell/Shell";
 import { currentBooking } from "../../plan/data/booking";
 import { useBooking } from "../../plan/data/bookingPort";
+import { bookingWay, offersBook } from "../../plan/booking/takes";
 import { usePlan, type UsePlan } from "../../plan/data/usePlan";
 import { isDecided } from "../../plan/logic/rules";
 import { buildCard, nightPitch, type EventFacts, type NightCard, type PlaceFacts } from "../logic/card";
@@ -20,11 +23,19 @@ import { signedInAs, startHomeSafeRetries } from "./homeSafeTell";
 import { useNightPorts } from "./ports";
 import { dropCard, loadCard, saveCard, sweepNight } from "./store";
 
+/** How long a page waits for the answer before it shows the saved copy, and before it says that it is slow. */
+export const COPY_AFTER_MS = 1000;
+export const SLOW_AFTER_MS = 10_000;
+
 export interface UseNight {
   card: NightCard | null;
-  /** The card on screen is the saved copy because Plansy can't be reached (offline or an error). */
+  /** The card on screen is the saved copy: Plansy can't be reached (offline or an error), or its answer is slow. */
   fromCache: boolean;
-  /** Still looking (no card yet, or only the saved copy while the first answer is on its way). */
+  /** The copy is there only because the answer is slow. */
+  slow: boolean;
+  /** No card yet, and it has taken long. */
+  slowNone: boolean;
+  /** Still looking: no card yet, not even a copy to show. */
   loading: boolean;
   /** Every part of the live card has answered (plan, booking, place or event). */
   settled: boolean;
@@ -58,6 +69,19 @@ export function useNight(planId: string, opts: { now?: () => number } = {}): Use
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kv, myId, planId]);
   const saved = myId && cached?.key === `${myId}:${planId}` ? cached.card : null;
+
+  // How long this page has waited: 1, for the copy; 2, long. Counted from its opening, for this account and plan.
+  const [waited, setWaited] = useState<{ key: string; n: 1 | 2 } | null>(null);
+  useEffect(() => {
+    const key = `${myId}:${planId}`;
+    const a = setTimeout(() => setWaited({ key, n: 1 }), COPY_AFTER_MS);
+    const b = setTimeout(() => setWaited({ key, n: 2 }), SLOW_AFTER_MS);
+    return () => {
+      clearTimeout(a);
+      clearTimeout(b);
+    };
+  }, [myId, planId]);
+  const late = waited?.key === `${myId}:${planId}` ? waited.n : 0;
 
   // "I'm home" taps that couldn't get through: keep trying while a night screen has been open.
   useEffect(() => {
@@ -122,6 +146,8 @@ export function useNight(planId: string, opts: { now?: () => number } = {}): Use
             // No parking field in the contract yet (request to B25/B09: the `safe-parking` tag).
             parking: null,
             credits: p.credits.map((c) => c.attribution ?? c.source),
+            takesBookings: offersBook(p),
+            walkIn: bookingWay(p.bookingMethod) === "walk_in",
           },
         }),
       )
@@ -136,7 +162,7 @@ export function useNight(planId: string, opts: { now?: () => number } = {}): Use
   // fresh plan never wipes the address the phone already had.
   const fetched = venueId && place?.key === venueId ? place.value : null;
   const savedVenue = saved?.venue && venueId && saved.venue.placeId === venueId ? saved.venue : null;
-  const placeNow: PlaceFacts | null = fetched ?? (savedVenue ? { address: savedVenue.address, lat: savedVenue.lat, lng: savedVenue.lng, phone: savedVenue.phone, whatsapp: savedVenue.whatsapp, category: savedVenue.category, parking: savedVenue.parking, credits: savedVenue.credits } : null);
+  const placeNow: PlaceFacts | null = fetched ?? (savedVenue ? { address: savedVenue.address, lat: savedVenue.lat, lng: savedVenue.lng, phone: savedVenue.phone, whatsapp: savedVenue.whatsapp, category: savedVenue.category, parking: savedVenue.parking, credits: savedVenue.credits, takesBookings: savedVenue.takesBookings, walkIn: savedVenue.walkIn } : null);
 
   const live = useMemo(() => {
     if (!d || !myId || keepSavedEvent) return null;
@@ -159,10 +185,16 @@ export function useNight(planId: string, opts: { now?: () => number } = {}): Use
 
   const failed = !!q.error || q.offline || keepSavedEvent;
   const card = live ?? (q.notFound ? null : saved);
+  const copy = !live && !!saved && !q.notFound && (failed || late > 0);
+  // The phone has not said yet whether it has a copy.
+  const reading = !!myId && cached?.key !== `${myId}:${planId}`;
+  const loading = !live && !copy && !q.notFound && !(q.error && !saved && !reading);
   return {
     card,
-    fromCache: !live && !!saved && !q.notFound && failed,
-    loading: !live && !(saved && failed) && !q.notFound && !(q.error && !saved),
+    fromCache: copy,
+    slow: copy && !failed,
+    slowNone: loading && late > 1,
+    loading,
     settled,
     q,
     myId,

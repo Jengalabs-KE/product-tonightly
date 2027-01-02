@@ -389,7 +389,7 @@ describe("a tap stands only for what was read", () => {
 
   it("the form for another try goes when a yes comes in", async () => {
     const t = await shows("declined");
-    fireEvent.click(screen.getByTestId("book-runner-up"));
+    fireEvent.click(await screen.findByTestId("book-runner-up"));
     await waitFor(() => expect(page()).toContain(SECOND.name));
     t.row.state = "confirmed";
     t.row.confirmedSlot = t.row.slot;

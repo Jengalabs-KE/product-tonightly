@@ -8,7 +8,7 @@ import { Platform, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLeaving } from "@/src/ui/motion";
-import { LinesTargets } from "@/src/ui/Steady";
+import { LinesTargets, PagesTargets } from "@/src/ui/Steady";
 import { Settle, TELLS_MS } from "@/src/ui/Settle";
 import { sharedPhotoOn } from "@/src/ui/sharedPhoto";
 import Figtree800 from "../../assets/fonts/Figtree_800ExtraBold.ttf";
@@ -132,6 +132,7 @@ function AppStack() {
       <LinesAbove value={linesHigh + (strip.shown || notTold ? 0 : insets.top)}>
       {/* A banner covers the top safe area, so the screens below it start at zero. */}
       <SafeAreaInsetsContext.Provider value={strip.shown || notTold ? { ...insets, top: 0 } : insets}>
+        <PagesTargets>
         <Stack screenLayout={onePersonPage} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg }, ...pageMove(reduced) }}>
           <Stack.Screen name="index" options={{ animation: "none" }} />
           <Stack.Screen name="(onboarding)" options={{ animation: "fade" }} />
@@ -139,6 +140,7 @@ function AppStack() {
           {/* A card's photo grows into these three (SharedPhoto in src/ui). */}
           {PHOTO_PAGES.map((name) => <Stack.Screen key={name} name={name} options={photoPageMove(reduced)} />)}
         </Stack>
+        </PagesTargets>
         {/* pt5: testers only; draws nothing for anyone else. */}
         <OnePerson><FeedbackButton /></OnePerson>
         {/* The one after-save toast and tray, above every screen, pushed place and event pages too. */}

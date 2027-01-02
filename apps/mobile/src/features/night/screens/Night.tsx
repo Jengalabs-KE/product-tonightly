@@ -35,7 +35,7 @@ import { useNightMarks } from "../data/useNightMarks";
 import { useHomeSafe } from "../data/useHomeSafe";
 import { LiveNightAlbum } from "../ui/Album";
 import { liveOnWeb, useSpoken } from "../ui/spoken";
-import { ActionTile, below, copyLine, Held, NightFrame, PlanHeader, Row, SavedCopyNotice, SectionLabel, StarPicker, TimelineRow, ToHomeSafe, TWO_BUTTONS, useBack, useHeight, IconTile } from "../ui/parts";
+import { ActionTile, below, copyLine, Held, HELP, NightFrame, PlanHeader, Row, SavedCopyNotice, SectionLabel, StarPicker, TimelineRow, ToHomeSafe, TWO_BUTTONS, useBack, useHeight, IconTile } from "../ui/parts";
 
 export function PlanDirectionsScreen() {
   const { planId } = useLocalSearchParams<{ planId: string }>();
@@ -44,7 +44,7 @@ export function PlanDirectionsScreen() {
   /** Where the way to Home safe stood while the plan was read. */
   const [stood, setStood] = useState<number | null>(null);
   return (
-    <Steady><NightFrame n={n} back={`/plan/${planId}`} title="The night" testID="night" help={<ToHomeSafe planId={planId} />} onHelp={setStood}>
+    <Steady help={HELP}><NightFrame n={n} back={`/plan/${planId}`} title="The night" testID="night" help={<ToHomeSafe planId={planId} />} onHelp={setStood}>
       {(card) => <Night card={card} n={n} stood={stood} />}
     </NightFrame></Steady>
   );
@@ -127,15 +127,15 @@ function Night({ card, n, stood }: { card: NightCard; n: ReturnType<typeof useNi
   const [travel, setTravel] = useState<number | null>(null);
   const [askNote, setAskNote] = useState<{ text: string; sent: boolean } | null>(null);
   // How high each part is, so that what stands under it knows when it has moved.
-  const [headOnly, onHead] = useHeight();
+  const [headHigh, onHead] = useHeight();
   const [nowHigh, onNow] = useHeight();
   const [wayHigh, onWay] = useHeight();
   const [tilesHigh, onTiles] = useHeight();
   const [cardHigh, onCard] = useHeight();
   const [above, onAbove] = useHeight();
   const [crewHigh, onCrew] = useHeight();
-  /** The page's name, and the lines above every page. */
-  const headHigh = below(useLinesAbove(), headOnly);
+  /** With the lines above every page. What only those move is not held here: `Steady` holds the places where another button stood, and no more. */
+  const fromTop = below(useLinesAbove(), headHigh);
 
   const home = useHomeSafe(card, now);
   const { s: homeSafe, reload: readHome } = home;
@@ -356,7 +356,7 @@ function Night({ card, n, stood }: { card: NightCard; n: ReturnType<typeof useNi
   const crew = onTheNight ? (
     <View {...onCrew}>
       <SectionLabel>On the night</SectionLabel>
-      <Settle ms={TELLS_MS} testID="on-the-night" what={`${headHigh}|${above}|${on}|${here}|${hereNow.length}|${marks.view?.homeSafe.length}|${ask.kind}|${askable}`} style={{ gap: 8 }}>
+      <Settle ms={TELLS_MS} testID="on-the-night" what={`${fromTop}|${above}|${on}|${here}|${hereNow.length}|${marks.view?.homeSafe.length}|${ask.kind}|${askable}`} style={{ gap: 8 }}>
         {on ? null : hereBlock("quiet")}
         {on ? null : hereFailed}
         {hereNow.length ? <Text variant="caption" color="muted" testID="here-list">{`Here now: ${hereNow.map(nameOf).join(", ")}`}</Text> : null}
@@ -380,7 +380,7 @@ function Night({ card, n, stood }: { card: NightCard; n: ReturnType<typeof useNi
       {decided && on ? (
         <View {...onAbove} style={{ marginBottom: 14 }} testID="night-help">
           <View {...onNow}>
-          <Settle ms={TELLS_MS} testID="night-now" what={`${headHigh}|${here}|${homeSaid}|${homeSafe === null}|${home.again}`} style={{ gap: 8, minHeight: TWO_BUTTONS, marginBottom: 8 }}>
+          <Settle ms={TELLS_MS} testID="night-now" what={`${fromTop}|${here}|${homeSaid}|${homeSafe === null}|${home.again}`} style={{ gap: 8, minHeight: TWO_BUTTONS, marginBottom: 8 }}>
             {homeSaid ? (
               // In the room of both buttons.
               <View style={{ minHeight: TWO_BUTTONS, justifyContent: "center", gap: 8, borderRadius: 16, backgroundColor: c[homeTone === "success" ? "success-soft" : "surface-2"] }} testID="night-home-done">

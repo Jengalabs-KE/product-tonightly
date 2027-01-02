@@ -70,6 +70,9 @@ function Grown({ high }: { high: number | null }) {
   return s.from === null ? null : <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, top: s.from }} testID="grown" />;
 }
 
+/** The names of every way to help on these two pages: one of them stays in sight when a page gets shorter (`Steady`). */
+export const HELP = /^(go-home-safe|act-(directions|ride|call|whatsapp)|going-home-ride-.+|trip-.+|call-999|call-112|contact-(whatsapp|sms)|home-ride-.+)$/;
+
 /** The room of the line under a page's name, before the line is known. */
 export const NO_SUB = "\u00a0";
 
@@ -159,7 +162,7 @@ export function NightFrame({ n, back, title, testID, skeleton, help, onHelp, chi
   const shown = !!n.card && !n.loading;
   // Still being read, or it could not be.
   const waits = !!help && s.status !== "signedOut" && !n.q.notFound;
-  const at = below(lines, head, waits ? wait : 0);
+  const at = below(head, waits ? wait : 0);
   const held = useHeld(at, `${waits}`);
   useEffect(() => {
     if (!shown) onHelp?.(at);

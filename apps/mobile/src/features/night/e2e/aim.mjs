@@ -6,6 +6,8 @@
  * the place where each thing stood before (the middle and near each side), and asks the browser what a press there would
  * open. It must be that thing, or nothing. A way to help that did not move must answer at each of them. 999 and 112 must
  * answer wherever they stood before and stand now.
+ * It asks each time too: is a word of the page in view? And when a way to help was in view before: is one now, or else
+ * the page's first words?
  * Each moment runs in the window of a real phone (320 x 568, 393 x 852, 430 x 932), at the top of the page and scrolled
  * to its end, with normal and with double letters.
  *
@@ -13,7 +15,7 @@
  *   node --import ../api/node_modules/tsx/dist/esm/index.mjs src/features/night/e2e/aim.mjs     (from apps/mobile)
  *
  * Options: --dist <web build> (another build, to compare), --only <part of a name>, --tops (prints where each way
- * stands), --touch (a real finger, see TOUCHES), --part 1/4, --shots <folder>, --port <5180 to 5189>. Ends with 1 when a
+ * stands), --touch (a real finger, see TOUCHES), --scroll (a real finger that scrolls, see SCROLLS), --part 1/4, --shots <folder>, --port <5180 to 5189>. Ends with 1 when a
  * press would open something else.
  */
 import { chromium } from "playwright-core";
@@ -57,10 +59,11 @@ function watcher({ delays, clock }) {
 
   const WAYS = /^(go-home-safe|act-(directions|ride|call|whatsapp)|going-home-ride-.+|trip-.+|call-999|call-112|contact-(whatsapp|sms)|home-ride-.+)$/;
   const ALL = '[role="button"],[role="radio"],[role="switch"],[role="checkbox"],[role="link"],a,button,input';
-  const A = (window.__aim = { step: "open", wrong: [], held: [], presses: 0, late: 0, moves: 0, quiet: 0 });
+  const A = (window.__aim = { step: "open", wrong: [], held: [], empty: [], gone: [], sights: 0, presses: 0, late: 0, moves: 0, quiet: 0 });
   const was = new Map();
   const moved = new Map();
   let due = [];
+  let sights = [];
   const box = (e) => { const r = e.getBoundingClientRect(); return r.width ? { x: r.left, y: r.top, w: r.width, h: r.height } : null; };
   /** Where the page can be seen: what has scrolled out under a line above it is not aimed at there. */
   const shown = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) { const r = p.getBoundingClientRect(); return [r.top, r.bottom]; } return [0, innerHeight]; };
@@ -86,6 +89,32 @@ function watcher({ delays, clock }) {
     const b = e && e.closest(ALL);
     return b && !b.disabled && b.getAttribute("aria-disabled") !== "true" ? name(b) : null;
   };
+  /** The page that scrolls and is on the screen. */
+  A.scroller = () => [...document.querySelectorAll("div")].find((e) => e.clientHeight > innerHeight / 2 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.querySelector('[data-testid="steady-words"],[role="heading"]'));
+  const part = (r, [from, to]) => Math.min(r.y + r.h, to) - Math.max(r.y, from);
+  const waysIn = (seen) => [...seen].filter(([id, r]) => WAYS.test(id) && !r.off && part(r, r.shown) >= Math.min(24, r.h)).map(([id]) => id);
+  /** How many words of the page are in view, and whether its first ones are. */
+  A.words = () => {
+    const p = A.scroller();
+    if (!p) return null;
+    const v = p.getBoundingClientRect();
+    const range = document.createRange();
+    const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    let count = 0, first = null;
+    for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+      if (!t.data.trim()) continue;
+      range.selectNodeContents(t);
+      const q = range.getBoundingClientRect();
+      if (!q.width) continue;
+      const is = Math.min(q.bottom, v.bottom) - Math.max(q.top, v.top) >= Math.min(8, q.height);
+      first ??= is;
+      if (is) count += 1;
+    }
+    return { count, first: !!first };
+  };
+  /** A way to help was in view since the page was last scrolled. */
+  let hadWay = false;
+  A.sight = () => { const w = A.words(); return { ways: waysIn(was), words: w?.count ?? 0, first: !!w?.first }; };
   const near = (a, b) => Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1 && Math.abs(a.w - b.w) <= 1 && Math.abs(a.h - b.h) <= 1;
   const look = (why) => {
     if (A.blind) return;
@@ -116,12 +145,24 @@ function watcher({ delays, clock }) {
       }
       return false;
     });
+    const ways = waysIn(seen);
+    if (ways.length) hadWay = true;
+    for (const s of sights.filter((x) => x.due <= now)) {
+      const w = A.words();
+      // No page is drawn yet.
+      if (!w) continue;
+      A.sights += 1;
+      if (!w.count) A.empty.push(`${s.step}: no word in view after ${s.ms} ms`);
+      if (hadWay && !ways.length && !w.first) A.gone.push(`${s.step}: no way to help in view after ${s.ms} ms`);
+    }
+    sights = sights.filter((x) => x.due > now);
     let change = why;
     for (const [id, r] of was) { const n = seen.get(id); if (!n || !near(n, r)) change = true; }
     for (const id of seen.keys()) if (!was.has(id)) change = true;
     if (change) {
       A.moves += 1;
       A.quiet = now;
+      for (const ms of delays) sights.push({ ms, due: now + ms, step: A.step });
       for (const [id, r] of was) for (const ms of delays) due.push({ id, r, ms, due: now + ms, step: A.step, off: r.off });
     }
     // What creeps by less than a point a drawing has moved too, once it is a point away.
@@ -141,7 +182,7 @@ function watcher({ delays, clock }) {
     // Nobody aims in the same moment as they scroll.
     A.blind = true;
   };
-  A.over = () => { A.blind = false; due = []; was.clear(); moved.clear(); look(false); due = []; };
+  A.over = () => { A.blind = false; hadWay = false; was.clear(); moved.clear(); look(false); due = []; sights = []; };
   A.boxes = () => [...was].map(([id, r]) => ({ id, ...r }));
   A.tops = () => Object.fromEntries([...was].filter(([id]) => WAYS.test(id)).map(([id, r]) => [id, Math.round(r.y)]));
   A.done = () => !due.length && performance.now() - A.quiet > 1200;
@@ -159,6 +200,10 @@ function watcher({ delays, clock }) {
 
 const json = (status, value) => ({ status, contentType: "application/json", body: JSON.stringify(value) });
 const no = (status, code, message) => json(status, { error: { code, message } });
+/** A plan that is being decided. */
+const UNDECIDED = "gathering";
+/** Said on another phone, and this one hears of it only when `t.hear` is called. */
+const SAID = (t) => { t.night.as(ME).call("nightHomeSafe", { params: { planId: t.planId } }); t.rule.night = { wait: new Promise((done) => { t.hear = done; }) }; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** One made-up night and one phone. `hour`: counted from its start. */
@@ -225,10 +270,10 @@ async function scene(browser, origin, { width, big, hour = 1, status = "happened
   // Letters at twice their size: the browser's own setting for it.
   if (big) await ctx.addInitScript(() => addEventListener("DOMContentLoaded", () => { const e = document.createElement("style"); e.textContent = "html{-webkit-text-size-adjust:200%!important;text-size-adjust:200%!important}"; document.head.appendChild(e); }));
   const url = `${origin}/plan/${plan.id}/${path}`;
-  const errs = { errors, wrong: [], held: [], presses: 0, late: 0, moves: 0 };
+  const errs = { errors, wrong: [], held: [], empty: [], gone: [], sights: 0, presses: 0, late: 0, moves: 0 };
   const take = async () => {
-    const a = await page.evaluate(() => ({ wrong: window.__aim.wrong, held: window.__aim.held, presses: window.__aim.presses, late: window.__aim.late, moves: window.__aim.moves }));
-    errs.wrong.push(...a.wrong); errs.held.push(...a.held); errs.presses += a.presses; errs.late += a.late; errs.moves += a.moves;
+    const a = await page.evaluate(() => ({ wrong: window.__aim.wrong, held: window.__aim.held, empty: window.__aim.empty, gone: window.__aim.gone, sights: window.__aim.sights, presses: window.__aim.presses, late: window.__aim.late, moves: window.__aim.moves }));
+    errs.wrong.push(...a.wrong); errs.held.push(...a.held); errs.empty.push(...a.empty); errs.gone.push(...a.gone); errs.sights += a.sights; errs.presses += a.presses; errs.late += a.late; errs.moves += a.moves;
   };
   let ended = false;
   const t = {
@@ -348,6 +393,11 @@ const SCENES = [
   ["the venue says yes", { hour: -3, asked: true }, async (t) => { await settle(t, "act-directions"); await t.mark("yes"); t.api.booked(t.planId, { placeId: PLACES[0].id, slot: new Date(Date.parse("2027-02-05T17:00:00.000Z")).toISOString() }); t.api.plans.get(t.planId).status = "booked"; await sleep(2500); await t.rest(); }],
   ["no internet before the start, and back", { hour: -3, status: "locked" }, async (t) => { await settle(t, "act-directions"); await t.mark("offline"); await t.ctx.setOffline(true); await sleep(700); await t.rest(); await t.mark("online"); await t.ctx.setOffline(false); await sleep(700); await t.rest(); }],
 
+  // A page that gets shorter while it is open.
+  ["opened again while it is on", { hour: 1 }, async (t) => { await settle(t); await t.mark("open again"); t.api.plans.get(t.planId).status = UNDECIDED; await t.there("night-not-decided"); await t.rest(); }],
+  ["opened again before the start", { hour: -3, status: "locked" }, async (t) => { await settle(t, "act-directions"); await t.mark("open again"); t.api.plans.get(t.planId).status = UNDECIDED; await t.there("night-not-decided"); await t.rest(); }],
+  ["Home safe, home said elsewhere while it is open", { hour: 3.5, page: "home-safe", before: SAID }, async (t) => { await settle(t, "im-home"); await t.mark("said elsewhere"); t.hear(); await t.gone("im-home"); await t.rest(); }],
+
   // Twenty more.
   ["+ no internet before the start, and back, with motion", { hour: -1, status: "locked", motion: true }, async (t) => { await settle(t, "act-directions"); await t.mark("offline"); await t.ctx.setOffline(true); await sleep(900); await t.rest(); await t.mark("online"); await t.ctx.setOffline(false); await sleep(900); await t.rest(); }],
   ["+ no internet, then home", { hour: 3.5 }, async (t) => { await settle(t); await t.mark("offline"); await t.ctx.setOffline(true); t.rule.home = { fail: "network" }; await sleep(500); await t.rest(); await t.tap("night-im-home"); await t.there("night-tell-again"); await t.rest(); await t.mark("online"); t.rule.home = {}; await t.ctx.setOffline(false); await sleep(1500); await t.rest(); }],
@@ -402,9 +452,11 @@ const TOUCHES = [
   ["4, the place shuts", { hour: 1 }, "act-ride", sizes([[393, false], [320, true]]), (t) => settle(t, "act-ride"), async (t) => { for (const p of t.api.plans.get(t.planId).pitches) p.shut = "closed_temporarily"; await t.gone("act-ride"); }],
   ["4, WhatsApp for Call", { hour: 1, place: { phone: null }, before: (t) => { t.rule.place = { wait: 2500 }; } }, "act-ride", sizes([[320, true]]), (t) => t.there("act-ride"), (t) => t.there("act-whatsapp")],
   ["5, not decided", { hour: 1, open: true, before: (t) => { t.rule.plan = { wait: 2500 }; } }, "go-home-safe", sizes([[320, true], [393, true], [430, true]]), (t) => t.there("go-home-safe"), (t) => t.there("night-not-decided")],
+  ...[1, -3].map((hour) => [`6, Home safe opens${hour < 0 ? " before the start" : ""}, a double tap`, { hour, status: hour < 0 ? "locked" : "happened" }, "go-home-safe", sizes([[320, false], [320, true], [393, false], [393, true], [430, false], [430, true]]), async (t) => { await settle(t, "go-home-safe"); await t.toSight("go-home-safe"); await sleep(1200); }, (t, pt) => t.page.touchscreen.tap(...pt)]),
 ];
 async function touches(browser, origin) {
-  const list = TOUCHES.flatMap((m) => m[3].flatMap((size) => [100, 250, 500, 750, 900].flatMap((ms) => [0, 1, 2, 3, 4].map((k) => ({ m, size, ms, k })))));
+  const only = arg("only");
+  const list = TOUCHES.filter(([n]) => !only || n.includes(only)).flatMap((m) => m[3].flatMap((size) => [100, 250, 500, 750, 900].flatMap((ms) => [0, 1, 2, 3, 4].map((k) => ({ m, size, ms, k })))));
   let done = 0, wrong = 0, failed = 0, unseen = 0, late = 0;
   const one = async () => {
     for (let j = list.shift(); j; j = list.shift()) {
@@ -435,6 +487,88 @@ async function touches(browser, origin) {
   return wrong || failed;
 }
 
+/**
+ * `--scroll`: a real finger scrolls down the page, by a third, by two thirds and to its end. Then the page gets shorter
+ * by itself. A word and a way to help (or the first words) must be in view from then on, and a touch where a button stood
+ * before must open that button or nothing.
+ * Each: the moment, the page, what has to stand first, the change, and how it is known to have come.
+ */
+const turn = (status) => (t) => { t.api.plans.get(t.planId).status = status; };
+const SCROLLS = [
+  ["called off", { hour: 1 }, "night-im-home", turn("cancelled"), (t) => t.gone("night-im-home")],
+  ["opened again", { hour: 1 }, "night-im-home", turn(UNDECIDED), (t) => t.there("night-not-decided")],
+  ["called off, before the start", { hour: -3, status: "locked" }, "act-directions", turn("cancelled"), (t) => t.gone("act-directions")],
+  ["opened again, before the start", { hour: -3, status: "locked" }, "act-directions", turn(UNDECIDED), (t) => t.there("night-not-decided")],
+  ["called off, then on again", { hour: 1, status: "cancelled" }, "night-card", turn("happened"), (t) => t.there("night-im-home")],
+  ["Home safe, home said elsewhere", { hour: 3.5, page: "home-safe", before: SAID }, "im-home", (t) => t.hear(), (t) => t.gone("im-home")],
+  ["Home safe, called off", { hour: 1, page: "home-safe" }, "im-home", turn("cancelled"), (t) => t.gone("im-home")],
+  ["Home safe, opened again", { hour: 1, page: "home-safe" }, "im-home", turn(UNDECIDED), (t) => t.gone("im-home")],
+  ["Home safe, no longer open", { hour: 1, page: "home-safe" }, "im-home", (t) => { t.rule.plan = { fail: no(404, "not_found", "No such plan.") }; }, (t) => t.gone("im-home")],
+];
+async function scrolls(browser, origin) {
+  const name = arg("only");
+  const list = SCROLLS.filter(([n]) => !name || n.includes(name)).flatMap((m) => [320, 393, 430].flatMap((width) => [false, true].flatMap((big) => [1 / 3, 2 / 3, 1].map((deep) => ({ m, width, big, deep })))));
+  const sum = { runs: 0, empty: 0, gone: 0, touches: 0, wrong: 0, failed: 0, late: 0 };
+  const one = async () => {
+    for (let j = list.shift(); j; j = list.shift()) {
+      const [n, o, first, change, came] = j.m;
+      const label = `${n}, ${j.width}${j.big ? ", double" : ""}, scrolled ${Math.round(j.deep * 100)}%`;
+      let t;
+      try {
+        t = await scene(browser, origin, { ...o, width: j.width, big: j.big });
+        await settle(t, first);
+        const cdp = await t.ctx.newCDPSession(t.page);
+        const room = await t.page.evaluate(() => { const e = window.__aim.scroller(); return e.scrollHeight - e.clientHeight; });
+        // In strokes that fit in the window. The finger rests before it lifts, so the page does not run on.
+        const stroke = Math.round(HIGH[j.width] * 0.6);
+        const x = Math.round(j.width / 2), from = Math.round(HIGH[j.width] * 0.85);
+        const finger = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+        for (let left = Math.round(room * j.deep); left > 0; left -= stroke) {
+          // The browser takes the first 15 or so as a tap that trembles.
+          const by = Math.min(left, stroke) + 16;
+          await finger("touchStart", from);
+          for (let k = 1; k <= 8; k += 1) { await finger("touchMove", from - (by * k) / 8); await sleep(16); }
+          await sleep(120);
+          await finger("touchEnd");
+        }
+        await sleep(1300);
+        const before = await t.page.evaluate(() => { window.__aim.over(); return { at: window.__aim.scroller().scrollTop, boxes: window.__aim.boxes(), sight: window.__aim.sight() }; });
+        if (room > 60 && before.at < 10) throw new Error(`the finger did not scroll: ${before.at} of ${room}`);
+        await change(t);
+        await came(t);
+        const t0 = Date.now();
+        // Touches in the second after it, each where a button stood before.
+        const aims = before.boxes.filter((b) => b.y >= b.shown[0] && b.y + b.h <= b.shown[1]);
+        await t.page.evaluate(() => { window.__clicks = []; });
+        for (let k = 0; k < aims.length && Date.now() - t0 < 700; k += 1) {
+          const b = aims[k];
+          await t.page.touchscreen.tap(b.x + b.w / 2, b.y + b.h / 2);
+          await sleep(60);
+          const hits = await t.page.evaluate(() => window.__clicks.splice(0));
+          if (hits.some((h) => h.after > 1000)) { sum.late += 1; continue; }
+          sum.touches += 1;
+          const other = hits.filter((h) => h.id !== b.id);
+          if (other.length) { sum.wrong += 1; console.log(`WRONG ${label}: a touch on ${b.id} opens ${other.map((h) => h.id)}`); }
+          if (hits.length) break;
+        }
+        for (const ms of [800, 1500]) {
+          await sleep(Math.max(0, t0 + ms - Date.now()));
+          // A touch may have opened another page; then there is nothing to ask of this one.
+          if (!t.page.url().endsWith(o.page ?? "directions")) break;
+          const s = await t.page.evaluate(() => window.__aim.sight());
+          if (!s.words) { sum.empty += 1; console.log(`EMPTY ${label}: no word in view after ${ms} ms`); }
+          if (before.sight.ways.length && !s.ways.length && !s.first) { sum.gone += 1; console.log(`GONE  ${label}: no way to help in view after ${ms} ms`); }
+        }
+        if (SHOTS) await t.page.screenshot({ path: resolve(SHOTS, `${label.replace(/[^\w.-]+/g, "-")}.png`) });
+        sum.runs += 1;
+      } catch (e) { sum.failed += 1; console.log(`FAILED ${label}: ${String(e.message).split("\n")[0]}`); } finally { await t?.ctx.close().catch(() => undefined); }
+    }
+  };
+  await Promise.all(Array.from({ length: Number(arg("jobs") ?? cpus().length * 2) }, one));
+  console.log(`${sum.runs} pages scrolled by a finger: ${sum.empty} without a word in view; ${sum.gone} without the way to help that was there; ${sum.touches} touches: ${sum.wrong} open something else; ${sum.late} came too late to count; ${sum.failed} failed`);
+  return sum.empty || sum.gone || sum.wrong || sum.failed;
+}
+
 const only = arg("only");
 /** "1/2": every second scene, to run two at once. */
 const [part, parts] = (arg("part") ?? "1/1").split("/").map(Number);
@@ -443,7 +577,7 @@ if (!existsSync(resolve(DIST, "index.html"))) throw new Error(`No web build at $
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const server = await startServer({ port: PORT, dist: DIST, getWorld: () => null });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? (existsSync("/opt/pw-browsers/chromium") ? "/opt/pw-browsers/chromium" : undefined) });
-const all = { wrong: 0, held: 0, presses: 0, late: 0, moves: 0, failed: 0 };
+const all = { wrong: 0, held: 0, empty: 0, gone: 0, sights: 0, presses: 0, late: 0, moves: 0, failed: 0 };
 const tops = {};
 const worker = async () => {
   for (let j = jobs.shift(); j; j = jobs.shift()) {
@@ -456,8 +590,8 @@ const worker = async () => {
       if (TOPS) tops[label] = await t.tops();
       if (SHOTS) await t.page.screenshot({ path: resolve(SHOTS, `${label.replace(/[^\w.-]+/g, "-")}.png`) });
       const r = await t.close();
-      all.presses += r.presses; all.late += r.late; all.moves += r.moves;
-      for (const k of ["wrong", "held"]) { const list = [...new Set(r[k])]; all[k] += r[k].length; if (list.length) console.log(`${k === "wrong" ? "WRONG" : "HELD "} ${label}\n    ${list.slice(0, 8).join("\n    ")}${list.length > 8 ? `\n    and ${list.length - 8} more` : ""}`); }
+      all.presses += r.presses; all.sights += r.sights; all.late += r.late; all.moves += r.moves;
+      for (const k of ["wrong", "held", "empty", "gone"]) { const list = [...new Set(r[k])]; all[k] += r[k].length; if (list.length) console.log(`${k.toUpperCase().padEnd(5)} ${label}\n    ${list.slice(0, 8).join("\n    ")}${list.length > 8 ? `\n    and ${list.length - 8} more` : ""}`); }
       if (r.errors.length) { all.failed += 1; console.log(`PAGE ERROR ${label}: ${r.errors[0]}`); }
     } catch (e) {
       all.failed += 1;
@@ -470,11 +604,12 @@ const worker = async () => {
 let touched = 0;
 try {
   if (process.argv.includes("--touch")) touched = await touches(browser, server.origin);
+  else if (process.argv.includes("--scroll")) touched = await scrolls(browser, server.origin);
   else await Promise.all(Array.from({ length: Number(arg("jobs") ?? Math.max(2, cpus().length * 2)) }, worker));
 } finally {
   await browser.close();
   await server.close();
 }
 if (TOPS) console.log(JSON.stringify(tops));
-else if (!process.argv.includes("--touch")) console.log(`${all.presses} presses after ${all.moves} changes: ${all.wrong} open something else; ${all.held} on a way that did not move got no answer; ${all.failed} scenes failed; ${all.late} looks came too late to count`);
-process.exit(touched || all.wrong || all.held || all.failed ? 1 : 0);
+else if (!process.argv.includes("--touch") && !process.argv.includes("--scroll")) console.log(`${all.presses} presses after ${all.moves} changes: ${all.wrong} open something else; ${all.held} on a way that did not move got no answer; ${all.failed} scenes failed; ${all.late} looks came too late to count\n${all.sights} times asked what is in view: ${all.empty} without a word; ${all.gone} without the way to help that was there`);
+process.exit(touched || all.wrong || all.held || all.empty || all.gone || all.failed ? 1 : 0);

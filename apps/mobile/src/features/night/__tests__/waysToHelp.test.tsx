@@ -465,17 +465,19 @@ describe("a way to help that moved takes no press for a second, and one that did
     await calm(["home-ride-uber"]);
   });
 
-  it("a line above every page moves all of it: the rides wait a second; 999 and 112 wait only where another button stood", async () => {
-    const { show } = await night();
+  it("a line above every page moves all of it: 999, 112, the contact and the rides wait only where another button stood; and not at all when they stand still", async () => {
+    const { show, h } = await night();
     const ui = (room: number) => <LinesAbove value={room}><HomeSafeScreen /></LinesAbove>;
-    const SHOWN = ["call-999", "call-112", "home-ride-uber"];
-    // The numbers stand under each other, as with large letters, 8 apart; the line is 44 high.
+    await saveContact(h.kv, ME, CONTACT);
+    const PLACE: Record<string, number> = { "call-999": 100, "call-112": 160, "contact-whatsapp": 300, "home-ride-uber": 360 };
+    const SHOWN = Object.keys(PLACE);
+    // They stand under each other, as with large letters, 8 apart; the line is 44 high.
     let down = 0;
     const real = vi.mocked(HTMLElement.prototype.getBoundingClientRect).getMockImplementation()!;
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      const t = this.dataset.testid;
-      if (t !== "call-999" && t !== "call-112") return { ...real.call(this), left: 0, top: down, width: 300, height: 600 } as DOMRect;
-      const top = (t === "call-999" ? 100 : 160) + down;
+      const place = PLACE[this.dataset.testid ?? ""];
+      if (place === undefined) return { ...real.call(this), left: 0, top: down, width: 300, height: 600 } as DOMRect;
+      const top = place + down;
       return { left: 400, top, width: 100, height: 52, x: 400, y: top, right: 500, bottom: top + 52, toJSON: () => ({}) } as DOMRect;
     });
     let setRoom!: (n: number) => void;
@@ -484,16 +486,21 @@ describe("a way to help that moved takes no press for a second, and one that did
     await find("im-home");
     await calm(SHOWN);
     await wait(1200);
-    /** What is held over the numbers, counted from the top of the page. */
-    const over = () => screen.queryAllByTestId("steady-wait").map((e) => getComputedStyle(e)).filter((c) => c.left === "400px").map((c) => [c.top, c.height]);
+    /** What is held over them, counted from the top of the page. */
+    const over = () => screen.queryAllByTestId("steady-wait").map((e) => getComputedStyle(e)).filter((c) => parseFloat(c.left) > 300).map((c) => [c.top, c.height]);
     expect(over()).toEqual([]);
     down = 44;
     act(() => setRoom(44));
-    expect(all(SHOWN)).toEqual([["call-999", true], ["call-112", true], ["home-ride-uber", false]]);
+    expect(all(SHOWN)).toEqual(each(SHOWN, true));
     // 999 stands at 144 to 196 now: it stood at 144 to 152 itself, nothing at 152 to 160, and 112 at 160 to 196.
-    await waitFor(() => expect(over()).toEqual([["116px", "36px"]]));
-    await calm(SHOWN);
+    // The contact and the ride under it likewise, and each of those two takes a press 3 above and under itself.
+    await waitFor(() => expect(over()).toEqual([["116px", "36px"], ["313px", "42px"]]));
     await waitFor(() => expect(over()).toEqual([]), { timeout: 3000 });
+    // The line goes while the page is at its end: nothing moves, so all of them answer.
+    act(() => setRoom(0));
+    expect(all(SHOWN)).toEqual(each(SHOWN, true));
+    await wait(200);
+    expect([all(SHOWN), over()]).toEqual([each(SHOWN, true), []]);
   });
 });
 

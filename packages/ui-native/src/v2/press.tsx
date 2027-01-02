@@ -31,22 +31,23 @@ export function useTouchTaken() {
 
 /** One box that takes a press, for a page that asks to know them all. `id`: the same name is the same thing, also when it is drawn anew. */
 export type PressTarget = { node: () => unknown; id: string | undefined; off: boolean; /** How far around itself it takes a press. */ slop: RNPressableProps["hitSlop"] };
-/** Told of every box that takes a press inside it, and each time one is drawn. */
-export type PressTargets = { add: (t: PressTarget) => () => void; drawn: () => void };
+/** Told of every box that takes a press inside it, and each time one is drawn. Without `add`: only of what was pressed. */
+export type PressTargets = { add?: (t: PressTarget) => () => void; drawn?: () => void; /** A finger came down on this box, or (`went`) its press was taken. */ pressed?: (node: unknown, went: boolean) => void };
 const TargetsCtx = createContext<PressTargets | null>(null);
 /** Nothing here costs anything on a page without it. */
 export const PressTargetsProvider = TargetsCtx.Provider;
 /** For anything that takes a press and is not the kit's `Pressable`: put the ref on it. */
 export function usePressTarget<T>(id: string | undefined, off: boolean, slop?: RNPressableProps["hitSlop"], outer?: Ref<T>): Ref<T> | undefined {
-  const all = useContext(TargetsCtx);
+  const given = useContext(TargetsCtx);
+  const all = given?.add ? given : null;
   const node = useRef<T | null>(null);
   const t = useRef<PressTarget>({ node: () => node.current, id, off, slop });
   // Who gave a ref of their own still gets the box.
   useImperativeHandle(all ? outer : undefined, () => node.current as T, []);
-  useLayoutEffect(() => all?.add(t.current), [all]);
+  useLayoutEffect(() => all?.add?.(t.current), [all]);
   useLayoutEffect(() => {
     Object.assign(t.current, { id, off, slop });
-    all?.drawn();
+    all?.drawn?.();
   });
   return all ? node : outer;
 }
@@ -76,6 +77,7 @@ export type PressableProps = Omit<RNPressableProps, "style" | "children"> & {
  */
 export function Pressable({ children, style, feedback = "scale", highlight, haptic = "none", reduceMotion, disabled, onPress, onPressIn, onPressOut, accessibilityActions, onAccessibilityAction, ref, ...rest }: PressableProps) {
   const box = usePressTarget(rest.testID ?? rest["aria-label"] ?? undefined, !!disabled, rest.hitSlop, ref);
+  const page = useContext(TargetsCtx);
   const c = useTheme().colors;
   const play = useHaptics();
   const reduced = useReducedMotion(reduceMotion);
@@ -111,10 +113,11 @@ export function Pressable({ children, style, feedback = "scale", highlight, hapt
       {...rest}
       ref={box as never}
       disabled={disabled}
-      onPressIn={(e: GestureResponderEvent) => { if (live) go(1); onPressIn?.(e); }}
+      onPressIn={(e: GestureResponderEvent) => { page?.pressed?.(e.currentTarget, false); if (live) go(1); onPressIn?.(e); }}
       onPressOut={(e: GestureResponderEvent) => { if (live) go(0); onPressOut?.(e); }}
       onPress={onPress || haptic !== "none" ? (e: GestureResponderEvent) => {
         if (taken?.current) return;
+        page?.pressed?.(e.currentTarget, true);
         if (haptic !== "none") play(haptic);
         onPress?.(e);
       } : undefined}

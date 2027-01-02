@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { ThemeProvider } from "@tonightly/ui-native";
 import { Pressable } from "@tonightly/ui-native/v2";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LinesTargets, Steady } from "..";
+import { LinesTargets, PagesTargets, Steady } from "..";
 import { SteadyScroll } from "../Steady";
 import { waits, type Stood } from "../stood";
 
@@ -168,5 +168,104 @@ describe("a page in Steady", () => {
     expect(getComputedStyle(body).minHeight).toBe("800px");
     to(0);
     expect(parseFloat(getComputedStyle(body).minHeight) || 0).toBe(0);
+  });
+
+  describe("a page that gets shorter while it is scrolled", () => {
+    /** The page here: how high its words are, and where on it each box stands. The window is 500 high. */
+    let high = 0;
+    let on: Record<string, [y: number, h: number]> = {};
+    const view = () => screen.getByTestId("view");
+    beforeEach(() => {
+      vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(function (this: HTMLElement) {
+        const t = this.dataset.testid ?? "";
+        const from = -(screen.queryByTestId("view")?.scrollTop ?? 0);
+        const [y, h] = t === "view" ? [0, 500] : on[t] ? [on[t]![0] + from, on[t]![1]] : [from, t === "steady-words" ? high : Math.max(high, 500)];
+        return { left: 0, top: y, width: 300, height: h, x: 0, y, right: 300, bottom: y + h, toJSON: () => ({}) } as DOMRect;
+      });
+    });
+    const Night = ({ ids }: { ids: string[] }) => (
+      <ThemeProvider theme="light" fonts="system">
+        <Steady help={/^help/}><SteadyScroll testID="view">{ids.map((t) => <Pressable key={t} testID={t} onPress={() => undefined} />)}</SteadyScroll></Steady>
+      </ThemeProvider>
+    );
+    const scrollTo = (top: number) => {
+      const e = view();
+      e.scrollTop = top;
+      for (const [k, v] of Object.entries({ scrollHeight: high, offsetHeight: 500, clientHeight: 500 })) Object.defineProperty(e, k, { value: v, configurable: true });
+      fireEvent.scroll(e);
+      pass(2000);
+    };
+    const kept = () => parseFloat(getComputedStyle(view().firstElementChild as HTMLElement).minHeight) || 0;
+    /** The page as it was, scrolled; then as it is now. */
+    const change = (from: [number, typeof on], top: number, to: [number, typeof on]) => {
+      [high, on] = from;
+      const { rerender } = render(<Night ids={Object.keys(on)} />);
+      scrollTo(top);
+      [high, on] = to;
+      rerender(<Night ids={Object.keys(on)} />);
+    };
+
+    it("nothing would be left in sight: it slides to its end, and what comes where another stood waits", () => {
+      change([1600, { help: [80, 60], other: [1300, 60] }], 1100, [600, { help: [300, 60] }]);
+      expect(view().scrollTop).toBe(100);
+      expect(kept()).toBe(600);
+      // `help` stands at 200 on the screen, where `other` stood at 200 before. Counted from the top of the page.
+      expect(held()).toEqual([[0, 300, 300, 60]]);
+      pass(1200);
+      expect(held()).toEqual([]);
+    });
+    it("shorter than the window: its first words are in sight", () => {
+      change([1600, { help: [80, 60] }], 1100, [400, { help: [80, 60] }]);
+      expect([view().scrollTop, kept()]).toEqual([0, 0]);
+    });
+    it("at its end no way to help would be in sight: further up, until one is", () => {
+      change([1600, { help: [80, 60] }], 1100, [900, { help: [80, 60] }]);
+      expect(view().scrollTop).toBe(72);
+    });
+    it("words are left, but the way to help that stood there is gone: to the one there is", () => {
+      change([1600, { "help-ride": [700, 60] }], 600, [1200, { "help-safe": [80, 60] }]);
+      expect(view().scrollTop).toBe(72);
+    });
+    it("enough is left, and a way to help: nothing moves", () => {
+      change([1600, { help: [700, 60] }], 600, [800, { help: [700, 60] }]);
+      expect([view().scrollTop, kept()]).toEqual([600, 1100]);
+      expect(held()).toEqual([]);
+    });
+    it("no way to help stood there, and enough words are left: nothing moves", () => {
+      change([1600, { help: [80, 60] }], 600, [900, { help: [80, 60] }]);
+      expect([view().scrollTop, kept()]).toEqual([600, 1100]);
+    });
+    it("a page that grows never moves, also when the way to help goes out of sight", () => {
+      change([1200, { help: [700, 60] }], 600, [1900, { help: [1400, 60] }]);
+      expect(view().scrollTop).toBe(600);
+    });
+  });
+
+  describe("a page that has just opened", () => {
+    const Two = ({ page: p }: { page: "first" | "second" }) => (
+      <ThemeProvider theme="light" fonts="system">
+        <PagesTargets>{p === "first" ? <Pressable testID="go" onPress={() => undefined} /> : <Steady><SteadyScroll testID="view"><Pressable testID="call" onPress={() => undefined} /></SteadyScroll></Steady>}</PagesTargets>
+      </ThemeProvider>
+    );
+    const open = (after: number) => {
+      at = { go: [0, 100, 100, 50], call: [0, 120, 200, 50] };
+      const { rerender } = render(<Two page="first" />);
+      fireEvent.click(screen.getByTestId("go"));
+      pass(after);
+      rerender(<Two page="second" />);
+    };
+    it("waits where the button stood that opened it, for a second, and answers beside it at once", () => {
+      open(100);
+      // 5 more than the button all round: a finger beside it presses it too.
+      expect(held()).toEqual([[0, 120, 105, 35]]);
+      pass(900);
+      expect(held()).toEqual([[0, 120, 105, 35]]);
+      pass(300);
+      expect(held()).toEqual([]);
+    });
+    it("a press from longer ago holds nothing", () => {
+      open(1500);
+      expect(held()).toEqual([]);
+    });
   });
 });

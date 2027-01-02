@@ -55,6 +55,7 @@ afterEach(() => {
   delete (FIRST as { contact?: unknown }).contact;
   delete (SECOND as { contact?: unknown }).contact;
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("the rule", () => {
@@ -127,12 +128,15 @@ describe("in a plan, for each way of booking", () => {
     expect(formShown() && has("request-text")).toBe(false);
   });
 
-  it.each(WAYS)("$method: the booking sheet, whoever opens it", async ({ method, form, line }) => {
+  // From midnight to 5 the word alone could mean two nights, so the chip says the date too ("Tomorrow, Sat 2 Jan").
+  const HOURS = [["by day", "12:00", /^Tomorrow$/], ["at 2 in the night", "02:00", /^Tomorrow, \w{3} \d{1,2} \w{3}$/]] as const;
+  it.each(HOURS.flatMap(([when, clock, chip]) => WAYS.map((w) => ({ ...w, when, clock, chip }))))("$method: the booking sheet, whoever opens it, $when", async ({ method, form, line, clock, chip }) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(`2027-01-15T${clock}:00+03:00`) });
     const { open } = await decided(method);
     open(<BookingSheetHost />);
     act(() => openBookingSheet({ from: "ask", venue: FIRST.name, placeId: FIRST.id, category: "food", reasons: [] } as never));
     if (form) {
-      await waitFor(() => expect(screen.queryByRole("button", { name: /^Tomorrow, / })).toBeTruthy());
+      await waitFor(() => expect(screen.queryByRole("button", { name: chip })).toBeTruthy());
       expect(has("no-form")).toBe(false);
     } else {
       expect((await screen.findByTestId("no-form")).textContent).toContain(line);

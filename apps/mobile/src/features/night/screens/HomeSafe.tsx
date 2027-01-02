@@ -25,7 +25,7 @@ import { loadContact, saveContact } from "../data/store";
 import { useHomeSafe } from "../data/useHomeSafe";
 import { useNight, type UseNight } from "../data/useNight";
 import { useNightMarks } from "../data/useNightMarks";
-import { below, copyLine, Held, NO_SUB, NoCard, PlanHeader, SavedCopyNotice, SectionLabel, useBack, useHeight } from "../ui/parts";
+import { copyLine, Held, HELP, NO_SUB, NoCard, PlanHeader, SavedCopyNotice, SectionLabel, useBack, useHeight } from "../ui/parts";
 import { CheckSkeleton } from "../ui/skeletons";
 import { liveOnWeb, useSpoken } from "../ui/spoken";
 
@@ -33,7 +33,7 @@ export function HomeSafeScreen() {
   const { planId } = useLocalSearchParams<{ planId: string }>();
   const { now } = useNightPorts();
   const n = useNight(planId, { now });
-  return <Steady><HomeSafe planId={planId} n={n} card={n.loading ? null : n.card} /></Steady>;
+  return <Steady help={HELP}><HomeSafe planId={planId} n={n} card={n.loading ? null : n.card} /></Steady>;
 }
 
 /**
@@ -141,12 +141,12 @@ function HomeSafe({ planId, card, n }: { planId: string; card: NightCard | null;
   /** What the contact is sent. Without a plan there is nothing to say, so their chat opens empty. */
   const toContact = done ? homeSafeText(myName) : plans ? sharePlanMessage(card, myName) : "";
 
-  // The ways to help take no press in the second after they moved, each by where it stands itself. Nothing on this page
-  // moves the numbers; only a line that comes or goes above every page does.
+  // The contact takes no press in the second after another one came, and the rides after the contact's part grew. What a
+  // line above every page moves is not held here: `Steady` holds the places where another button stood, and no more.
   const lines = useLinesAbove();
   const [contactHigh, onContact] = useHeight();
-  const contactHeld = useHeld(lines, `${contact ? contact.phone : contact === undefined ? "?" : ""}|${editing}`, { first: SETTLE_MS });
-  const ridesHeld = useHeld(below(lines, contactHigh), "", { first: SETTLE_MS });
+  const contactHeld = useHeld(null, `${contact ? contact.phone : contact === undefined ? "?" : ""}|${editing}`, { first: SETTLE_MS });
+  const ridesHeld = useHeld(contactHigh, "", { first: SETTLE_MS });
 
   return (
     <Screen testID="home-safe">

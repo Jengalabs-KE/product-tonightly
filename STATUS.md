@@ -46,6 +46,10 @@ One test of the website read the real date, so it went red on 1 January 2027. It
 
 When an account is deleted, its name and notes go from bookings too; an approval that is still open keeps what was approved until it is used or has run out. The privacy words say the same. Database step 20261224091000. Three rows for bookings made before the step stand in docs/OPEN-ITEMS.md. See `.handover/pxL2-fix4.md` and `.review/pxL2-r5.md`.
 
+## 2 Jan 2027: the last repair of Tilly's safety answers (pxl5b-fix5)
+
+Joined with today's main. Tilly hears more ways to speak of the way home, danger, an age and an allergy, and no longer takes a lost match, a late boss or a car park for danger. Under the number to call, the phone and the website offer no other questions. Words only: no gate, nothing kept, no database step. New wordings will still be missed: the counts are in `.handover/pxl5b-fix5.md`, the rows in docs/OPEN-ITEMS.md. Waits for landing.
+
 ## 1 Jan 2027: Tilly and the way home, somebody in danger, an age, an allergy (pxl5b-fix4)
 
 Tilly hears more ways to say these four things, in English, Swahili and Sheng. The line about a ride home also stands beside places to eat, and on every page when there is no card. An allergy is named in words when no place was asked for. Words only: no gate, nothing kept, no database step. Waits for landing. What is left has its rows in docs/OPEN-ITEMS.md.

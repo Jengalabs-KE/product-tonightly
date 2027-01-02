@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import threading
 import time
+from dataclasses import replace
 
 import pytest
 
@@ -175,7 +176,7 @@ def test_a_load_hides_them_at_once_and_the_same_file_again_changes_nothing(conn)
 def test_a_source_that_changes_its_word_does_not_show_a_hidden_place_again(conn):
     load_overture(conn, ROWS, "r1")
     an_hour_ago(conn)
-    load_overture(conn, [row("flats", "Madeup Baobab Court", "culture", "theatre_venue")], "r2")
+    load_overture(conn, [row("flats", "Madeup Baobab Court", "culture", "library")], "r2")
     assert "flats" in hidden(conn)
 
 
@@ -208,6 +209,64 @@ def test_a_source_that_says_restaurant_shows_the_place_and_puts_it_on_the_list_f
     conn.execute("SELECT private.admin_place_kind_set(%s, %s, 'restaurant', 'looked at it')", (staff(conn), place))
     done = load_overture(conn, [row("flats", "Madeup Baobab Court", "food", "restaurant")], "r4")
     assert (done.needs_person, done.hidden_by_rule) == (0, 0)
+
+
+@pytest.mark.parametrize(
+    ("category", "kind"),
+    [("culture", "theatre_venue"), ("culture", "movie_theater"), ("drinks", "brewery"), ("wellness", "spa")],
+)
+def test_a_place_hidden_before_whose_source_says_a_place_to_go_is_shown_by_the_next_run(conn, category, kind):
+    """pxl6r-fix2, finding 2: hidden by the rule of before, shown again and named for a person; nothing is deleted."""
+    unfiltered(conn)
+    conn.execute("DELETE FROM public.places WHERE source_ids ->> 'overture' <> 'pxl6r-flats' AND "
+                 "source_ids ->> 'overture' LIKE 'pxl6r-%'")
+    an_hour_ago(conn)
+    after, load_overture.__globals__["after_load"] = load_overture.__globals__["after_load"], lambda *a: None
+    try:
+        load_overture(conn, [row("flats", "Madeup Baobab Court", category, kind)], "r0")
+    finally:
+        load_overture.__globals__["after_load"] = after
+    place = ids(conn)["flats"]
+    hide = {"ids": [place], "rules": ["home_name"], "words": ["court"], "run": "before", "again": False}
+    conn.execute(HIDE_SQL, hide)
+    assert hidden(conn) == {"flats"}
+    rep = keep_rule(conn, "pxl6r-next", BOX)
+    assert (rep.changed(), [n[0] for n in rep.needs_person], hidden(conn)) == ((0, 1), ["clear_kind"], set())
+    assert conn.execute("SELECT category, subcategory FROM public.places WHERE id = %s", (place,)).fetchone() == (
+        category, kind)
+
+
+FORMS = [
+    "https://{h}/home", "http://www.{h}", "{h}", "www.{h}/", "{H}/Home", "  https://{h}/  ", "{h}:8443", "https://{h}:443/",
+    "m.{h}", "//{h}",
+]
+
+
+@pytest.mark.parametrize("loader", ["overture", "osm"])
+@pytest.mark.parametrize("form", FORMS)
+def test_an_event_ticket_link_is_held_back_however_the_source_writes_its_places_address(conn, form, loader):
+    """pxl6r-fix2, finding 1: the loader keeps the address as its source wrote it. The same test for each way out."""
+    host = f"hall-{loader}.example"
+    site = form.format(h=host, H=host.upper())
+    if loader == "overture":
+        place_row = row("hall", "Madeup Hall")
+        load_overture(conn, [replace(place_row, website=site)], "r1")
+    else:
+        load_osm(conn, [replace(osm(7, "Madeup Hall", "events", "event_venue"), website=site)], BOX, "v1")
+    place, stored = conn.execute(
+        "SELECT id, website FROM public.places WHERE name = 'Madeup Hall' AND website IS NOT NULL").fetchone()
+    assert stored == site
+    for n, (link, shown) in enumerate([
+        (f"https://{host}/t/1", False), (f"{host}/t/2", False), (f"https://tickets.{host.upper()}:8443/t/3 ", False),
+        ("https://seller.example/pxl6r", True),
+    ]):
+        gig = conn.execute(
+            "INSERT INTO public.events (title, category, starts_at, place_id, listing_status, ticket_url) "
+            "VALUES (%s, 'events', now() + interval '2 days', %s, 'live', %s) RETURNING id", (f"Gig {n}", place, link),
+        ).fetchone()[0]
+        out = conn.execute(
+            "SELECT private.event_ticket_shown(%s), private.event_link_may_show(%s, %s)", (gig, gig, link)).fetchone()
+        assert out == ((link, True) if shown else (None, False)), link
 
 
 def left_over(conn, key: str) -> str:
@@ -338,6 +397,57 @@ def test_two_runs_at_once_the_second_finds_it_done_and_goes_on():
             one.rollback()
             two.rollback()
             watch.execute("DELETE FROM public.places WHERE source_ids ->> 'overture' = 'pxl6r-twice'")
+
+
+def test_two_loads_at_once_that_want_to_hide_each_others_places_both_end_well(monkeypatch):
+    """pxl6r-fix2, finding 3. Each load has written its own place and holds it when the rule wants both."""
+    psycopg = pytest.importorskip("psycopg")
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        pytest.skip("DATABASE_URL not set")
+
+    def far(key: str, name: str, step: int) -> PlaceRow:
+        return replace(row(key, name), lng=LNG + 0.5 + step * 0.005)
+
+    # Each load reaches over the other's place.
+    files = [
+        [far("left", "Madeup Left Court", 0), far("left-hall", "Madeup Left Hall", 3)],
+        [far("right", "Madeup Right Court", 1), far("right-hall", "Madeup Right Hall", -2)],
+    ]
+    rule = going_out.after_load
+    both_wrote = threading.Barrier(2)
+    ends: dict[int, object] = {}
+
+    def load(n: int) -> None:
+        try:
+            with psycopg.connect(url) as conn:
+                ends[n] = load_overture(conn, files[n], "r1")
+        except Exception as exc:  # noqa: BLE001
+            ends[n] = exc
+
+    def together(*args) -> None:
+        both_wrote.wait(20)
+        rule(*args)
+
+    with psycopg.connect(url, autocommit=True) as watch:
+        was = watch.execute("SELECT paused, opted_out FROM public.sources WHERE key = 'overture'").fetchone()
+        try:
+            watch.execute("UPDATE public.sources SET paused = false, opted_out = false WHERE key = 'overture'")
+            monkeypatch.setitem(load_overture.__globals__, "after_load", lambda *a: None)
+            for n in (0, 1):
+                load(n)
+            assert hidden(watch) == set()
+            monkeypatch.setitem(load_overture.__globals__, "after_load", together)
+            threads = [threading.Thread(target=load, args=(n,)) for n in (0, 1)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(40)
+            assert [getattr(ends[n], "hidden_by_rule", ends[n]) for n in (0, 1)] in ([1, 1], [2, 0], [0, 2])
+            assert hidden(watch) == {"left", "right"}
+        finally:
+            watch.execute("DELETE FROM public.places WHERE source_ids ->> 'overture' LIKE 'pxl6r-%'")
+            watch.execute("UPDATE public.sources SET paused = %s, opted_out = %s WHERE key = 'overture'", was)
 
 
 def test_the_names_of_the_runs_and_their_lists_can_be_printed(conn, capsys, monkeypatch):

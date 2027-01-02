@@ -385,7 +385,7 @@ work; from Overture it only picks up resorts, lodges, campgrounds and nature.
 - a **historic site** that one source alone calls so, unless a second source shows the place or the open map (OpenStreetMap) calls it one;
 - a **name that says homes or a school**, in English or Swahili ("flats", "estate", "court", "villas", "residences", "hostel", "academy", "university", "college", "kindergarten", "nursery", "day care", "shule", "chuo kikuu", "bweni", "nyumba za kupangisha"). Kept: a name that also says what one goes there for ("Food Court", "Old School Bar", "Court Suites", "College Arms", "Nursery Gardens Cafe", "Backpackers Hostel"), flats let by the night, and a place a second source or the open map shows.
 
-Some places the rule only lists, for a person to look at ("needs a person"): the source itself says restaurant, bar, pub, cafe, club or hotel and only the name says homes or a school; or the place cannot be hidden (an old value of ours that nobody owns, or the step fails for that one place). They stay as they are and the load goes on. The dry run names them too.
+Some places the rule only lists, for a person to look at ("needs a person"): a source gives a kind that is plainly a place to go (a restaurant, a theatre, a museum, a spa) and only the name says homes or a school; or the place cannot be hidden (an old value of ours that nobody owns, or the step fails for that one place). They stay as they are and the load goes on. The dry run names them too.
 
 Hidden means: the place moves to Everyday (`other`) with a row in `place_rule_hides`, and no list, map, search, swipe, feed or answer takes it, not even Everyday. Nothing is deleted. Its page opens, and a plan, save or booking that holds it still says its name. A later load does not show it again; a second source does. What a person says always wins: staff who say what it is, correct it, approve it in the queue, put it back or choose it for a collection, the editors' picks or the trending list, and the venue by a claim or an edit. The list is in `private.place_rule_person`.
 
@@ -399,7 +399,9 @@ bin/run.sh py -m tonightly_ingest.going_out --undo NAME                # back to
 bin/run.sh py -m tonightly_ingest.going_out --show PLACE_ID            # bring one place back
 ```
 
-Each run and each load has a list of its own. What was undone stays shown; `--again` asks for it once more.
+`tonightly_ingest/kinds_to_go.py` marks every kind that our sources and our own lists know: plainly a place to go, vague ("event venue", "hostel", "library"), or plainly not. A name alone hides a place only under a vague kind, or none. A new kind in a loader's table needs its mark there; a test says so.
+
+Each run and each load has a list of its own. Two loads at one time put the rule on one after the other. What was undone stays shown; `--again` asks for it once more.
 
 ## Web addresses
 

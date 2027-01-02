@@ -121,7 +121,7 @@ export async function stillShowable(deps: Deps, a: FinderAnswer): Promise<Finder
       select x.id, private.place_website_shown(x.id) as website from unnest(${linked}::uuid[]) as x(id)`)) sites.set(r.id, r.website);
   }
   // The same for a saved event's links out: one on its place's unchecked web site is not given any more.
-  const isOut = (url: unknown): url is string => typeof url === "string" && /^https?:/i.test(url);
+  const isOut = (url: unknown): url is string => typeof url === "string" && !url.startsWith("/");
   const linksOf = (o: FinderOption): string[] => [...o.sources.map((s) => s.url), ...(o.actions ?? []).map((x) => ("url" in x ? x.url : undefined))].filter(isOut);
   const outLinks = opts.flatMap((o) => (o.origin === "database" && live.has(o.refId) ? linksOf(o).map((url) => ({ id: o.refId, url })) : []));
   const refused = new Set<string>();

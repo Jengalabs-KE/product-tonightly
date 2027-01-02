@@ -189,6 +189,7 @@ export async function handle(name: VenueRouteName, params: Record<string, string
       for (const f of fields) {
         const v = rec.fields[f];
         if (v === null || (Array.isArray(v) && !v.length)) return err(400, "bad_request", "Add the detail first, then confirm it.");
+        if (f === "website" && typeof b.website === "string" && b.website !== v) return err(409, "conflict", "It changed. Check it again.");
         rec.sources[f] = { kind: "venue", label: "You", at: nowIso };
       }
       rec.lastVerified = nowIso;

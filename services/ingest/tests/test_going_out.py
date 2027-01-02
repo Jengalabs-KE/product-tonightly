@@ -20,6 +20,7 @@ from tonightly_ingest.going_out import (
     name_rule,
     shown_kind,
 )
+from tonightly_ingest.kinds_to_go import GO, KINDS, NOT, VAGUE
 
 ONE = [SourceKind("overture", "event_venue", True)]
 
@@ -77,6 +78,9 @@ HIDDEN = {
     "Hosteli ya Mfano": HOME,
     "Bweni la Wasichana Mfano": HOME,
     "Makazi ya Mfano": HOME,
+    # pxl6r-fix2
+    "Green Lawns Test Estate": HOME,
+    "Madeup Court Lanes": HOME,
 }
 # A real kind of place to go that has the word in its name: one for each word added in pxl6r-fix1.
 HAS_THE_WORD = {
@@ -140,6 +144,16 @@ KEPT = [
     "Furnished Flats Sample",
     "Estate Nyama Choma",
     "Court Pizza",
+    "Estate Food Hall",
+    "College Tap Room",
+    "Taproom at the Court",
+    "School Speakeasy",
+    "Academy Live",
+    "Academy Lawns Example",
+    "Estate Jazz Evenings",
+    "Courts and Cocktails",
+    "Estate Wine Tasting Example",
+    "Academy of Dance Example",
     # the word is only part of another word, or one that is not on the list
     "Courtyard Example",
     "Courtney's Test Place",
@@ -195,6 +209,155 @@ def test_at_most_two_of_a_hundred_places_to_go_are_hidden():
     assert len(hidden) <= 2, hidden
 
 
+# pxl6r-fix2: a second hundred, half of them hard: the name has a school or home word. Each with the kind its source would
+# give; a fifth of them have a vague one or none. Written before the rule was run on them.
+HARD = """
+Madeup Court Theatre Rooms = theatre_venue; The Old Academy = music_venue; Schoolhouse No. 9 = restaurant; Testville
+Estate Vineyard = winery; College Green Example = park; Mfano Court = brewery; The Flats = cocktail_bar; Academy
+Nine = dance_club; Villas by the Lake Example = resort; The Court Mfano = food_court; University Hall Testville =
+concert_hall; Little School of Gin = distillery; Estate 21 = wine_bar; Example Court Lanes = bowling_alley; The
+Nursery = garden; Academy of Made-up Sound = music_venue; Shule Street Kitchen = restaurant; Chuo Square =
+food_court; Court 45 = sports_bar; The Apartment = lounge; The Apartment Upstairs = None; Schools Out Example =
+comedy_club; Testwood Estate = art_gallery; The College Mfano = pub; King Court Example = movie_theater; Residences
+Rooftop Mfano = rooftop_bar; Makazi Sounds = music_venue; Kindergarten Testville = night_club; The Day Care = bar;
+Hostel 88 = karaoke_venue; Academy of Smoke = nyama_choma; Example Estate Sculpture Park = museum; Old College
+Madeup = museum; Court Steam House = spa; Hosteli Mfano Beats = dance_club; The Villas Kitchen = restaurant; Academy
+Live Testville = event_venue; Estate Food Hall = event_venue; College Taproom = None; The School Speakeasy = None;
+Courts of Example = escape_room; School of Rock Mfano = arcade; Flats and Sharps = jazz_and_blues_venue; Example
+University Museum = museum; Apartment 4B = speakeasy_bar; Made-up Estate Maze = amusement_attraction; Court of Kings
+Example = None; Academy Lawns Madeup = event_venue; Villas Nine = hookah_bar; The Estate Mfano = farmers_market; The
+Lantern Mfano = bar; Example Yard = event_venue; Blue Door Test = restaurant; Mto Example Deck = None; The Pepper
+Tree Madeup = restaurant; Jiko Test = restaurant; Nightjar Example = cocktail_bar; The Foundry Mfano = music_venue;
+Plum and Pear Test = cafe; Sable Example = lounge; Cloud Nine Madeup = rooftop_bar; Mango Yard = restaurant; Ngoma
+Test Stage = performing_arts_venue; Reel Example = movie_theater; The Loom Mfano = art_gallery; Kiosk 12 Test =
+food_stand; Salt and Smoke Example = restaurant; The Anchor Madeup = pub; Mvinyo Test = wine_bar; Bluebird Example =
+None; Kite Hill Mfano = park; The Brass Ear = jazz_club; Ember Test = nyama_choma; Maji Example = water_park; Pixel
+Den Madeup = arcade; The Long Table Test = restaurant; Chapati Republic = restaurant; Lime Street Example =
+food_court; Tembo Test Camp = campground; The Hideout Mfano = bar; Rafiki Example Hall = event_venue; Studio Test
+Flow = yoga_studio; Cedar Example = spa; Sunset Point Madeup = viewpoint; The Old Gate Test = restaurant; Waves
+Example = beach; The Orchard Mfano = garden; Kilele Test = lodge; Mosaic Example = cultural_center; Drum Circle
+Madeup = None; The Parlour Test = ice_cream_shop; Ginger Example = bakery; Ruby Room Mfano = dance_club; The Arches
+Test = event_venue; Fig Example = cafe; Marula Test Grounds = fairgrounds; Comet Example = comedy_club; The Tannery
+Madeup = museum; Starling Test = hotel; Wazi Example Market = market
+"""
+# One name under 32 kinds of places to go.
+KINDS_32 = """
+theatre_venue movie_theater cinema museum art_museum art_gallery concert_hall music_venue opera_house food_court food_hall
+brewery distillery winery taproom speakeasy bowling_alley spa day_spa arcade escape_room karaoke_venue comedy_club
+stadium_arena cultural_center zoo aquarium water_park amusement_park golf_course resort market
+""".split()
+
+
+def hard() -> list[tuple[str, str | None]]:
+    pairs = [" ".join(n.split()).rsplit(" = ", 1) for n in HARD.split(";")]
+    return [(name, None if kind == "None" else kind) for name, kind in pairs]
+
+
+def hidden_of(pairs) -> list[tuple[str, str | None]]:
+    return [(n, k) for n, k in pairs if decide(n, k, [SourceKind("overture", k, True)]).hide]
+
+
+def test_of_a_hundred_more_half_of_them_hard_at_most_two_are_hidden():
+    pairs = hard()
+    assert len({n for n, _ in pairs}) == len(pairs) == 100
+    words = (going_out.HOME_WORDS, going_out.SCHOOL_WORDS)
+    assert sum(any(w.search(going_out.plain(n)) for w in words) for n, _ in pairs) >= 48
+    assert len(hidden_of(pairs)) <= 2, hidden_of(pairs)
+
+
+@pytest.mark.parametrize("name", ["Baobab Court", "Testville School", "Testwood Flats"])
+def test_one_name_under_32_kinds_of_places_to_go_is_hidden_under_none(name):
+    assert len(set(KINDS_32)) == 32
+    assert hidden_of((name, k) for k in KINDS_32) == []
+    assert all(decide(name, k, [SourceKind("fsq", k, True)]).kept == "clear_kind" for k in KINDS_32)
+
+
+# 100 made-up names that are no place to go out to, with the kind a source gives them when it is wrong. The older rule hid
+# 92 of them: all but the last six, which say nothing, and the two under "restaurant" and "hotel".
+NOT_TO_GO = """
+Testwood Flats = event_venue; Madeup Hill Flats = None; Acacia Example Flats = lodging; Mfano Flats Block C =
+event_venue; Jacaranda Test Apartments = event_venue; Sunbird Made-up Apartments = lodging; Example Heights
+Apartments = None; Riverside Test Apartments = historic_site; Palm Example Apartments = event_venue; Test Ridge Apts
+= None; Madeup Court = event_venue; Baobab Test Court = None; Maple Example Court = event_venue; Ndege Made-up Court
+= lodging; Kifaru Test Court = event_venue; Simba Example Courts = None; Umoja Test Estate = event_venue; Example
+Hill Estate = None; Madeup Gardens Estate = event_venue; Jamii Test Estate Phase 3 = sport_or_fitness_facility;
+Mfano Estate Gate B = historic_site; Lake Example Villas = lodging; Palm Test Villas = event_venue; Madeup Creek
+Villas = None; Example Ladies Hostel = hostel; Test Boys Hostel = hostel; Campus Made-up Hostels = hostel; Mfano
+Students Hostel = event_venue; Madeup Hill Residences = lodging; Example Park Residences = event_venue; Fleti za
+Mfano = None; Nyumba za Kupangisha Testville = None; Vyumba vya Kupangisha Mfano = lodging; Maghorofa ya Testville =
+None; Makazi ya Mfano = event_venue; Hosteli ya Wasichana Mfano = hostel; Bweni la Wavulana Mfano = hostel;
+Testville Primary School = event_venue; Madeup Secondary School = event_venue; Example Girls High School =
+auditorium; Mfano Boys High School = sports_ground; Hilltop Test School = library; St Example School =
+historic_site; Madeup Junior School = playground; Sunrise Test School = swimming_pool; Lake Example International
+School = event_venue; Testville Driving School = None; Madeup Nursing School = event_venue; Example Bible School =
+None; Testville Special School = event_venue; Bright Example Academy = event_venue; Madeup Junior Academy = None;
+Testville Christian Academy = auditorium; Star Example Academy = event_venue; Little Test Academy = playground;
+Mfano Football Academy = sport_or_fitness_facility; Madeup University = event_venue; Example University of Testing =
+library; Testville University Graduation Square = event_venue; Madeup Medical College = event_venue; Example
+Technical College = None; Testville Teachers College = auditorium; Mfano Business College = conference_center;
+Madeup Kindergarten = playground; Example Kindergarten and Play = event_venue; Little Testers Nursery = None; Madeup
+Day Care = event_venue; Example Daycare Centre = playground; Testville Day-Care = None; Shule ya Msingi Mfano =
+event_venue; Shule ya Upili Testville = None; Chuo cha Ufundi Mfano = event_venue; Chuo Kikuu cha Testville =
+library; Akademi ya Mfano = event_venue; Chekechea ya Mfano = None; Kituo cha Watoto Testville = event_venue;
+Example Court Swimming Pool = swimming_pool; Madeup Estate Playground = playground; Testville School Hall =
+event_venue; Example College Library = library; Mfano School Field = sports_ground; Madeup Estate Community Hall =
+event_venue; Testwood Court = restaurant; Madeup Apartments = hotel; Example Estate = park; Testville Academy = gym;
+Mfano College = stadium_arena; Madeup Villas = resort; Example Nursery = garden; Testville Estate Office = market;
+Live Well Example Apartments = event_venue; Testville Old Gate = historic_site; Madeup Chief's Camp = historic_site;
+Example Water Tower = historic_site; Madeup Heights = event_venue; Testville Hardware = None; Example Towers =
+event_venue; Mfano Plaza = None; Madeup Gardens Phase 2 = lodging; Testville Clinic Hall = event_venue
+"""
+# What the rule of before hid of them and this one does not: one goes there by its kind, so a person looks; and "live".
+LOST = {
+    "Example Estate",
+    "Testville Academy",
+    "Mfano College",
+    "Madeup Villas",
+    "Example Nursery",
+    "Testville Estate Office",
+    "Live Well Example Apartments",
+}
+
+
+def test_what_is_no_place_to_go_is_hidden_as_before_but_for_the_named_ones():
+    pairs = [tuple(" ".join(n.split()).rsplit(" = ", 1)) for n in NOT_TO_GO.split(";")]
+    assert len({n for n, _ in pairs}) == len(pairs) == 100
+    hidden = {n for n, _ in hidden_of((n, None if k == "None" else k) for n, k in pairs)}
+    kept = {n for n, _ in pairs} - hidden
+    both_keep = {"Testwood Court", "Madeup Apartments", *(" ".join(n.split()).rsplit(" = ", 1)[0]
+                                                          for n in NOT_TO_GO.split(";")[-6:])}
+    assert kept == LOST | both_keep
+    assert len(hidden) == 85
+
+
+def known_kinds() -> set[str]:
+    """Every kind that a loader writes or reads, and every kind of our own lists."""
+    from tonightly_ingest import categories as c
+    from tonightly_ingest import fsq, osm, wikidata
+
+    kinds = {*c.OVERTURE_NODES, *c.OVERTURE_ROOTS, *c.KIND_NODES, *c.OUTSIDE_NODES, *c.KINDS, c.OUTSIDE, *c.KEPT_OUT}
+    kinds |= {sub for tags in (*osm.TAGS.values(), *c.ACTIVITY_ONLY_TYPES.values()) for _, sub in tags.values()}
+    kinds |= {tag for tags in (*osm.TAGS.values(), *c.OSM_KINDS.values()) for tag in tags}
+    kinds |= {sub for _, sub in (*fsq.LABELS.values(), *fsq.TOP_LEVELS.values(), *wikidata.CLASSES.values())}
+    kinds |= {*fsq.LABELS, *c.FOURSQUARE_KINDS, *going_out.STAY_KINDS, *going_out.HISTORIC_KINDS}
+    return {kind_key(k) for k in kinds | going_out.NOT_SHOWN_KINDS}
+
+
+def test_every_kind_we_know_has_its_mark():
+    assert known_kinds() - set(KINDS) == set()
+    assert all(kind_key(k) == k for k in KINDS)
+    assert set(KINDS.values()) == {GO, VAGUE, NOT}
+
+
+def test_the_mark_decides_whether_a_name_can_hide():
+    for kind, says in KINDS.items():
+        verdict = decide("Testville School", kind, [SourceKind("overture", kind, True)])
+        if says == GO:
+            assert (verdict.hide, verdict.kept) == (False, "clear_kind"), kind
+        else:
+            assert verdict.hide, kind
+
+
 CLEAR = [
     "restaurant",
     "Italian Restaurant",
@@ -207,19 +370,22 @@ CLEAR = [
     "night_club",
     "hotel",
     "Boutique Hotel",
+    "theatre_venue",
+    "Art Museum",
+    "speakeasy",
 ]
 
 
 @pytest.mark.parametrize("kind", CLEAR)
 @pytest.mark.parametrize(("name", "rule"), [("Baobab Court", HOME), ("Testville College", SCHOOL)])
-def test_a_source_that_says_restaurant_bar_cafe_club_or_hotel_is_not_overruled_by_a_name(kind, name, rule):
+def test_a_source_that_says_a_place_to_go_is_not_overruled_by_a_name(kind, name, rule):
     verdict = decide(name, kind, [SourceKind("overture", kind, True)])
     assert (verdict.hide, verdict.rule, verdict.kept) == (False, rule, "clear_kind")
     # Also when the place stands under another kind and its source says it.
     assert decide(name, "event_venue", [SourceKind("overture", kind, True)]).kept == "clear_kind"
 
 
-@pytest.mark.parametrize("kind", ["event_venue", "barber", "hostel", "theatre_venue", "embark_point", None])
+@pytest.mark.parametrize("kind", ["event_venue", "barber", "hostel", "library", "industrial_park", "embark_point", None])
 def test_any_other_kind_says_nothing_for_it(kind):
     assert decide("Baobab Court", kind, [SourceKind("overture", kind, True)]).hide
 

@@ -183,7 +183,7 @@ export default async function PlacePage({ params, searchParams }: { params: Prom
           {hiddenWhy ? (
             <div className="panel" data-testid="hidden-by-rule">
               <h3>Hidden: no place to go out to</h3>
-              <p className="small">The reader hid it: {hiddenWhy}. Its page opens, but no list, map, search or answer shows it. Is it a place to go out to? Say what it is, and it is shown again. The reader leaves it alone from then on.</p>
+              <p className="small">The reader hid it: {hiddenWhy}. Its page opens, but no list, map, search or answer shows it. Is it a place to go out to? Say what it is, and it is shown again. The reader leaves it alone from then on. When its venue claims or edits it, or its listing is put back, it comes back with the next load.</p>
               <ActionForm action="placeKind.set" fixed={{ placeId: id }} submit="Show it as this" inline testId="rule-show">
                 <div className="field">
                   <select name="kind" aria-label="What it is" defaultValue="" required>

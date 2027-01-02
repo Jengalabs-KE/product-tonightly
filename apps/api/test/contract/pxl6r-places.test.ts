@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { DbCatalog } from "../../src/modules/ask/catalog";
 import { withShownRequests } from "../../src/modules/privacy/routes";
 import { caller, nairobi, ownWebsite, seedEvent, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
@@ -138,6 +139,31 @@ describe("an event's ticket link on that same site", () => {
     const sold = await gigAt(SELLER);
     expect(await shown(sold.gig)).toBe(SELLER);
     expect(await out(sold.gig)).toContain(SELLER);
+  });
+
+  // One address in every way a source writes it (pxl6r-fix2).
+  const FORMS: [string, (h: string) => string][] = [
+    ["without https://", (h) => h], ["www. and no https://", (h) => `www.${h}/`], ["capitals", (h) => `HTTPS://${h.toUpperCase()}/`], ["a last slash", (h) => `https://${h}//`],
+    ["a port", (h) => `${h}:8443`], ["blanks around it", (h) => `  https://${h} `], ["the phone host", (h) => `m.${h}/home`],
+  ];
+  const everywhere = async (gig: string) => JSON.stringify([
+    (await caller(env).client.call("getEvent", { params: { eventId: gig } })).event,
+    (await tap(`/out/event/${gig}/ticket`)).headers.get("location"),
+    await env.admin.sql`select ranking.search(null, ${env.admin.sql.json({ city: "nairobi", kinds: ["event"], q: "gig", limit: 50 })}) as r`,
+    (await new DbCatalog(env.deps).getEvent(gig))!,
+  ]).toLowerCase();
+  it.each(FORMS)("is held back on the event page, the link-out, the feeds and in Tilly's answers when the place's address is stored with %s", async (_, write) => {
+    const { place, gig } = await gigAt(TICKET);
+    await source(place, write(HOST));
+    expect(await everywhere(gig)).not.toContain(HOST);
+    // The same the other way round: the link is written so, and the place's address as usual.
+    await source(place, HOME);
+    await ticket(gig, `${write(HOST).trim().replace(/\/+$/, "")}/tickets/2`);
+    expect(await everywhere(gig)).not.toContain(HOST);
+    // A seller's own link stays, whatever the place's address looks like.
+    await source(place, write(HOST));
+    await ticket(gig, SELLER);
+    expect((await everywhere(gig)).split(SELLER).length).toBeGreaterThan(3);
   });
 
   it("is not in a plan's card, and goes from a plan that was saved with one; the download gives the plan the same way", async () => {

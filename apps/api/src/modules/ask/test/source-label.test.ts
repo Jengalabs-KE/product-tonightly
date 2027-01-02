@@ -90,6 +90,9 @@ describe("the source name goes with its own link (U45)", () => {
     const now = (await sent())!;
     expect(now.sources.map((s) => s.url)).toEqual([`/events/${gig}`]);
     expect(now.actions.map((x) => x.kind)).toEqual(["plan_this", "save"]);
+    // The same link, saved without its "https://" (pxl6r-fix2).
+    const bare = JSON.parse(JSON.stringify(saved).replaceAll(ticket, ticket.replace("https://", ""))) as FinderAnswer;
+    expect(JSON.stringify(await sent(bare))).not.toContain("unchecked.example");
     const other = JSON.parse(JSON.stringify(saved).replaceAll(ticket, "https://seller.example/e/1")) as FinderAnswer;
     expect((await sent(other))!.actions).toHaveLength(3);
   });

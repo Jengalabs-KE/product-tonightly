@@ -99,6 +99,7 @@ describe("a place the rule hid", () => {
     state.tables.place_rule_hides = [hide()];
     const html = await page();
     expect(html).toContain("its name says homes or an estate (“court”)");
+    expect(html).toContain("it comes back with the next load");
     expect(form("placeKind.set")).toMatchObject({ fixed: { placeId: PLACE } });
   });
 

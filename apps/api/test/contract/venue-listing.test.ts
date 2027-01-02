@@ -28,7 +28,7 @@ async function call(c: Caller, method: string, path: string, body?: unknown): Pr
 }
 const get = (c: Caller, p: string) => call(c, "GET", `/venues/${p}/listing`);
 const patch = (c: Caller, p: string, b: unknown) => call(c, "PATCH", `/venues/${p}/listing`, b);
-const confirm = (c: Caller, p: string, fields: string[]) => call(c, "POST", `/venues/${p}/listing/confirm`, { fields });
+const confirm = (c: Caller, p: string, fields: string[], website?: string) => call(c, "POST", `/venues/${p}/listing/confirm`, { fields, website });
 
 /** A verified claim and staff row, as B22's verifyClaim leaves them. */
 async function claimFor(placeId: string, userId: string, role: "owner" | "manager" = "owner"): Promise<string> {
@@ -268,6 +268,48 @@ describe("saving the contact card says nothing about the fields that were not ch
     // Cleared: the source's word again, and off the page.
     const cleared = (await patch(owner, id, { website: null })).body.listing!;
     expect([cleared.fields.website, cleared.websiteOnPage]).toEqual(["https://open.example", false]);
+  });
+});
+
+describe("the venue says its web address is right, in every way it can (pxl6r-fix2)", () => {
+  async function place(website: string) {
+    const id = await openDataPlace();
+    await env.admin.sql`update public.places set phone = '+254000100001', whatsapp = '+254000100007', website = ${website}, instagram = 'openhall' where id = ${id}`;
+    const owner = await signIn(env);
+    await claimFor(id, owner.userId);
+    return { id, owner };
+  }
+  const onPage = async (id: string) => (await env.admin.sql<{ url: string | null }[]>`select private.place_website_shown(${id}) as url`)[0]!.url;
+
+  it.each(["https://open.example", "https://open.example/", "https://OPEN.example//"])("typed again as %s: it is on the page, as the answer says", async (typed) => {
+    for (const more of [{}, { phone: "+254000100010" }]) {
+      const { id, owner } = await place("https://open.example");
+      const l = (await patch(owner, id, { website: typed, ...more })).body.listing!;
+      expect([l.websiteOnPage, l.fields.website, await onPage(id)]).toEqual([true, typed, typed]);
+    }
+  });
+
+  it.each([["open.example", "https://open.example"], [" www.Open.example/home ", "https://www.Open.example/home"], ["//open.example", "https://open.example"], ["http://open.example", "http://open.example"]])(
+    "the tick for '%s' stores it whole and shows it", async (stored, whole) => {
+      const { id, owner } = await place(stored);
+      const a = await confirm(owner, id, ["website"], stored);
+      expect([a.status, a.body.listing!.websiteOnPage, a.body.listing!.fields.website, await onPage(id)]).toEqual([200, true, whole, whole]);
+    });
+
+  it("a stored value that is no web address is not confirmed", async () => {
+    const { id, owner } = await place("ask at the door");
+    expect((await confirm(owner, id, ["website"])).status).toBe(400);
+    expect(await onPage(id)).toBeNull();
+  });
+
+  it("the tick is about the address the venue saw: another one stored since is refused and not shown", async () => {
+    const { id, owner } = await place("https://open.example");
+    await env.admin.sql`update public.places set website = 'https://taken-over.example' where id = ${id}`;
+    const a = await confirm(owner, id, ["website"], "https://open.example");
+    expect([a.status, (a.body as unknown as { error: { message: string } }).error.message]).toEqual([409, "It changed. Check it again."]);
+    expect(await onPage(id)).toBeNull();
+    expect((await confirm(owner, id, ["website"], "https://taken-over.example")).status).toBe(200);
+    expect(await onPage(id)).toBe("https://taken-over.example");
   });
 });
 

@@ -70,6 +70,6 @@ export function mountVenue(app: Hono, deps: Deps, opts: VenueOptions = {}): void
   on("confirmVenueListing", async (placeId, user, c) => {
     const b = ConfirmListingBody.safeParse(await jsonBody(c));
     if (!b.success) throw bad("Say which details are still right.", b.error.issues.map((i) => ({ path: ["body", ...i.path.map(String)].join("."), message: i.message })));
-    return { listing: await confirmListing(deps, placeId, user.userId, b.data.fields, now()) };
+    return { listing: await confirmListing(deps, placeId, user.userId, b.data.fields, now(), b.data.website) };
   });
 }

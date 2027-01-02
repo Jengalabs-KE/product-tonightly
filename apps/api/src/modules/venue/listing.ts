@@ -12,16 +12,17 @@
  *   later bulk reload. `places.hours` is built from the winning week plus the special days (the
  *   `special_days` row; the venue's dates replace other sources' dates), not copied from one row.
  *   A phone, WhatsApp, website or Instagram that says what the page says already on another source's
- *   word is not written: saving the card is no word about it. Confirming it (or changing it) is.
+ *   word is not written: saving the card is no word about it. Confirming it (or typing it) is. A confirmed
+ *   web address is stored whole, with "https://", and only if it is still the one the venue saw.
  * - When not: a listing that is hidden, removed or a candidate (a takedown, a purge, a curator's
  *   hold), or closed for good, is not changed from here; an edit never sets a listing live. While
  *   the `venue` source is paused or opted out, nothing is written.
  */
 import type { Deps } from "../../deps";
 import { iso, type Tx } from "../../lib/db";
-import { ApiError, bad, forbidden } from "../../lib/errors";
+import { ApiError, bad, conflict, forbidden } from "../../lib/errors";
 import { LISTING_FIELDS, type Listing, type ListingFieldName, type UpdateListingBody } from "./contract";
-import { checkListing, cityDate, FIELD_MAP, fieldSourceOf, isEmpty, onlyChangedContacts, specialsOf, staleFields, STORED_FIELDS, storedValues, VENUE_SOURCE_KEY, weekOf, fieldOfStored } from "./rules";
+import { checkListing, cityDate, FIELD_MAP, fieldSourceOf, isEmpty, onlyChangedContacts, specialsOf, staleFields, STORED_FIELDS, storedValues, VENUE_SOURCE_KEY, weekOf, fieldOfStored, wholeAddress } from "./rules";
 
 const NOT_YOURS = "This page is for the venue's owner or manager. Claim the venue first.";
 
@@ -213,7 +214,7 @@ export async function updateListing(deps: Deps, placeId: string, userId: string,
   });
 }
 
-export async function confirmListing(deps: Deps, placeId: string, userId: string, fields: ListingFieldName[], now: Date): Promise<Listing> {
+export async function confirmListing(deps: Deps, placeId: string, userId: string, fields: ListingFieldName[], now: Date, sawWebsite?: string | null): Promise<Listing> {
   return deps.db.service(userId, async (tx) => {
     const role = await requireVenueTeam(tx, placeId, userId);
     const p = await loadPlace(tx, placeId, true);
@@ -227,6 +228,14 @@ export async function confirmListing(deps: Deps, placeId: string, userId: string
       if (isEmpty(v)) throw bad("Add the detail first, then confirm it.");
       // "Open" is shown for a place we have not checked yet; confirming it would change it.
       if (f === "status" && p.status !== "open" && p.status !== "closed_temporarily") throw bad("Pick open or closed for now first, then save it.");
+      if (f === "website") {
+        // A source may have changed the address while the card was open: the venue said yes to the one it saw.
+        if (typeof sawWebsite === "string" && sawWebsite !== v) throw conflict("conflict", "It changed. Check it again.");
+        const whole = wholeAddress(v as string);
+        if (!whole) throw bad("Paste the full address, starting with https://");
+        values.set(f, whole);
+        continue;
+      }
       // The value shown now, as the venue's own (a new row dated now; the value does not change).
       values.set(f, v);
     }

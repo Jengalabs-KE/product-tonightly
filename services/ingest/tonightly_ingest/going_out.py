@@ -16,7 +16,8 @@ It is NOT hidden when
     queue, a claim, an edit or a place in a collection.
 
 It is not hidden either, but goes on the list for a person ("needs a person", in the report and in --list), when
-  - only the name fits and its source itself says restaurant, bar, cafe, club or hotel;
+  - only the name fits and a source gives a kind that is plainly a place to go: a restaurant, a theatre, a museum
+    (kinds_to_go.py marks every kind). A name alone decides only with a vague kind ("event venue") or none;
   - an old value of ours stands in the way, or the step fails for that one place. The load goes on.
 
 Hidden is stored in the database (private.place_rule_hide): the kind 'everyday', our category value 'other', and a row
@@ -57,6 +58,7 @@ from uuid import uuid4
 
 from .areas import AREAS, BBox
 from .categories import CATEGORIES
+from .kinds_to_go import GO, KINDS
 
 HISTORIC, HOME, SCHOOL = "historic_site", "home_name", "school_name"
 RULES = (HISTORIC, HOME, SCHOOL)
@@ -87,9 +89,14 @@ STAY_KINDS = frozenset(
         "staycation",
     }
 )
-# The source itself says a place to eat, drink, dance or stay: a name alone hides none of these.
+# A kind that is not in kinds_to_go.py (the sources have some two thousand) says a place to go by one of these words.
 CLEAR_KIND = re.compile(
-    r"(?:^|_)(?:restaurants?|bars?|pubs?|gastropubs?|cafes?|coffee_shops?|(?:night)?clubs?|hotels?)(?:_|$)"
+    r"(?:^|_)(?:restaurants?|eater(?:y|ies)|diners?|bistros?|grills?|steakhouses?|pizzerias?|food_(?:courts?|halls?|trucks?)|"
+    r"bars?|pubs?|gastropubs?|brewpubs?|taprooms?|taverns?|speakeas(?:y|ies)|brewer(?:y|ies)|distiller(?:y|ies)|winer(?:y|ies)|"
+    r"cafes?|coffee_shops?|tea_(?:rooms?|houses?)|baker(?:y|ies)|(?:night)?clubs?|lounges?|discos?|karaoke|"
+    r"(?:concert|music|dance)_halls?|music_venues?|opera_houses?|theat(?:re|er)s?|cinemas?|museums?|galler(?:y|ies)|"
+    r"stadiums?|arenas?|bowling|arcades?|zoos?|aquariums?|(?:water|theme|amusement|safari)_parks?|"
+    r"spas?|gyms?|hotels?|motels?|resorts?|lodges?)(?:_|$)"
 )
 # For a file without a database; private.is_going_out is the real answer, and a test holds the two together.
 NOT_SHOWN_KINDS = frozenset({"coworking", "coworking_space", "business_center", "business_centre"})
@@ -149,10 +156,12 @@ PARTS_OF_A_PLACE = (
     _words(r"food\s+courts?"),
     _words(r"old\s+skool", r"old\s+school"),
     _words(rf"{_SPORTS}\s+courts?"),
-    _words(rf"{_LESSONS}\s+(?:schools?|academy|academies)"),
+    _words(rf"{_LESSONS}\s+(?:schools?|academy|academies)", rf"(?:school|academy)\s+of\s+{_LESSONS}"),
     _words(r"(?:wine|coffee|tea|vineyard|safari|game)\s+estates?"),
     _words(r"(?:salt|mud)\s+flats"),
     _words(r"(?:college|university)\s+(?:arms|green|parks?|gardens?|squares?|way|road|street|avenue|lane|hill)"),
+    # Grounds for weddings and concerts. "Green Lawns Estate" is no such place and stays with the rule.
+    _words(r"(?:academy|school|college|university|estate|court|villas)\s+lawns"),
     _words(r"(?:plant|tree|garden|flower|orchid|rose|cactus)\s+nurser(?:y|ies)", r"nursery\s+gardens?"),
     _words(r"(?:youth|backpackers?|travell?ers?|surf(?:ers)?|beach|safari)\s+hostels?"),
 )
@@ -168,6 +177,13 @@ PLACE_WORDS = _words(
     r"coffee",
     r"lounges?",
     r"(?:night\s?)?clubs?",
+    r"food\s?halls?",
+    r"tap\s?rooms?",
+    r"speakeas(?:y|ies)",
+    r"live",
+    r"jazz",
+    r"cocktails?",
+    r"wines?",
     r"hotels?",
     r"aparthotels?",
     r"spas?",
@@ -242,6 +258,12 @@ def kind_key(kind: str | None) -> str:
     return re.sub(r"[^a-z0-9]+", "_", plain(kind)).strip("_")
 
 
+def plainly_to_go(kind: str | None) -> bool:
+    """Does this kind alone say that one goes there? Then a name hides nothing and a person looks."""
+    key = kind_key(kind)
+    return KINDS[key] == GO if key in KINDS else bool(CLEAR_KIND.search(key))
+
+
 def name_rule(name: str | None) -> tuple[str, str] | None:
     """(rule, word) when the name says homes or a school and nothing in it says a place to go; else None."""
     text = plain(name)
@@ -296,7 +318,7 @@ def decide(name: str | None, kind: str | None, sources: Sequence[SourceKind]) ->
         return Verdict(False, rule, word, "open_map")
     if len(shown) >= 2:
         return Verdict(False, rule, word, "second_source")
-    if CLEAR_KIND.search(key) or any(s.shown and CLEAR_KIND.search(kind_key(s.kind)) for s in sources):
+    if plainly_to_go(kind) or any(s.shown and plainly_to_go(s.kind) for s in sources):
         return Verdict(False, rule, word, "clear_kind")
     return Verdict(True, rule, word)
 
@@ -361,6 +383,13 @@ SELECT x.id::text, private.place_rule_ask(x.id, x.rule, x.word, %(run)s, x.why)
 FROM unnest(%(ids)s::uuid[], %(rules)s::text[], %(words)s::text[], %(whys)s::text[]) x(id, rule, word, why)
 """
 
+# Of these places, the ones no other run is writing; they are ours until the transaction ends.
+FREE_SQL = (
+    "SELECT p.id::text FROM public.places p WHERE p.id = ANY(%(ids)s::uuid[]) ORDER BY p.id FOR UPDATE SKIP LOCKED"
+)
+# One load at a time puts the rule on. Any fixed number: nothing else takes this one.
+ONE_LOAD_SQL = "SELECT pg_advisory_xact_lock(hashtextextended('tonightly_ingest.going_out.after_load', 0))"
+
 WHOLE_WORLD = BBox(-180, -90, 180, 90)
 FIRST = "00000000-0000-0000-0000-000000000000"
 
@@ -370,7 +399,7 @@ class Report:
     looked_at: int = 0
     hidden: Counter = field(default_factory=Counter)  # (rule, category, kind) -> places
     shown_again: Counter = field(default_factory=Counter)  # rule or person -> places
-    kept: Counter = field(default_factory=Counter)  # second_source | open_map | stay | person | undone
+    kept: Counter = field(default_factory=Counter)  # second_source | open_map | stay | person | undone | held
     needs_person: list[tuple[str, str, str, str, str]] = field(default_factory=list)  # why, rule, word, place, name
     already: int = 0
     names: dict[tuple[str, str, str], list[str]] = field(default_factory=lambda: defaultdict(list))
@@ -396,9 +425,11 @@ def keep_rule(
     page: int = PAGE,
     commit: bool = False,
     report: Report | None = None,
+    pass_held: bool = False,
 ) -> Report:
     """Put the rule on the places in the box (default: everywhere). A loader calls it in its own transaction;
-    the command sets `commit`, so each part is kept as soon as it is done."""
+    the command sets `commit`, so each part is kept as soon as it is done. `pass_held`: do not wait for a place that
+    another run is writing just now, pass it by."""
     rep = report or Report()
     began = time.monotonic()
     box = bbox or WHOLE_WORLD
@@ -419,7 +450,7 @@ def keep_rule(
             )
             rows = cur.fetchall()
             if rows:
-                _part(cur, rows, run, rep, dry_run, again)
+                _part(cur, rows, run, rep, dry_run, again, pass_held)
         if commit:
             conn.commit()
         if len(rows) < page:
@@ -429,7 +460,7 @@ def keep_rule(
     return rep
 
 
-def _part(cur: Any, rows: list, run: str, rep: Report, dry_run: bool, again: bool) -> None:
+def _part(cur: Any, rows: list, run: str, rep: Report, dry_run: bool, again: bool, pass_held: bool) -> None:
     rep.looked_at += len(rows)
     maybe = [r for r in rows if r[4] or kind_key(r[3]) in HISTORIC_KINDS or name_rule(r[1])]
     if not maybe:
@@ -493,6 +524,11 @@ def _part(cur: Any, rows: list, run: str, rep: Report, dry_run: bool, again: boo
         for a in ask:
             needs_person(a["ids"], a["whys"])
         return
+    if pass_held and (hide or show or ask):
+        cur.execute(FREE_SQL, {"ids": [x["ids"] for x in (*hide, *show, *ask)]})
+        free = {r[0] for r in cur.fetchall()}
+        rep.kept["held"] += sum(x["ids"] not in free for x in (*hide, *show, *ask))
+        hide, show, ask = ([x for x in part if x["ids"] in free] for part in (hide, show, ask))
     # Another run may have been here since this one looked: 'already' and the like are fine, its word stands.
     for pid, answer in _each(cur, HIDE_SQL, hide, {"run": run, "again": again}):
         if answer == "hidden":
@@ -562,13 +598,20 @@ def refresh_run(source: str) -> str:
 
 def after_load(conn: Any, source: str, bbox: BBox | None, report: Any) -> None:
     """What every loader calls at its end, in its own transaction. Fills the report's counts and, when there is
-    something to say, prints the run's name: --list and --undo take it."""
+    something to say, prints the run's name: --list and --undo take it.
+
+    Two loads at once: the second waits here for the first to end. The first may find places that the second has
+    written and holds; it passes them by, or each would wait for the other. The second comes to them right after."""
+    with conn.cursor() as cur:
+        cur.execute(ONE_LOAD_SQL)
     run = refresh_run(source)
-    rule = keep_rule(conn, run, bbox)
+    rule = keep_rule(conn, run, bbox, pass_held=True)
     report.hidden_by_rule, report.shown_again = rule.changed()
     report.needs_person = len(rule.needs_person)
     if any(rule.changed()) or rule.needs_person:
         print(f"  no place to go out to: list {run}")
+    if rule.kept["held"]:
+        print(f"  another run was writing {rule.kept['held']:,} places: they get the rule there or with the next load")
     for why, _, _, place, name in rule.needs_person[:SAMPLES]:
         print(f"    needs a person ({WHY[why]}): {name} {place}")
     if report.needs_person > SAMPLES:
@@ -622,7 +665,7 @@ def from_file(path: Path) -> Report:
 
 
 WHY = {
-    "clear_kind": "the name fits the rule, but the source says restaurant, bar, cafe, club or hotel",
+    "clear_kind": "the name fits the rule, but the source gives a kind that is plainly a place to go",
     "left_over": "an old value of ours stands in the way",
     "error": "the database refused the step",
 }

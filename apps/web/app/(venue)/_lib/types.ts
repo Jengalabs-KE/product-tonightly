@@ -168,7 +168,8 @@ export type Listing = {
 export type ListingResponse = { listing: Listing };
 
 export type UpdateListingBody = Partial<ListingFields>;
-export type ConfirmListingBody = { fields: ListingFieldName[] };
+/** `website`: the address on the card when it was ticked; the API refuses when another one is stored by then. */
+export type ConfirmListingBody = { fields: ListingFieldName[]; website?: string | null };
 
 // PROPOSED: uploads (photos, menus, claim documents) ----------------------------------------------------
 

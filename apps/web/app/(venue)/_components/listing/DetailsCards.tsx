@@ -38,6 +38,14 @@ export function ContactCard({ listing, canEdit }: { listing: Listing; canEdit: b
   const [instagram, setInstagram] = useState(f.instagram ? `@${f.instagram}` : "");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [siteRight, setSiteRight] = useState(false);
+  // The stored address changed (a confirmed one is stored whole, a source gave another one): show it, and take the tick
+  // off, which was about the old one. What the person typed stays.
+  const [stored, setStored] = useState(f.website);
+  if (stored !== f.website) {
+    setStored(f.website);
+    setSiteRight(false);
+    if (website === (stored ?? "")) setWebsite(f.website ?? "");
+  }
   const { save, confirm, state, busy, setState } = useSave();
   const check = useChecked(listing);
   const { claimsOpen } = useVenueSession();
@@ -54,7 +62,7 @@ export function ContactCard({ listing, canEdit }: { listing: Listing; canEdit: b
     if (Object.keys(e).length) return;
     if (!changed && !confirmSite) return setState({ kind: "saved", text: "Nothing changed." });
     if (changed && !(await save(body))) return;
-    if (confirmSite && (await confirm(["website"]))) setSiteRight(false);
+    if (confirmSite && (await confirm(["website"], f.website!))) setSiteRight(false);
   }
 
   return (

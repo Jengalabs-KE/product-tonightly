@@ -404,6 +404,7 @@ describe("in any order", () => {
       const blocks = new Set<string>();
       const did: string[] = [];
       let was = 0;
+      let high = 0;
       const step = async (via: "own" | "twin"): Promise<unknown> => {
         const g = pick(pool);
         const me = via === "own" ? g : twins.get(g.userId)!;
@@ -416,7 +417,7 @@ describe("in any order", () => {
           case "back": away.delete(g.userId); return g.raw("DELETE", "/me/account-deletion");
           case "block": blocks.add(g.userId); return h.raw("PUT", `/users/${g.userId}/block`);
           case "unblock": blocks.delete(g.userId); return h.raw("DELETE", `/users/${g.userId}/block`);
-          case "limit": { const to = 2 + rnd(4); max = Math.max(max ?? 0, to); return change(p, { maxGuests: to }).then(() => { max = to; }); }
+          case "limit": { const to = 2 + rnd(4); high = Math.max(high, to); max = Math.max(max ?? 0, to); return change(p, { maxGuests: to }).then(() => { max = to; }); }
           case "yes": return decide(p, g, true, pick([h, co]));
           case "no": return decide(p, g, false, pick([h, co]));
           case "approval": return change(p, { approvalNeeded: rnd(2) === 0 });
@@ -425,6 +426,7 @@ describe("in any order", () => {
       for (let i = 0; i < 9; i++) {
         // One step alone, or two or three at the same moment. A refusal is an answer too; a broken server is not.
         const before = max!;
+        high = before;
         const r = await Promise.allSettled(Array.from({ length: 1 + rnd(3) }, (_, n) => step(n % 2 ? "twin" : "own")));
         for (const x of r) {
           if (x.status === "rejected") expect((x.reason as { status?: number }).status, `seed ${seed}, order ${order}: ${did.join(" ")}: ${String(x.reason)}`).toBeLessThan(500);
@@ -432,8 +434,8 @@ describe("in any order", () => {
         }
         const [row] = await env.admin.sql<{ max: number }[]>`select max_guests as max from public.party_details where plan_id = ${p.planId}`;
         const now = await toldIn(p.planId);
-        // Who is in when the limit goes down stays in: never more than the limit, or than were in before.
-        expect(now, `seed ${seed}, order ${order}: ${did.join(" ")}`).toBeLessThanOrEqual(Math.max(before, row!.max, max!, was));
+        // Who is in when the limit goes down stays in: never more than the highest limit of the round, or than were in before.
+        expect(now, `seed ${seed}, order ${order}: ${did.join(" ")}`).toBeLessThanOrEqual(Math.max(high, was));
         if (now > was && r.length === 1) expect(now, `seed ${seed}, order ${order}: ${did.join(" ")}`).toBeLessThanOrEqual(row!.max);
         max = row!.max;
         was = now;

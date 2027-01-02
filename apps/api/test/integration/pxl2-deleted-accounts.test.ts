@@ -23,10 +23,16 @@ import { nairobi, signIn, TEST_DB_URL, testEnv, tomorrowEvening, type TestEnv } 
 import { call, ok, type Person } from "../contract/bookings-self-helpers";
 
 let env: TestEnv;
+let started: Date;
 beforeAll(async () => {
   env = await testEnv();
+  started = (await env.admin.sql<{ now: Date }[]>`select now() as now`)[0]!.now;
 });
-afterAll(async () => env.close());
+afterAll(async () => {
+  // The files share a database: jobs left here would stand before the ones another file waits for.
+  await env.admin.sql`delete from public.jobs where state = 'queued' and kind in ('booking.demo_delivery', 'plan.organiser_gone') and created_at >= ${started}`;
+  await env.close();
+});
 beforeEach(async () => {
   await env.admin.sql`delete from public.rate_limits`;
   daytime();
@@ -97,7 +103,11 @@ async function venuesAnswer(): Promise<void> {
     await sql()`update public.job_timers set due_at = now() + interval '1 day' where kind = 'booking_agent' and fired_at is null and due_at < now() + interval '1 hour'`;
     const due = await sql()`update public.job_timers set due_at = now() - interval '1 second' where kind = 'demo_venue_delivery' and fired_at is null returning id`;
     if (!due.length) return;
-    await new Worker(env.deps).tick();
+    const worker = new Worker(env.deps);
+    // These jobs go first: the tick takes 50, and other files' jobs may be waiting.
+    await worker.sweepTimers();
+    await sql()`update public.jobs set priority = 0 where state = 'queued' and kind = 'booking.demo_delivery'`;
+    await worker.tick();
   }
   throw new Error("the venues did not finish");
 }

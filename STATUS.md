@@ -1,5 +1,13 @@
 # Status
 
+## API tests that went red by chance (pxred1)
+
+Tests only, no product code. A test no longer goes red because a random id holds the digits it looks for, because other files left jobs waiting in front of its own, or because a party's limit went up and down inside one round of the random orders. See `.handover/pxred1.md` and `.review/pxred1-r2.md`.
+
+## API tests that went red by chance (pxred1)
+
+Tests only, no product code. A test no longer goes red because a random id holds the digits it looks for, or because other files left jobs waiting in front of its own. See `.handover/pxred1.md`.
+
 ## The small tests in tests/unit are in the normal run (pxunit1)
 
 `pnpm test` and `pnpm check` at the root take the folder tests/unit first, and fail when one of its tests fails. Two of them were red and nobody saw it: four storage keys with the old code name are allowed as written, and the list of files behind the store answers is brought up to date; no answer changed. The check on GitHub is not changed: the lines for it stand in `.handover/pxunit1.md`. See `.review/pxunit1-r1.md`.

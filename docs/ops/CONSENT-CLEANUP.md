@@ -23,8 +23,8 @@ dc exec api node apps/api/dist/consent-cleanup.js --delete
 
 - Only for people whose **latest** answer is a no. "Not answered yet" is not a no.
 - The answer is read again just before each deletion. Someone who has said yes since is left alone.
-- WhatsApp numbers and recordings go when the worker has run its queue.
-- "WhatsApp numbers still on" also counts people who came in by writing to us, where the gateway's latest answer is a yes.
+- WhatsApp numbers and recordings go when the worker has run its queue. A "WhatsApp off" job is tried until it works, and no message goes to the person meanwhile.
+- "WhatsApp numbers still on" also counts people who came in by writing to us, where the gateway's latest answer is a yes. That includes people who came in only by a 1:1 plan on WhatsApp. They are found by their account's own number, also when the account is to be deleted, so the command needs the gateway's `WA_PHONE_HASH_PEPPER`; the API container has it when WhatsApp is set up. Without it the command says they were not counted.
 
 ## 3. Check
 

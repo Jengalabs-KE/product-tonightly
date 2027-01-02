@@ -1,6 +1,7 @@
-import { Gateway, type GatewayDeps } from '../gateway.js';
+import { type Forget, Gateway, type GatewayDeps } from '../gateway.js';
 import type { GatewayConfig } from '../config.js';
 import { classify } from '../flows/scope-guard.js';
+import type { PhoneHash } from '../privacy/hash.js';
 import { normalisePhone } from '../privacy/redact.js';
 import type { InboundEvent } from '../webhook/parse.js';
 import { type BookingPort, MemoryBookingPort } from './booking.js';
@@ -68,6 +69,11 @@ export class PeopleGateway extends Gateway {
     return super.handleEvent(ev);
   }
 
+  override async stopNumber(who: PhoneHash, sentAt: Date): Promise<void> {
+    await super.stopNumber(who, sentAt);
+    await this.people.onStop(who);
+  }
+
   /** Run every minute with the gateway's own tick. With the flow off, the plans already open still finish. */
   override async tick(): Promise<void> {
     this.dropMadeUp();
@@ -76,9 +82,9 @@ export class PeopleGateway extends Gateway {
   }
 
   /** Account deletion: the person leaves every plan here too (a plan they started ends, and its names go). */
-  override async forgetPerson(memberRef: string): Promise<boolean> {
+  override async forgetPerson(memberRef: string, why: Forget = {}): Promise<boolean> {
     const h = this.ctx.contacts.resolve(memberRef);
     if (h) await this.people.forget(h);
-    return super.forgetPerson(memberRef);
+    return super.forgetPerson(memberRef, why);
   }
 }

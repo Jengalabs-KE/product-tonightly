@@ -5,11 +5,14 @@ import { agentOff, ASK_CITY, OFF } from "../../lib/agent-pause";
 import { ApiError, conflict, forbidden, notFound } from "../../lib/errors";
 import { toE164 } from "../../lib/phone";
 import { retrying } from "../consents/retry";
-import { lockConsent } from "../consents/switch";
+import { latestRow, lockConsent } from "../consents/switch";
 import { CLAIM_CODE_DAYS, claimCodeHash, newClaimCode, verifyClaim } from "./adapters";
 import type { WhatsappConfig } from "./config";
 import type { whatsappRoutes } from "./contract";
+import { whatsappAnswer } from "./held";
+import { tellWhatsapp } from "./enqueue";
 import { enqueueWhatsapp } from "./jobs";
+import { stoppedWhileMoving, stopWaits } from "./waits";
 import { PEOPLE_KIND } from "./people";
 import { summarySession, type Session } from "../../../../../services/whatsapp/src/people/index";
 import { PhoneHasher, TEMPLATES, type TemplateName, templateSubmission } from "./lib";
@@ -71,11 +74,14 @@ async function venueWhatsapp(tx: Tx, placeId: string) {
     select o.phone_hash, o.whatsapp_number as number, o.opted_in_at, o.opted_out_at, o.paused, o.how,
            exists (select 1 from public.whatsapp_optouts x where x.phone_hash = o.phone_hash) as stopped
       from public.venue_messaging_optins o where o.place_id = ${placeId} and o.channel = 'whatsapp'`;
+  // A STOP counts from the moment it came in, also while it is still to be handled, and also from the number the venue is
+  // moving to while that move waits.
+  const stopped = o && (o.stopped || (o.phoneHash !== null && (await stopWaits(tx, o.phoneHash)) !== null) || (await stoppedWhileMoving(tx, [placeId])));
   const [pending] = await tx<{ n: number }[]>`
     select count(*)::int as n from public.whatsapp_claim_codes where place_id = ${placeId} and purpose = 'optin' and used_at is null and expires_at > now()`;
   const state: "off" | "pending" | "on" | "paused" | "stopped" = !o
     ? pending!.n > 0 ? "pending" : "off"
-    : o.stopped ? "stopped" : o.optedOutAt ? (pending!.n > 0 ? "pending" : "off") : o.paused ? "paused" : "on";
+    : stopped ? "stopped" : o.optedOutAt ? (pending!.n > 0 ? "pending" : "off") : o.paused ? "paused" : "on";
   return {
     state,
     numberEndsWith: o ? endsWith(o.number.replace(/\D/g, "")) : null,
@@ -116,16 +122,20 @@ export const venueOwnHandlers: ExtraHandlers<OwnRoutes> = {
       return { whatsapp: await venueWhatsapp(tx, params.placeId) };
     }),
 
+  // Again when the database broke a deadlock: staff's step for another claim takes the row before the codes.
   deleteVenueWhatsapp: async ({ deps, user, params }) =>
-    deps.db.service(user.userId, async (tx) => {
+    retrying(() => deps.db.service(user.userId, async (tx) => {
       await requireVenueStaff(tx, params.placeId, user.userId);
-      await tx`update public.venue_messaging_optins set opted_out_at = coalesce(opted_out_at, now()), off_reason = 'page', updated_at = now()
-                where place_id = ${params.placeId} and channel = 'whatsapp'`;
+      // The codes first (waits.ts, holdCodes): one that is being handled right now no longer says yes when it is saved.
       await tx`delete from public.whatsapp_claim_codes where place_id = ${params.placeId} and purpose = 'optin' and used_at is null`;
-      await enqueueWhatsapp(tx, { name: "venue_optin", placeId: params.placeId });
+      await tx`update public.whatsapp_claim_codes set booking_optin = false, updated_at = now() where place_id = ${params.placeId} and booking_optin`;
+      const known = await tx`update public.venue_messaging_optins set opted_out_at = coalesce(opted_out_at, now()), off_reason = 'page', updated_at = now()
+                where place_id = ${params.placeId} and channel = 'whatsapp'`;
+      // A venue that never had it on is nothing to the gateway.
+      if (known.count) await enqueueWhatsapp(tx, { name: "venue_optin", placeId: params.placeId });
       await audit(tx, "venue_whatsapp.off", "venue_messaging_optins", params.placeId, {});
       return { whatsapp: await venueWhatsapp(tx, params.placeId) };
-    }),
+    })),
 };
 
 export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
@@ -241,7 +251,8 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
       if (!VENUE_TERMS.final) throw conflict("conflict", VENUE_TERMS_NOT_FINAL);
       if (!body.termsAccepted || body.termsVersion !== VENUE_TERMS_VERSION) throw conflict("conflict", "Reload this page, then tick the box for the venue terms and try again.");
       await deps.limiter.hit([{ name: "venue_whatsapp.hour", windowSeconds: 3600, max: 10 }], `user:${user.userId}`);
-      return deps.db.service(user.userId, async (tx) => {
+      // Again when the database broke a deadlock, as for the page's off.
+      return retrying(() => deps.db.service(user.userId, async (tx) => {
         await requireVenueStaff(tx, params.placeId, user.userId);
         const digits = digitsOf(body.whatsappNumber);
         const hash = hasher.hash(digits);
@@ -258,6 +269,9 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
                  exists (select 1 from public.whatsapp_optouts where phone_hash = ${hash}) as stopped`;
         if (proof!.ok && !proof!.stopped) {
           const evidence = `venue_claims:${claim.id}:terms:${body.termsVersion}`;
+          // This yes is newer than any code for another number that still waits: none of them moves the venue any more.
+          await tx`delete from public.whatsapp_claim_codes where place_id = ${params.placeId} and purpose = 'optin' and used_at is null`;
+          await tx`update public.whatsapp_claim_codes set booking_optin = false, updated_at = now() where place_id = ${params.placeId} and booking_optin and used_at is not null and expected_hash <> ${hash}`;
           await tx`
             insert into public.venue_messaging_optins (place_id, channel, whatsapp_number, opted_in_at, how, evidence_ref, phone_hash, recorded_by)
             values (${params.placeId}, 'whatsapp', ${`+${digits}`}, now(), 'claim_flow', ${evidence}, ${hash}, ${`user:${user.userId}`})
@@ -272,7 +286,7 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
         const confirm = await issueCode(deps, tx, { claimId: claim.id, placeId: params.placeId, purpose: "optin", expectedHash: hash, numberDigits: digits, termsVersion: body.termsVersion, bookingOptIn: true });
         await audit(tx, "venue_whatsapp.pending", "venue_messaging_optins", params.placeId, {});
         return { whatsapp: { ...(await venueWhatsapp(tx, params.placeId)), state: "pending" as const, numberEndsWith: endsWith(digits), confirm } };
-      });
+      }));
     },
 
     staffRecordVenueOptIn: async ({ deps, user, params, body }) =>
@@ -309,7 +323,7 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
       }),
 
     // ---- The person's own WhatsApp updates -------------------------------------------------------
-    getMyWhatsapp: async ({ deps, user }) => ({ whatsapp: await myWhatsapp(deps, user.userId, g.displayNumber) }),
+    getMyWhatsapp: async ({ deps, user }) => ({ whatsapp: await myWhatsapp(deps, user.userId, g) }),
 
     putMyWhatsapp: async ({ deps, user, body }) => {
       await retrying(() => deps.db.service(user.userId, async (tx) => {
@@ -322,7 +336,7 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
                  (${user.userId}, 'marketing', ${body.marketing}, ${body.noticeVersion}, 'app')`;
         await enqueueWhatsapp(tx, { name: "contact_on", userId: user.userId, marketing: body.marketing, noticeVersion: body.noticeVersion });
       }));
-      return { whatsapp: await myWhatsapp(deps, user.userId, g.displayNumber) };
+      return { whatsapp: await myWhatsapp(deps, user.userId, g) };
     },
 
     deleteMyWhatsapp: async ({ deps, user }) => {
@@ -332,9 +346,9 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
         await tx`insert into public.consents (user_id, type, granted, wording_version, surface) values
                  (${user.userId}, 'whatsapp_reminders', false, 'wa-off-v1', 'app'),
                  (${user.userId}, 'marketing', false, 'wa-off-v1', 'app')`;
-        await enqueueWhatsapp(tx, { name: "contact_off", userId: user.userId, noticeVersion: "wa-off-v1" });
+        await tellWhatsapp(tx, { name: "contact_off", userId: user.userId, noticeVersion: "wa-off-v1" });
       }));
-      return { whatsapp: await myWhatsapp(deps, user.userId, g.displayNumber) };
+      return { whatsapp: await myWhatsapp(deps, user.userId, g) };
     },
 
     // ---- The person's WhatsApp plans (free 1:1 Tilly) -------------------------------------------------
@@ -416,12 +430,16 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
   };
 }
 
-async function myWhatsapp(deps: Deps, userId: string, display: string) {
-  const rows = await deps.db.service(userId, (tx) => tx<{ type: string; granted: boolean }[]>`
-    select distinct on (type) type, granted from public.consents where user_id = ${userId} and type in ('whatsapp_reminders', 'marketing')
-     order by type, seq desc`);
-  const on = (t: string) => rows.find((r) => r.type === t)?.granted ?? false;
-  return { planUpdates: on("whatsapp_reminders"), marketing: on("whatsapp_reminders") && on("marketing"), chatLink: `https://wa.me/${display}` };
+/**
+ * What the app says about WhatsApp for this account. "Off" is true as soon as it is saved: the gateway asks the
+ * same answer before each message (person.ts). The same rules as the list of consents (held.ts).
+ */
+async function myWhatsapp(deps: Deps, userId: string, g: WhatsappConfig["gateway"]) {
+  return deps.db.service(userId, async (tx) => {
+    const planUpdates = (await whatsappAnswer(tx, deps, userId, await latestRow(tx, userId, "whatsapp_reminders")))?.granted === true;
+    const marketing = planUpdates && (await latestRow(tx, userId, "marketing"))?.granted === true;
+    return { planUpdates, marketing, chatLink: `https://wa.me/${g.displayNumber}` };
+  });
 }
 
 /**

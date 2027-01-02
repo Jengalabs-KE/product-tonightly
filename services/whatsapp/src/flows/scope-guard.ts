@@ -147,6 +147,16 @@ export function classify(content: InboundContent): Intent {
 }
 
 /**
+ * Does this message ask us to stop? The one rule for it: the host reads a message by it when it comes in, before
+ * the gateway handles it. `asVenue`: it is read as a venue's booking talk.
+ */
+export function asksToStop(content: InboundContent, asVenue: boolean): boolean {
+  if (asVenue) return content.type === 'text' && classifyText(content.text, { venue: true }).kind === 'stop';
+  const intent = classify(content);
+  return intent.kind === 'stop' || (intent.kind === 'tap' && intent.payload.action === 'stop');
+}
+
+/**
  * `venue: true` for messages from a venue in the middle of a booking: only a clear STOP word or
  * opt-out phrase counts there ("Stop, we only have space at 9" or "the kitchen will stop" are
  * booking talk, and a STOP from a venue closes every open booking).

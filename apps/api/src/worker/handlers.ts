@@ -14,6 +14,7 @@ import { expirePlan, rsvpPrompt, walkInOffer, selfCheck } from "../modules/plans
 import { submissionJobHandlers } from "../modules/submissions/jobs";
 import { moveKeptPhotos } from "../modules/takes/kept-photos";
 import { runTakesNightly } from "../modules/takes/trust-sweep";
+import { anyoneOnWhatsapp } from "../modules/whatsapp/enqueue";
 import type { Job } from "./queue";
 import { enqueue } from "./queue";
 
@@ -46,6 +47,18 @@ const num = (v: unknown): number | null => (typeof v === "number" ? v : null);
  * drops one after its tries: it raises one alarm and keeps trying (worker.ts, `runJob`).
  */
 export const DEADLINE_JOBS: ReadonlySet<string> = new Set(["plan.deadline", "plan.lock_confirm"]);
+
+/**
+ * The commands to the WhatsApp gateway that carry out a no: off in the app or on a venue's page, and an account that
+ * is gone. The worker never drops one either: it is tried until it works, with longer waits and one alarm
+ * (worker.ts, `retryOff`).
+ */
+export const OFF_JOB = "whatsapp.command";
+export const OFF_COMMANDS: readonly string[] = ["contact_off", "marketing_off", "venue_optin", "forget", "forget_hash", "forget_number"];
+/** The other way a no comes in: a message on WhatsApp that asks to stop. The webhook marks its job (`stop`). */
+export const STOP_JOB = "whatsapp.inbound";
+export const isOff = (job: Pick<Job, "kind" | "payload">): boolean =>
+  (job.kind === OFF_JOB && OFF_COMMANDS.includes(String(job.payload.name))) || (job.kind === STOP_JOB && typeof job.payload.stop === "string");
 
 /**
  * A Plan's time is up. The timer's version is not compared: "Most people", the "then:" line and a seat
@@ -104,7 +117,23 @@ export const jobHandlers: Record<string, JobHandler> = {
     // Before the accounts go: afterwards nothing says who the organiser was.
     const handOver = await handOverGoneOrganisers(deps);
     const report = await deps.db.service(null, async (tx) => {
+      // Afterwards nothing says whose the number was. No job when nobody at all is on WhatsApp.
+      await tx`
+        insert into public.jobs (kind, payload, priority, max_attempts)
+        select ${OFF_JOB}, jsonb_build_object('name', 'forget_number', 'contactHash', u.phone_hash, 'at', now()), 4, 6 from public.users u
+         where u.deleted_at <= now() and u.phone_hash is not null
+           and ${anyoneOnWhatsapp(tx)}
+           and not exists (select 1 from public.jobs j where j.kind = ${OFF_JOB} and j.state = 'queued'
+                              and j.payload ->> 'name' = 'forget_number' and j.payload ->> 'contactHash' = u.phone_hash
+                              -- One from an earlier account on the number ends with what was written since. This account needs its own.
+                              and (j.payload ->> 'at')::timestamptz >= u.deleted_at)`;
+      const going = await tx<{ phoneHash: string }[]>`
+        select c.phone_hash from public.whatsapp_contacts c join public.users u on u.id = c.user_id where u.deleted_at <= now()`;
       const [r] = await tx<{ report: unknown }[]>`select private.retention_sweep() as report`;
+      // The numbers that went in this run: with their account, or silent for 12 months. The proof of consent says which.
+      await tx`
+        update public.jobs set payload = payload || jsonb_build_object('why', case when payload ->> 'phoneHash' = any(${going.map((g) => g.phoneHash)}::text[]) then 'account' else 'silent' end)
+         where kind = ${OFF_JOB} and state = 'queued' and payload ->> 'name' = 'forget_hash' and created_at = now() and not payload ? 'why'`;
       // pf37a: Take photos uploaded but on no Take after two days (the composer uploads as you pick).
       const [u] = await tx<{ n: number }[]>`select private.queue_unposted_uploads(null, interval '2 days')::int as n`;
       await enqueue(tx, "system.storage_deletions", {}, { dedupeKey: "system.storage_deletions" });

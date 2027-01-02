@@ -38,10 +38,16 @@ export async function latestConsent(tx: Tx, userId: string, type: ConsentTypeT):
 
 /** The latest answer (the highest `seq`; never by time, a clock can step back) without the lock: for a request that saves nothing, or when the lock is already held. */
 export async function readConsent(tx: Tx, userId: string, type: ConsentTypeT): Promise<ConsentT | null> {
+  const r = await latestRow(tx, userId, type);
+  return r ? toConsent(r) : null;
+}
+
+/** The same, as the stored row. */
+export async function latestRow(tx: Tx, userId: string, type: ConsentTypeT): Promise<Row | null> {
   const [r] = await tx<Row[]>`
     select type, granted, wording_version, surface, at from public.consents
      where user_id = ${userId} and type = ${type} order by seq desc limit 1`;
-  return r ? toConsent(r) : null;
+  return r ?? null;
 }
 
 /**

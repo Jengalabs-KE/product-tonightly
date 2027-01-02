@@ -2,9 +2,10 @@ import type { Hono } from "hono";
 import type { Deps } from "../../deps";
 import { callerIp } from "../../lib/http";
 import { ipKey } from "../../lib/limits";
+import type { Tx } from "../../lib/db";
 import { enqueue } from "../../worker/queue";
 import type { WhatsappConfig } from "./config";
-import { type InboundEvent, parseWebhook, PayloadError, verifySignature, verifySubscription } from "./lib";
+import { asksToStop, type InboundEvent, parseWebhook, PayloadError, PhoneHasher, verifySignature, verifySubscription } from "./lib";
 import { seal } from "./seal";
 
 /** Events older than this are acknowledged and not acted on: their keys may have left the inbox (7 days). */
@@ -23,11 +24,27 @@ export function eventKey(ev: InboundEvent): string {
  *
  * - A wrong signature gets 401 and counts against the caller's IP; after too many, 429.
  * - A repeat delivery of the same event (Meta retries until it gets 200) finds its key and does nothing.
+ * - A message that asks to stop says so on its job, with the sender's hash and the time: the job is then never
+ *   dropped, and the sender sees the STOP before it is handled (waits.ts).
  * - An event older than 7 days is acknowledged and ignored (a replay we may no longer remember).
  * - A signed body that is not for us (another field) is acknowledged, so Meta stops retrying.
  */
 export function mountWhatsappWebhook(app: Hono, deps: Deps, cfg: WhatsappConfig, now: () => Date = () => new Date()): void {
   const g = cfg.gateway;
+  const hasher = new PhoneHasher(g.phoneHashPepper);
+
+  /** The number (as a hash) that asks us to stop with this event, read as the gateway will read it, or null. */
+  const stopFrom = async (tx: Tx, ev: InboundEvent): Promise<string | null> => {
+    if (ev.kind !== "message" || !/^\+?\d{8,}$/.test(ev.from)) return null;
+    const venueLine = g.venuePhoneNumberId !== undefined && ev.phoneNumberId === g.venuePhoneNumberId;
+    if (!venueLine && ev.phoneNumberId !== g.phoneNumberId) return null;
+    // Every STOP by a venue's stricter rule is one by the rule for people, so most messages need no look-up.
+    if (!asksToStop(ev.content, false)) return null;
+    const hash = hasher.hash(ev.from);
+    if (!venueLine && g.venuePhoneNumberId) return hash;
+    const [venue] = await tx`select 1 from public.venue_messaging_optins where channel = 'whatsapp' and phone_hash = ${hash} limit 1`;
+    return !venue || asksToStop(ev.content, true) ? hash : null;
+  };
 
   app.get("/webhooks/whatsapp", (c) => {
     if (!cfg.enabled) return c.text("not found", 404);
@@ -72,7 +89,8 @@ export function mountWhatsappWebhook(app: Hono, deps: Deps, cfg: WhatsappConfig,
           duplicates++;
           continue;
         }
-        await enqueue(tx, "whatsapp.inbound", { inboundId: rows[0]!.id }, { priority: 3, maxAttempts: 8 });
+        const stop = await stopFrom(tx, ev);
+        await enqueue(tx, "whatsapp.inbound", { inboundId: rows[0]!.id, ...(stop ? { stop, stopAt: ev.at.toISOString() } : {}) }, { priority: 3, maxAttempts: 8 });
         received++;
       }
     });

@@ -8,6 +8,7 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { consentCleanup } from "../../src/modules/consents/cleanup";
 import { nairobi, seedPlaces, signIn, TEST_DB_URL, testEnv, type TestEnv } from "../helpers";
+import { WA_TEST_KEYS } from "../wa-keys";
 
 let env: TestEnv;
 let place: string;
@@ -137,6 +138,49 @@ describe("the clean-up of older withdrawals", () => {
     for (const p of [off, backOn, never]) expect(await jobs(p)).toEqual([]);
   });
 
+  it("counts and reaches people who came in only by a 1:1 plan on WhatsApp, by their account's own number", async () => {
+    const { sql } = env.admin;
+    const hashPhone = (phone: string) => `ph_${phone.replace(/\D/g, "").padStart(32, "0")}`;
+    const [on, off, backOn, never] = [await signIn(env), await signIn(env), await signIn(env), await signIn(env)];
+    const people = async (withNumbers: boolean) => {
+      const r = await consentCleanup(env.deps.db, { delete: false, ...(withNumbers ? { hashPhone } : {}) });
+      expect(r.ownNumbers).toBe(withNumbers);
+      return ["WhatsApp numbers still on", "WhatsApp news and offers still on"].map((what) => r.lines.find((l) => l.what === what)!.rows);
+    };
+    const [n0, m0] = (await people(true)) as [number, number];
+    for (const p of [on, off, backOn]) await answered(p, false);
+    await answered(backOn, true);
+    for (const [p, last] of [[on, true], [off, false], [backOn, true], [never, true]] as const) {
+      const [u] = await sql<{ phone: string }[]>`select private.wa_user_phone(${p.userId}) as phone`;
+      const hash = hashPhone(u!.phone);
+      // What a 1:1 plan leaves: a contact with no account, and the yes from the chat.
+      await sql`insert into public.whatsapp_contacts (phone_hash) values (${hash})`;
+      for (const granted of [true, last])
+        await sql`insert into public.whatsapp_consent_log (id, phone_hash, kind, granted, source, notice_version, at)
+                  values (gen_random_uuid(), ${hash}, 'wa_plan_updates', ${granted}, 'whatsapp_reply', 'c-wac-v1', now())`;
+    }
+    expect(await people(true)).toEqual([n0 + 1, m0]);
+    expect(await people(false)).toEqual([n0, m0]);
+    await consentCleanup(env.deps.db, { delete: true, hashPhone });
+    expect(await jobs(on)).toEqual(["contact_off"]);
+    for (const p of [off, backOn, never]) expect(await jobs(p)).toEqual([]);
+    expect(await sql`select 1 from public.whatsapp_contacts where phone_hash like 'ph_00000%'`).toHaveLength(4);
+  });
+
+  it("counts them too when their account is to be deleted", async () => {
+    const { sql } = env.admin;
+    const hashPhone = (phone: string) => `ph_${phone.replace(/\D/g, "").padStart(32, "1")}`;
+    const p = await signIn(env);
+    const count = async () => (await consentCleanup(env.deps.db, { delete: false, hashPhone })).lines.find((l) => l.what === "WhatsApp numbers still on")!.rows;
+    const before = await count();
+    const hash = hashPhone(p.phone!);
+    await sql`insert into public.whatsapp_consent_log (id, phone_hash, kind, granted, source, notice_version, at)
+              values (gen_random_uuid(), ${hash}, 'wa_plan_updates', true, 'whatsapp_reply', 'c-wac-v1', now())`;
+    await sql`insert into public.consents (user_id, type, granted, wording_version, surface) values (${p.userId}, 'whatsapp_reminders', false, 'v1', 'test')`;
+    await sql`update public.users set deleted_at = now() + interval '7 days' where id = ${p.userId}`;
+    expect(await count()).toBe(before + 1);
+  });
+
   it("clears a taste list whose profile is already gone", async () => {
     const p = await signIn(env);
     await answered(p, false);
@@ -165,14 +209,23 @@ describe("the clean-up of older withdrawals", () => {
     await answered(p, false);
     await env.admin.sql`insert into public.devices (user_id, push_token, platform) values (${p.userId}, ${`ExponentPushToken[${p.userId}]`}, 'ios')`;
     const root = resolve(import.meta.dirname, "../..");
-    const run = (...args: string[]) =>
+    const { WA_PHONE_HASH_PEPPER: _none, ...clean } = process.env;
+    void _none;
+    const runWith = (more: Record<string, string>, ...args: string[]) =>
       spawnSync(process.execPath, ["--import", "tsx", "src/consent-cleanup.ts", ...args], {
-        cwd: root, encoding: "utf8", env: { ...process.env, TONIGHTLY_ENV: "test", DATABASE_URL: TEST_DB_URL },
+        cwd: root, encoding: "utf8", env: { ...clean, TONIGHTLY_ENV: "test", DATABASE_URL: TEST_DB_URL, ...more },
       });
+    const run = (...args: string[]) => runWith({}, ...args);
     const list = run();
     expect(list.stderr).toBe("");
     expect(list.stdout).toMatch(/push tokens +people +1 +rows +1/);
     expect(list.stdout).toContain("Nothing was changed");
+    // Without the gateway's key it says who it could not count; with it, it counts them.
+    expect(list.stdout).toContain("Not counted: people who came in only by a 1:1 plan");
+    const all = runWith({ WA_PHONE_HASH_PEPPER: WA_TEST_KEYS.WA_PHONE_HASH_PEPPER });
+    expect(all.stderr).toBe("");
+    expect(all.stdout).not.toContain("Not counted");
+    expect(all.stdout).not.toContain(WA_TEST_KEYS.WA_PHONE_HASH_PEPPER);
     expect((await kept(p)).push).toBe(1);
     expect(run("--remove").status).toBe(1);
     expect((await kept(p)).push).toBe(1);

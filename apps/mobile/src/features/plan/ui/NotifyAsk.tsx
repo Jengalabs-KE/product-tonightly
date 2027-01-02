@@ -37,14 +37,15 @@ export const phonePush: PushPermission = {
   },
 };
 
-export function NotifyAsk({ push = phonePush, surface, onAllowed }: { push?: PushPermission; surface: string; /** The phone has been asked, after a yes: the page can set its own alerts now. True when it did. */ onAllowed?: () => Promise<boolean> }) {
+export function NotifyAsk({ push = phonePush, surface, onAllowed, alerts }: { push?: PushPermission; surface: string; /** The phone has been asked, after a yes: the page can set its own alerts now. True when it did. */ onAllowed?: () => Promise<boolean>; /** Whether the phone has the page's alerts now, null when that can't be said: the card's words about them go once they no longer hold. */ alerts?: boolean | null }) {
   const api = useApi();
   const { kv, session } = useShell();
   const analytics = useAnalytics();
   const [show, setShow] = useState(false);
   const [answer, setAnswer] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ text: string; ok: boolean } | null>(null);
+  // `local`: the words speak of the page's own alerts, and say whether they were set.
+  const [note, setNote] = useState<{ text: string; ok: boolean; local?: boolean } | null>(null);
   useEffect(() => {
     let live = true;
     const userId = session.accountId();
@@ -83,9 +84,9 @@ export function NotifyAsk({ push = phonePush, surface, onAllowed }: { push?: Pus
           setNote({ text: "Plan updates are on. Change it any time in Settings.", ok: true });
         } else if (await own) {
           // No address for plan updates yet, but the phone does show this page's own alerts.
-          setNote({ text: "Saved. Your phone will alert you for this check.", ok: true });
+          setNote({ text: "Saved. Your phone will alert you for this check.", ok: true, local: true });
         } else {
-          setNote({ text: "Saved. Your phone hasn't allowed notifications yet; you can turn them on in its settings.", ok: false });
+          setNote({ text: "Saved. Your phone hasn't allowed notifications yet; you can turn them on in its settings.", ok: false, local: false });
         }
       } else {
         setNote({ text: "No problem. You'll see updates here in the plan.", ok: true });
@@ -97,9 +98,11 @@ export function NotifyAsk({ push = phonePush, surface, onAllowed }: { push?: Pus
       setBusy(false);
     }
   };
+  // Words that no longer hold give way to the card's own "Saved. Change it any time in Settings."
+  const stale = note?.local !== undefined && alerts !== undefined && alerts !== note.local;
   return (
     <View style={{ marginTop: 16 }}>
-      <ConsentCard words={C_NOT as unknown as ConsentWords} icon="bell" answer={answer} busy={busy} onAnswer={(y) => void onAnswer(y)} note={note} />
+      <ConsentCard words={C_NOT as unknown as ConsentWords} icon="bell" answer={answer} busy={busy} onAnswer={(y) => void onAnswer(y)} note={stale ? null : note} />
     </View>
   );
 }

@@ -213,6 +213,25 @@ describe("the night: plan card", () => {
     expect((await find("night-venue")).textContent).toBe(venue);
   });
 
+  it("the same on Home safe: pxU2's block with its safe line, under the ways to help, and on the night page the way to Home safe stands above the longer words", async () => {
+    const { h, planId } = await decidedPlan();
+    env.params = { planId };
+    forgetPlanMemory();
+    h.api.setOffline(true);
+    render(withPorts(h, { device: fakeDevice(), now: Date.now })(<HomeSafeScreen />));
+    const words = await find("night-unreached");
+    expect(words.textContent).toContain("We can't reach Plansy right now");
+    expect(words.textContent).toContain("This plan wasn't saved on this phone yet.");
+    expect(words.textContent).toContain("Your votes and plans are safe.");
+    expect(id("home-rides").compareDocumentPosition(words) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    cleanup();
+    forgetPlanMemory();
+    render(withPorts(h, { device: fakeDevice(), now: Date.now })(<PlanDirectionsScreen />));
+    const below = await find("night-unreached");
+    expect(id("night-wait").textContent).toContain("We can't reach Plansy");
+    expect(id("go-home-safe").compareDocumentPosition(below) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("shares my plan with a trusted contact from my own WhatsApp", async () => {
     const { h, planId, start, venue } = await decidedPlan();
     await h.kv.set(`tonightly.night.contact.${ME}`, JSON.stringify({ name: "Mum", phone: "+254000345678" }));

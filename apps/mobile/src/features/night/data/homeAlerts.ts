@@ -5,8 +5,11 @@
  * Every change goes to the phone at once, also while an older one is still out: "I'm home" waits for nothing. When an
  * older one ends after a newer one was made, the newest is given to the phone again, so nothing of the old one stays.
  */
+import type { Kv } from "@/src/shell/kv";
 import { forgetWithPerson } from "@/src/shell/personMemory";
+import type { HomeSafeSettings } from "../logic/homeSafe";
 import type { NightDevice } from "./device";
+import { readCheck, readIndex } from "./store";
 
 /** After this long without an answer the page says that the phone has not set the alerts. A later answer still counts. */
 export const PHONE_WAIT_MS = 5_000;
@@ -83,4 +86,22 @@ export function changeAlerts(device: NightDevice, asked: AlertChange): Promise<b
   const word = new Promise<boolean>((r) => newest.waiting.push(r));
   void change.saved.catch(() => undefined).then(() => (newest.change === change ? give(device, newest, change) : undefined));
   return word;
+}
+
+/** Answered or off: no alert of this check may be left on the phone. */
+export const checkDone = (s: HomeSafeSettings): boolean => !s.on || s.homeAt !== null;
+
+/**
+ * When the app opens: what the phone may still hold of a check that is answered or off is taken away once more, as a
+ * phone may not have done it when it was told to. Nothing waits for the phone's answer.
+ */
+export async function takeAwayDone(kv: Kv, device: NightDevice, userId: string): Promise<void> {
+  for (const planId of await readIndex(kv, userId).catch(() => [])) {
+    const before = changesMade(device, planId);
+    const s = await readCheck(kv, userId, planId);
+    // A tap meanwhile knows better than what was read.
+    if (s && checkDone(s) && changesMade(device, planId) === before) {
+      void changeAlerts(device, { planId, times: [], saved: Promise.resolve(), again: true, here: () => false, told: () => undefined });
+    }
+  }
 }

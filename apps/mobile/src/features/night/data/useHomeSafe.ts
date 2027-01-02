@@ -8,11 +8,11 @@ import { useHaptics } from "@/src/ui";
 import type { NightCard } from "../logic/card";
 import { HOME_SAFE_OFF, SECOND_CHECK_MIN, alertTimes, comingTimes, type HomeSafeSettings } from "../logic/homeSafe";
 import { whenText } from "../logic/reminders";
-import { changeAlerts, changesMade } from "./homeAlerts";
+import { changeAlerts, changesMade, checkDone } from "./homeAlerts";
 import { homeSafeRefusal, homeSafeWaiting, onHomeSafeSettled, onHomeSafeTold, refusalOf, refusedText, sayUnseen, signedInAs, tellCrewOutcome, type Refusal, type TellOutcome } from "./homeSafeTell";
 import { keepLateTap } from "./notTold";
 import { useNightPorts } from "./ports";
-import { loadHomeSafe, saveHomeSafe } from "./store";
+import { loadHomeSafe, readCheck, saveHomeSafe } from "./store";
 
 export type HomeNote = { text: string; tone: "success" | "error" | "plain" };
 
@@ -74,12 +74,18 @@ export function useHomeSafe(card: Pick<NightCard, "myId" | "planId" | "planDate"
   /**
    * Sets the alerts still to come once more: when the page opens, when the app comes back to the front, and when
    * notifications were just turned on. By what is kept, and not when a tap came meanwhile. True when they are set.
+   * When the check is answered or off, what the phone may still hold is taken away once more.
    */
   const setAgain = useCallback(async (): Promise<boolean> => {
     const before = changesMade(device, planId);
-    const x = await loadHomeSafe(kv, myId, planId);
+    const x = await readCheck(kv, myId, planId);
+    if (!x || changesMade(device, planId) !== before) return false;
+    if (checkDone(x)) {
+      void setAlerts([], Promise.resolve(), true);
+      return false;
+    }
     const times = comingTimes(x, nowFn());
-    if (!times.length || changesMade(device, planId) !== before) return false;
+    if (!times.length) return false;
     setS(x);
     return setAlerts(times, Promise.resolve(), true);
   }, [device, kv, myId, planId, nowFn, setAlerts]);

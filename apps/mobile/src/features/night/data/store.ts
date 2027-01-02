@@ -147,6 +147,12 @@ export async function loadHomeSafe(kv: Kv, userId: string, planId: string): Prom
   return readHomeSafe(await kv.get(nightKeys.homeSafe(userId, planId)).catch(() => null));
 }
 
+/** The check as it is kept, or null when the phone will not read it: then nothing may be taken for off. */
+export async function readCheck(kv: Kv, userId: string, planId: string): Promise<HomeSafeSettings | null> {
+  await afterTurns(kv, nightKeys.index(userId));
+  return kv.get(nightKeys.homeSafe(userId, planId)).then(readHomeSafe, () => null);
+}
+
 function readHomeSafe(raw: string | null): HomeSafeSettings {
   try {
     const v = JSON.parse(raw ?? "null") as Partial<HomeSafeSettings> | null;

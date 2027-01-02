@@ -10,6 +10,8 @@ import { deviceId as loadDeviceId } from "./device";
 import { forgetPreviousInstall } from "./freshInstall";
 import { kv as defaultKv, memoryKv, type Kv } from "./kv";
 import { startHomeSafeRetries } from "@/src/features/night/data/homeSafeTell";
+import { phoneDevice } from "@/src/features/night/data/device";
+import { takeAwayDone } from "@/src/features/night/data/homeAlerts";
 import { dropNotTold, keepNotTold, loadNotTold, settleNotTold, takeBackNotTold } from "@/src/features/night/data/notTold";
 import { noteSignIn, sendTerms } from "@/src/features/onboarding/terms";
 import { LeavingKv } from "./leaving";
@@ -74,6 +76,8 @@ export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?:
   await session.restore();
   const here = session.accountId();
   if (here) await settleNotTold(kv, here);
+  // Not waited for: the phone may answer late or never.
+  if (here) void takeAwayDone(kv, phoneDevice, here).catch(() => undefined);
   const api = sessionClient(session, clientDeps);
   // An "I'm home" still waiting goes out whatever screen is open: from here on, and after every sign-in.
   const sendWaiting = () => {

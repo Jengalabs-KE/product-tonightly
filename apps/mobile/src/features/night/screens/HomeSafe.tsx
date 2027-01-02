@@ -276,7 +276,7 @@ function HomeSafe({ planId, card, n }: { planId: string; card: NightCard | null;
                   })}
                 </View>
                 {alertsOn === false && coming.length ? <Notice tone="plain">Your phone didn't set the alerts, so the check waits here in Plansy. To get it on your lock screen, turn on notifications for Plansy.</Notice> : null}
-                <NotifyAsk surface="home_safe" onAllowed={setAgain} />
+                <NotifyAsk surface="home_safe" onAllowed={setAgain} alerts={coming.length ? alertsOn : null} />
               </View>
             ) : null}
             <Text variant="caption" color="muted" style={{ marginTop: 8 }}>

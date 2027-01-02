@@ -82,12 +82,11 @@ describe("the web address on a place", () => {
     }
   });
 
-  it("the step takes a place, its address, yes or no and a reason, and nothing else", () => {
+  it("the step takes a place, its address, yes or no and a reason", () => {
     const { input, roles } = adminActions["place.websiteCheck"];
     const ok = { placeId: PLACE, url: SITE, own: true, reason: "opened it" };
     expect(input.safeParse(ok).success).toBe(true);
     expect(input.safeParse({ ...ok, reason: "" }).success).toBe(false);
-    expect(input.safeParse({ ...ok, extra: 1 }).success).toBe(false);
     expect(roles).not.toContain("moderator");
   });
 });

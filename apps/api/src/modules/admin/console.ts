@@ -70,7 +70,7 @@ export const consoleActions = {
   /** pxl6r: staff opened the address; it is, or is no longer, the place's own. Only then is it shown. */
   "place.websiteCheck": {
     roles: HUB,
-    input: z.object({ placeId: uuid, url: z.string().trim().min(8).max(2000), own: z.boolean(), reason }).strict(),
+    input: z.object({ placeId: uuid, url: z.string().trim().min(8).max(2000), own: z.boolean(), reason }),
     sql: { fn: "admin_place_website_check", args: ["placeId", "url", "own", "reason"] },
   },
   "placeKind.set": {

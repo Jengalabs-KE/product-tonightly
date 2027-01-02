@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 import tonightly_ingest.__main__ as overture_cli
-from tonightly_ingest import cli, geofabrik, load, osm, overture, polite, refresh, switch
+from tonightly_ingest import cli, geofabrik, going_out, load, osm, overture, polite, refresh, switch
 from tonightly_ingest.areas import AREAS
 from tonightly_ingest.match import Venue, match
 from tonightly_ingest.refresh import Pulled, RunLog
@@ -607,7 +607,9 @@ def test_the_overture_loader_drops_removed_and_held_places_before_the_upsert():
     assert "listing_status = 'removed'" in load.DROP_BLOCKED
     assert (report.upserted, report.skipped_removed) == (1, 1)
     assert "set_config('tonightly.source', 'overture', true)" in sql[1]  # values are filed under Overture
-    assert ("SELECT set_config('tonightly.source', '', true)") == sql[-1]
+    # The source's name is taken off again before the going-out rule looks at what was loaded.
+    assert ("SELECT set_config('tonightly.source', '', true)") == sql[-2]
+    assert sql[-1] == going_out.PART_SQL
     assert dict(db.statements)[load.UPSERT_SOURCES] == {"fetched_at": "2026-12-08T00:00:00Z"}
 
 

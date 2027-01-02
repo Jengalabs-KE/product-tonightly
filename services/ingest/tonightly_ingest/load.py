@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 import psycopg
 
 from .categories import is_kept_out
+from .going_out import box_of, keep_rule, refresh_run
 from .match import Venue, match
 from .overture import PlaceRow
 from .switch import require_running
@@ -146,11 +147,13 @@ class OvertureReport:
     twins_pinned: int = 0  # new IDs that are certainly a removed or held place: not added, ID pinned
     held_for_review: int = 0  # new IDs that may be a removed or held place: not added, sent to a person
     waiting: int = 0  # IDs sent to a person on an earlier run: still not added
+    hidden_by_rule: int = 0  # no place to go out to: hidden after this load (going_out.py)
+    shown_again: int = 0  # hidden before; a second source or a person brought it back
     categories: Counter = field(default_factory=Counter)
 
     def note(self) -> str:
         parts = [f"{self.upserted:,} places upserted"]
-        for key in ("skipped_removed", "twins_pinned", "held_for_review", "waiting"):
+        for key in ("skipped_removed", "twins_pinned", "held_for_review", "waiting", "hidden_by_rule", "shown_again"):
             if getattr(self, key):
                 parts.append(f"{key.replace('_', ' ')} {getattr(self, key):,}")
         return ", ".join(parts)
@@ -235,6 +238,10 @@ def load_overture(conn: psycopg.Connection, rows: Iterable[PlaceRow], release: s
         cur.execute(UPSERT_PLACES)
         cur.execute(UPSERT_SOURCES, {"fetched_at": fetched_at})
         cur.execute("SELECT set_config('tonightly.source', '', true)")
+    box = box_of((rows_by_id[i].lng, rows_by_id[i].lat) for i in loaded)
+    if box:
+        rule = keep_rule(conn, refresh_run("overture"), box)
+        report.hidden_by_rule, report.shown_again = rule.changed()
     report.upserted = len(loaded)
     report.categories = Counter(rows_by_id[i].category for i in loaded)
     return report

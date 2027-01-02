@@ -32,6 +32,7 @@ import duckdb
 
 from .areas import BBox
 from .categories import CATEGORIES, OTHER, is_kept_out
+from .going_out import SOURCE_CATEGORY, keep_rule, refresh_run
 from .match import MatchResult, Pair, Venue, group_duplicates, match
 from .osm import (
     ADD_FIELD_VALUES,
@@ -437,6 +438,8 @@ class LoadReport:
     twins: int = 0  # more records of a venue already counted above: linked to its place, no place of their own
     twin_waiting: int = 0  # (possible) twins left unlinked this run: their other record is on the review list
     closed_twin: int = 0  # closed records of a place with an open record: stored, no closure asked
+    hidden_by_rule: int = 0  # no place to go out to: hidden after this load (going_out.py)
+    shown_again: int = 0  # hidden before; a second source or a person brought it back
 
     def lines(self) -> list[str]:
         return [f"  {k:<16} {v:>7,}" for k, v in self.__dict__.items()]
@@ -445,9 +448,9 @@ class LoadReport:
 # Targets: every place in the box, removed and held ones included (so a place we took down never comes
 # back as new). A place Foursquare added alone is a target too: a second Foursquare record of the same
 # venue joins it. The record already linked to a place is never matched again (it is not in the to-do).
-PLACES_SQL = """
+PLACES_SQL = f"""
 SELECT p.id::text, p.name, extensions.st_x(p.location::extensions.geometry),
-       extensions.st_y(p.location::extensions.geometry), p.category, p.status, p.phone, p.website,
+       extensions.st_y(p.location::extensions.geometry), {SOURCE_CATEGORY}, p.status, p.phone, p.website,
        b.blocked, true AS target
 FROM public.places p
 CROSS JOIN LATERAL (
@@ -765,6 +768,8 @@ def load_fsq(conn, places: list[FsqPlace], bbox: BBox, version: str) -> tuple[Lo
             cur.execute(INSERT_QUEUE, {"cand": cur.fetchone()[0], "reasons": ["mid_confidence", "new_source"]})
             report.unsure += 1
         _set(cur, "tonightly.source", "")
+    rule = keep_rule(conn, refresh_run("fsq"), bbox)
+    report.hidden_by_rule, report.shown_again = rule.changed()
     return report, result
 
 

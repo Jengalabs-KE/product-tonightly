@@ -13,6 +13,7 @@ export const COLUMNS = {
   staff_roles: "user_id, role, granted_by, created_at",
   places:
     "id, name, category, subcategory, address, locality, area_id, city_id, phone, whatsapp, website, instagram, hours, status, opens_on, price_band, price_per_head_minor, currency, booking_method, group_capacity, age_limit, description, listing_status, confidence, is_claimed, first_seen, last_seen, last_verified, source_ids, created_at, updated_at",
+  place_website_checks: "url, checked_by_kind, checked_by, how, checked_at",
   places_brief: "id, name, category, address, listing_status, status, area_id, last_verified, is_claimed",
   events:
     "id, title, category, subcategories, description, starts_at, ends_at, time_zone, place_id, venue_text, ticket_url, price_from_minor, currency, organiser_name, performers, age_limit, dress_code, status, listing_status, label, confidence, series_id, city_id, first_seen, last_seen, last_checked",

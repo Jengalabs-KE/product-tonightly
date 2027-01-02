@@ -447,7 +447,7 @@ async function loadPlaces(
     ageLimit: number | null; lat: number | null; lng: number | null; lastChecked: Date | null; subcategories: string[];
     areaId: string | null; ticketUrl: string | null; status: string;
   }[]>`
-    select p.area_id, e.id, e.title, e.category, e.ticket_url, e.status, e.price_from_minor as price_minor, e.starts_at, e.ends_at,
+    select p.area_id, e.id, e.title, e.category, private.event_ticket_shown(e.id) as ticket_url, e.status, e.price_from_minor as price_minor, e.starts_at, e.ends_at,
            -- Decision 7: the stricter of the event's own limit and its venue's.
            greatest(e.age_limit, p.age_limit) as age_limit,
            coalesce(extensions.st_y(e.venue_location::extensions.geometry), extensions.st_y(p.location::extensions.geometry)) as lat,

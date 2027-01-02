@@ -9,12 +9,25 @@ import { cityDate } from "../../_lib/format";
 import { useVenueSession } from "../../_lib/session";
 import type { Listing, UpdateListingBody } from "../../_lib/types";
 import { useUnsaved } from "../../_lib/leave";
-import { Section, SourceNote, Status, TextArea } from "../ui";
+import { Check, Section, SourceNote, Status, TextArea } from "../ui";
 import { useSave } from "./useSave";
 
 function useChecked(listing: Listing) {
   const slugs = useMemo(() => listing.tagOptions.map((t) => t.slug), [listing.tagOptions]);
   return (b: UpdateListingBody): FieldErrors => checkListing(b, cityDate(), slugs);
+}
+
+type Contact = Pick<Listing["fields"], "phone" | "whatsapp" | "website" | "instagram">;
+const tel = (s: string | null) => blankToNull((s ?? "").replace(/[\s()-]/g, ""));
+
+/** Only what the person changed: a save says nothing about the other fields, which may be another source's word. */
+function changedContacts(was: Contact, now: { [K in keyof Contact]: string }): UpdateListingBody {
+  const body: UpdateListingBody = {};
+  if (tel(now.phone) !== tel(was.phone)) body.phone = blankToNull(now.phone);
+  if (tel(now.whatsapp) !== tel(was.whatsapp)) body.whatsapp = blankToNull(now.whatsapp);
+  if (blankToNull(now.website) !== blankToNull(was.website ?? "")) body.website = blankToNull(now.website);
+  if (normHandle(now.instagram) !== normHandle(was.instagram ?? "")) body.instagram = blankToNull(normHandle(now.instagram));
+  return body;
 }
 
 export function ContactCard({ listing, canEdit }: { listing: Listing; canEdit: boolean }) {
@@ -24,22 +37,32 @@ export function ContactCard({ listing, canEdit }: { listing: Listing; canEdit: b
   const [website, setWebsite] = useState(f.website ?? "");
   const [instagram, setInstagram] = useState(f.instagram ? `@${f.instagram}` : "");
   const [errors, setErrors] = useState<FieldErrors>({});
-  const { save, state, busy } = useSave();
+  const [siteRight, setSiteRight] = useState(false);
+  // The stored address changed (a confirmed one is stored whole, a source gave another one): show it, and take the tick
+  // off, which was about the old one. What the person typed stays.
+  const [stored, setStored] = useState(f.website);
+  if (stored !== f.website) {
+    setStored(f.website);
+    setSiteRight(false);
+    if (website === (stored ?? "")) setWebsite(f.website ?? "");
+  }
+  const { save, confirm, state, busy, setState } = useSave();
   const check = useChecked(listing);
   const { claimsOpen } = useVenueSession();
-  useUnsaved("contact", phone !== (f.phone ?? "") || whatsapp !== (f.whatsapp ?? "") || website !== (f.website ?? "") || instagram !== (f.instagram ? `@${f.instagram}` : ""));
+  const body = changedContacts(f, { phone, whatsapp, website, instagram });
+  // An address we hold that nobody has checked: guests don't see it until the venue says it is right.
+  const siteWaits = listing.websiteOnPage === false && f.website !== null && !("website" in body);
+  const confirmSite = siteWaits && siteRight;
+  useUnsaved("contact", Object.keys(body).length > 0 || confirmSite);
 
   async function onSave() {
-    const body: UpdateListingBody = {
-      phone: blankToNull(phone),
-      whatsapp: blankToNull(whatsapp),
-      website: blankToNull(website),
-      instagram: instagram.trim() ? normHandle(instagram) : null,
-    };
-    const e = check(body);
+    const changed = Object.keys(body).length > 0;
+    const e = changed ? check(body) : {};
     setErrors(e);
     if (Object.keys(e).length) return;
-    await save(body);
+    if (!changed && !confirmSite) return setState({ kind: "saved", text: "Nothing changed." });
+    if (changed && !(await save(body))) return;
+    if (confirmSite && (await confirm(["website"], f.website!))) setSiteRight(false);
   }
 
   return (
@@ -49,7 +72,11 @@ export function ContactCard({ listing, canEdit }: { listing: Listing; canEdit: b
         <TextField label="Phone" type="tel" inputMode="tel" value={phone} outline onChange={(e) => setPhone(e.target.value)} error={errors.phone} hint={<SourceNote source={listing.sources.phone} />} />
         <TextField label="WhatsApp" type="tel" inputMode="tel" value={whatsapp} outline onChange={(e) => setWhatsapp(e.target.value)} error={errors.whatsapp}
           hint={claimsOpen ? "For guests. Booking requests use the number in the WhatsApp card." : "For guests."} />
-        <TextField label="Website" type="url" inputMode="url" placeholder="https://" value={website} outline onChange={(e) => setWebsite(e.target.value)} error={errors.website} hint={<SourceNote source={listing.sources.website} />} />
+        <div className="v-stack-sm">
+          <TextField label="Website" type="url" inputMode="url" placeholder="https://" value={website} outline onChange={(e) => setWebsite(e.target.value)} error={errors.website}
+            hint={siteWaits ? "Not on your page yet. Check it, then save." : <SourceNote source={listing.sources.website} />} />
+          {siteWaits ? <Check checked={siteRight} onChange={setSiteRight} disabled={!canEdit}>This address is right</Check> : null}
+        </div>
         <TextField label="Instagram" placeholder="@yourvenue" value={instagram} outline onChange={(e) => setInstagram(e.target.value)} error={errors.instagram} hint={<SourceNote source={listing.sources.instagram} />} />
       </fieldset>
       <div className="v-save"><span className="tn-grow" /><Button size="sm" loading={busy} disabled={!canEdit} onClick={() => void onSave()}>Save contact</Button></div>

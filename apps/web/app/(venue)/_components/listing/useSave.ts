@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useState } from "react";
-import { errorText } from "../../_lib/errors";
+import { errorCode, errorText } from "../../_lib/errors";
 import { useVenueSession } from "../../_lib/session";
 import type { ListingFieldName, UpdateListingBody } from "../../_lib/types";
 import { useVenueArea } from "../VenueArea";
@@ -37,16 +37,18 @@ export function useSave() {
   );
 
   const confirm = useCallback(
-    async (fields: ListingFieldName[]): Promise<boolean> => {
+    async (fields: ListingFieldName[], website?: string): Promise<boolean> => {
       setBusy(true);
       setState({ kind: "idle" });
       try {
-        const { listing } = await venue("confirmVenueListing", { params: { placeId }, body: { fields } });
+        const { listing } = await venue("confirmVenueListing", { params: { placeId }, body: website === undefined ? { fields } : { fields, website } });
         setListing(listing);
         const fresh = await refreshPublicPage(placeId);
         setState({ kind: "saved", text: fresh ? "Thanks. Marked as checked today." : "Thanks. Marked as checked today. It can take up to 10 minutes to show on your public page." });
         return true;
       } catch (e) {
+        // The address changed while the card was open: show the new one, so it can be checked.
+        if (website !== undefined && errorCode(e) === "conflict") await venue("getVenueListing", { params: { placeId } }).then((r) => setListing(r.listing), () => undefined);
         setState({ kind: "error", text: errorText(e) });
         return false;
       } finally {

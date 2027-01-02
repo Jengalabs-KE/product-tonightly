@@ -155,6 +155,14 @@ describe("T15: repeat a Plan", () => {
     expect(inPlan.map((m) => m.userId).sort()).toEqual([org.userId, known.userId].sort());
   });
 
+  it("\"same as last time\" does not suggest a place the reader's rule hid since (pxl6r)", async () => {
+    const { org, places, plan, over } = await pastPlan();
+    await over();
+    await env.admin.sql`select private.place_rule_hide(${places[1]!}, 'home_name', 'court', 'test')`;
+    const draft = await env.deps.db.service(org.userId, (tx) => buildRepeatDraft(tx, plan.id, org.userId));
+    expect(draft.suggestedOptions).toEqual([places[2]!]);
+  });
+
   it("\"same as last time\" fills the create screen: the old shape and Crew, picks without the winner, no votes", async () => {
     const { org, crew, places, plan, over } = await pastPlan();
     await over();

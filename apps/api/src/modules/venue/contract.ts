@@ -73,7 +73,11 @@ export const UpdateListingBody = z.strictObject({
 }).partial();
 export type UpdateListingBody = z.infer<typeof UpdateListingBody>;
 
-export const ConfirmListingBody = z.strictObject({ fields: z.array(z.enum(LISTING_FIELDS)).min(1).max(LISTING_FIELDS.length) });
+export const ConfirmListingBody = z.strictObject({
+  fields: z.array(z.enum(LISTING_FIELDS)).min(1).max(LISTING_FIELDS.length),
+  /** The web address the venue saw when it said "this is right". Another one stored since is refused. Older pages leave it out. */
+  website: z.string().max(2000).nullish(),
+});
 
 export const FieldSourceKind = z.enum(["venue", "ours", "open", "partner", "public_page", "vendor"]);
 export const FieldSource = z.object({ kind: FieldSourceKind, label: z.string(), at: IsoTime.nullable() });
@@ -97,6 +101,8 @@ export const Listing = z.object({
   photos: z.array(Photo),
   tagOptions: z.array(z.object({ slug: z.string(), label: z.string(), group: z.string() })),
   lastVerified: IsoTime.nullable(),
+  /** False while nobody has checked the website: the public page leaves it out until the venue confirms it. */
+  websiteOnPage: z.boolean(),
   stale: z.array(z.enum(LISTING_FIELDS)),
   menu: z.object({ items: z.number().int(), confirmed: z.number().int(), updatedAt: IsoTime.nullable() }),
 });

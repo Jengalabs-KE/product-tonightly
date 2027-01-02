@@ -767,6 +767,7 @@ const linkHandlers = {
         from public.places pl, public.plans p
        where p.id = ${p.id} and pl.name ilike ${like}
          and pl.listing_status = 'live' and pl.status not in ('closed_permanently', 'closed_temporarily')
+         and not private.place_rule_hidden(pl.id)
          and (p.city_id is null or pl.city_id = p.city_id) ${young ? tx`and coalesce(pl.age_limit, 0) < 18` : tx``}
        order by (pl.area_id is not distinct from p.area_id) desc, extensions.similarity(pl.name, ${query.q}) desc, pl.name, pl.id
        limit 8`);

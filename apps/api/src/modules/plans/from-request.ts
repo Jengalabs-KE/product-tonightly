@@ -49,6 +49,7 @@ export interface PlaceFacts {
   listed: boolean;
   /** `places.status`: open, closed_temporarily, closed_permanently, opening_soon, unverified. */
   status: string;
+  /** Only an address that may be shown (private.place_website_shown). */
   website: string | null;
   isClaimed: boolean;
   lastVerified: Date | null;
@@ -67,6 +68,7 @@ export interface EventFacts {
   status: string;
   startsAt: Date;
   endsAt: Date | null;
+  /** Only a link that may be shown (private.event_ticket_shown). */
   ticketUrl: string | null;
   /** `events.label`: verified, found, unconfirmed. */
   label: string;
@@ -184,7 +186,7 @@ export async function loadCards(tx: Tx, cards: CardInput[], nowMs: number, singl
   const activities = await readActivities(tx, activityIds);
   const places = placeIds.length
     ? await tx<Omit<PlaceFacts, "kind">[]>`
-        select p.id, p.name, (p.listing_status = 'live') as listed, p.status, p.website, p.is_claimed, p.last_verified,
+        select p.id, p.name, (p.listing_status = 'live') as listed, p.status, private.place_website_shown(p.id) as website, p.is_claimed, p.last_verified,
                coalesce(p.last_verified, p.last_seen) as checked_at,
                coalesce((select array_agg(distinct s.source) from public.place_sources s where s.place_id = p.id and s.source <> ${NON_PUBLIC_SOURCE}), '{}') as sources
           from public.places p where p.id = any(${placeIds}::uuid[])`
@@ -193,7 +195,7 @@ export async function loadCards(tx: Tx, cards: CardInput[], nowMs: number, singl
     ? await tx<Omit<EventFacts, "kind">[]>`
         select e.id, e.title as name,
                (e.listing_status = 'live' and (e.place_id is null or exists (select 1 from public.places v where v.id = e.place_id and v.listing_status = 'live'))) as listed,
-               e.status, e.starts_at, e.ends_at, e.ticket_url, e.label, coalesce(e.last_checked, e.last_seen) as checked_at
+               e.status, e.starts_at, e.ends_at, private.event_ticket_shown(e.id) as ticket_url, e.label, coalesce(e.last_checked, e.last_seen) as checked_at
           from public.events e where e.id = any(${eventIds}::uuid[])`
     : [];
   const byId = new Map<string, CardFacts>([
@@ -256,9 +258,14 @@ export function requestOut(settings: Record<string, unknown>): PlanRequest | nul
   return parsed.success ? { ...parsed.data, cards: parsed.data.cards.map((c) => ({ ...c, reason: null })) } : null;
 }
 
+/** A link that leaves the app. */
+const outside = (s: Source): boolean => !s.url.startsWith("/");
+
 /**
  * The request as it is shown now: each thing to do takes its title and link from the listing as it is
- * today. One that is hidden or taken down is left out of the cards.
+ * today. One that is hidden or taken down is left out of the cards. A place keeps the words the plan was made
+ * with, but its link is looked at again: an address we may not show (any more) gives way to our own page. The same
+ * for an event's ticket link. This is the one rule for a saved request, on the plan's page and in a data download.
  */
 export async function shownRequest(tx: Tx, settings: Record<string, unknown>): Promise<PlanRequest | null> {
   const kept = requestOut(settings);
@@ -268,9 +275,34 @@ export async function shownRequest(tx: Tx, settings: Record<string, unknown>): P
       .filter((a) => a.listed)
       .map((a) => [a.id, a] as const),
   );
+  const linked = kept.cards.flatMap((c) => (c.placeId && c.sources.some(outside) ? [c.placeId] : []));
+  const sites = new Map(
+    linked.length
+      ? (await tx<{ id: string; website: string | null }[]>`
+          select x.id, private.place_website_shown(x.id) as website from unnest(${linked}::uuid[]) as x(id)`).map((r) => [r.id, r.website] as const)
+      : [],
+  );
+  const tickets = kept.cards.flatMap((c) => (c.eventId ? c.sources.filter(outside).map((s) => ({ id: c.eventId, url: s.url })) : []));
+  const pair = (id: string, url: string) => `${id} ${url}`;
+  const fine = new Set(
+    tickets.length
+      ? (await tx<{ id: string; url: string }[]>`
+          select x.id, x.url from jsonb_to_recordset(${tx.json(tickets as never)}::jsonb) as x(id uuid, url text)
+           where private.event_link_may_show(x.id, x.url)`).map((r) => pair(r.id, r.url))
+      : [],
+  );
   return {
     ...kept,
     cards: kept.cards.flatMap((c) => {
+      if (c.placeId) {
+        const placeId = c.placeId;
+        const site = sites.get(placeId) ?? null;
+        return [{ ...c, sources: c.sources.map((s) => (outside(s) && s.url !== site ? { ...s, url: `/places/${placeId}` } : s)) }];
+      }
+      if (c.eventId) {
+        const eventId = c.eventId;
+        return [{ ...c, sources: c.sources.map((s) => (outside(s) && !fine.has(pair(eventId, s.url)) ? { ...s, label: "Plansy listing", url: `/events/${eventId}` } : s)) }];
+      }
       if (!c.activityId) return [c];
       const a = live.get(c.activityId);
       return a ? [{ ...c, name: a.name, sources: sourcesOf(a) }] : [];

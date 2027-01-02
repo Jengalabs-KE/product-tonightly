@@ -5,6 +5,8 @@ import { venuePhotoPathOk } from "../src/modules/places/photos";
 
 const NOW = new Date("2026-12-09T18:00:00Z");
 const PLACE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+/** The address staff checked; the website photos below come from it. */
+const SITE = "https://www.venue.example/";
 const AUTHOR = "99999999-9999-4999-8999-999999999999";
 const days = (n: number) => new Date(NOW.getTime() - n * 86_400_000);
 let seq = 0;
@@ -27,25 +29,33 @@ describe("the place photo list (ps204)", () => {
     const s1 = site({ createdAt: days(5) });
     const v1 = venue({ createdAt: days(20) });
     const v2 = venue({ createdAt: days(2) });
-    const list = placePhotoList({ venueName: "Test Grill", venue: [s1, v1, v2], takes: [t1, t2], now: NOW });
+    const list = placePhotoList({ venueName: "Test Grill", website: SITE, venue: [s1, v1, v2], takes: [t1, t2], now: NOW });
     expect(list.map((p) => p.id)).toEqual([v2.id, v1.id, s1.id, t2.id, t1.id]);
     expect(list.map((p) => p.kind)).toEqual(["venue", "venue", "venue_site", "take", "take"]);
     expect(list.map((p) => p.bucket)).toEqual(["place-photos", "place-photos", "place-photos", "takes", "takes"]);
     expect(list[2]!.pageUrl).toBe("https://venue.example/gallery");
   });
 
+  it("a photo credited to a website is left out when that website was not checked, or is another one (pxl6r)", () => {
+    const list = (website: string | null) => placePhotoList({ venueName: "Test Grill", website, venue: [venue(), site()], takes: [], now: NOW }).map((p) => p.kind);
+    expect(list(SITE)).toEqual(["venue", "venue_site"]);
+    expect(list(null)).toEqual(["venue"]);
+    expect(list("https://venue.example.other.example/")).toEqual(["venue"]);
+    expect(list("no address")).toEqual(["venue"]);
+  });
+
   it("caps the list at a small fixed number, venue photos first", () => {
     const vs = Array.from({ length: 4 }, (_, i) => venue({ createdAt: days(i) }));
     const ts = Array.from({ length: 10 }, (_, i) => take({ takeCreatedAt: days(i) }));
-    const list = placePhotoList({ venueName: "Test Grill", venue: vs, takes: ts, now: NOW });
+    const list = placePhotoList({ venueName: "Test Grill", website: SITE, venue: vs, takes: ts, now: NOW });
     expect(PLACE_PHOTO_CAP).toBe(6);
     expect(list).toHaveLength(PLACE_PHOTO_CAP);
     expect(list.slice(0, 4).every((p) => p.kind === "venue")).toBe(true);
-    expect(placePhotoList({ venueName: "X", venue: vs, takes: ts, now: NOW, cap: 2 })).toHaveLength(2);
+    expect(placePhotoList({ venueName: "X", website: SITE, venue: vs, takes: ts, now: NOW, cap: 2 })).toHaveLength(2);
   });
 
   it("credits the venue, its website or a Take, and never a person", () => {
-    const list = placePhotoList({ venueName: "Test Grill", venue: [venue(), site()], takes: [take()], now: NOW });
+    const list = placePhotoList({ venueName: "Test Grill", website: SITE, venue: [venue(), site()], takes: [take()], now: NOW });
     expect(list.map((p) => p.credit)).toEqual(["Test Grill", "Test Grill website", "From a Take"]);
     // Nothing in the list names or points at the Take's author: the path is the place-page copy.
     expect(JSON.stringify(list)).not.toContain(AUTHOR);
@@ -68,7 +78,7 @@ describe("the place photo list (ps204)", () => {
     ];
     expect(takePhotoEligible(take({ takeCreatedAt: days(89) }), NOW)).toBe(true);
     for (const r of out) expect(takePhotoEligible(r, NOW)).toBe(false);
-    expect(placePhotoList({ venueName: "X", venue: [], takes: [...out, ok], now: NOW }).map((p) => p.id)).toEqual([ok.id]);
+    expect(placePhotoList({ venueName: "X", website: SITE, venue: [], takes: [...out, ok], now: NOW }).map((p) => p.id)).toEqual([ok.id]);
   });
 
   it("leaves out venue photos with no consent record, removed ones, paused sources, other origins and links we would hot-link", () => {
@@ -82,17 +92,17 @@ describe("the place photo list (ps204)", () => {
       venue({ storagePath: null }),
     ];
     for (const r of out) expect(venuePhotoEligible(r)).toBe(false);
-    expect(placePhotoList({ venueName: "X", venue: out, takes: [], now: NOW })).toEqual([]);
+    expect(placePhotoList({ venueName: "X", website: SITE, venue: out, takes: [], now: NOW })).toEqual([]);
   });
 
   it("a place with no photo gives an empty list (the page keeps its art)", () => {
-    expect(placePhotoList({ venueName: "X", venue: [], takes: [], now: NOW })).toEqual([]);
+    expect(placePhotoList({ venueName: "X", website: SITE, venue: [], takes: [], now: NOW })).toEqual([]);
   });
 });
 
 describe("signing the list", () => {
   it("drops a photo whose link fails or throws; the rest stay in order", async () => {
-    const list = placePhotoList({ venueName: "Test Grill", venue: [venue(), venue({ createdAt: days(3) })], takes: [take()], now: NOW });
+    const list = placePhotoList({ venueName: "Test Grill", website: SITE, venue: [venue(), venue({ createdAt: days(3) })], takes: [take()], now: NOW });
     const out = await signPhotoList(list, async (bucket, path) => {
       if (path === list[0]!.path) return null;
       if (path === list[2]!.path) throw new Error("storage down");
@@ -103,7 +113,7 @@ describe("signing the list", () => {
   });
 
   it("with no Storage at all the list is empty, never an error", async () => {
-    const list = placePhotoList({ venueName: "X", venue: [venue()], takes: [take()], now: NOW });
+    const list = placePhotoList({ venueName: "X", website: SITE, venue: [venue()], takes: [take()], now: NOW });
     expect(await signPhotoList(list, async () => null)).toEqual([]);
   });
 });

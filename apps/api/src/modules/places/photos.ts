@@ -23,7 +23,7 @@ export function venuePhotoPathOk(placeId: string, path: string, contentType: str
  * database's read rules apply on top of the pure checks. Any failure gives an empty list: the place
  * page shows its "No photo yet" art and still loads.
  */
-export async function placePhotos(deps: Deps, place: { id: string; name: string }, now = new Date()): Promise<PlacePhotoOut[]> {
+export async function placePhotos(deps: Deps, place: { id: string; name: string; website: string | null }, now = new Date()): Promise<PlacePhotoOut[]> {
   try {
     const rows = await deps.db.asCaller(null, async (tx: Tx) => {
       const venue = await tx<VenuePhotoRow[]>`
@@ -46,7 +46,7 @@ export async function placePhotos(deps: Deps, place: { id: string; name: string 
          limit ${PLACE_PHOTO_CAP * 4}`;
       return { venue, takes };
     });
-    const choices = placePhotoList({ venueName: place.name, venue: rows.venue, takes: rows.takes, now });
+    const choices = placePhotoList({ venueName: place.name, website: place.website, venue: rows.venue, takes: rows.takes, now });
     const signer = readSignerFor(deps);
     return await signPhotoList(choices, (bucket, path) => signedRead(signer, bucket, path));
   } catch {

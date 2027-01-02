@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
-from conftest import NAIROBI, NetworkInTest
+from conftest import NAIROBI, NetworkInTest, checked_websites
 
 from discovery.adapters import REGISTRY, AdapterContext
 from discovery.adapters.ticketing import TicketingAdapter
@@ -357,7 +357,7 @@ def test_the_top_300_job_never_fetches_a_place_whose_website_is_google_maps_on_a
     from conftest import NOW
     from test_b26lite import Recording, _many_places
 
-    store = make_store()
+    store = checked_websites(make_store())
     ranking = _many_places(store, 2)
     places = select_top(store, ranking)
     places[0].website = "https://www.google.co.ke/maps/place/Jiko"

@@ -447,6 +447,18 @@ describe("a guest looks for a spot", () => {
     await env.admin.sql`update public.places set listing_status = 'hidden' where id = ${mine}`;
     expect((await find(row!.name)).spots).toEqual([]);
   });
+
+  it("does not find a place the reader's rule hid (flats, a school), and finds it again once it is shown (pxl6r)", async () => {
+    const p = await plan();
+    const g = await join(p.code);
+    const mine = await spot();
+    const [row] = await env.admin.sql<{ name: string }[]>`select name from public.places where id = ${mine}`;
+    const find = async () => (await g.client.call("findGuestSpots", { params: p.params, query: { q: row!.name } })).spots.map((s) => s.placeId);
+    await env.admin.sql`select private.place_rule_hide(${mine}, 'home_name', 'court', 'test')`;
+    expect(await find()).toEqual([]);
+    await env.admin.sql`select private.place_rule_show(${mine}, 'undo')`;
+    expect(await find()).toEqual([mine]);
+  });
 });
 
 describe("the plan's time as Tilly reads it", () => {

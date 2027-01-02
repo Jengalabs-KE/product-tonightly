@@ -9,6 +9,7 @@
 #   bin/run.sh activities --area nairobi    # things to do from OpenStreetMap (run after osm)
 #   bin/run.sh refresh --area nairobi       # whatever open data is due
 #   bin/run.sh fsq --area nairobi           # Foursquare open places, from a local file
+#   bin/run.sh py -m tonightly_ingest.going_out --area nairobi --dry-run   # hide what is no place to go out to (see README)
 #   bin/run.sh google-ids --dry-run         # Google place IDs (ID only; needs GOOGLE_PLACES_API_KEY and INGEST_GOOGLE_IDS=on)
 # INGEST_FSQ_PATH must be a path inside the container, so put the file under data/ (/app/data/...).
 #   bin/run.sh py -m tonightly_ingest.youtube run --area nairobi   # any module of the package, no shell

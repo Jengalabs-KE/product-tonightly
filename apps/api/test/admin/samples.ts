@@ -9,6 +9,7 @@ export const samples = (id: string): Record<keyof typeof consoleActions, Record<
   "queue.decide": { itemId: id, decision: "edit_publish", edits: { title: "Test night" }, mergeInto: id, reason: R },
   "queue.spotCheck": { checkId: id, correct: false, errorType: "wrong date" },
   "place.edit": { placeId: id, changes: { website: "https://x.example.test" }, reason: R },
+  "place.websiteCheck": { placeId: id, url: "https://x.example.test", own: true, reason: R },
   "placeKind.set": { placeId: id, kind: "outside", reason: R },
   "listing.status": { table: "places", id, status: "hidden", reason: R },
   "merge.create": { kind: "place", keptId: id, mergedId: id, reason: R },

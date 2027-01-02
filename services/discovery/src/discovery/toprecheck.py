@@ -92,12 +92,13 @@ def select_top(store, ranking: Iterable[tuple[str, int]], limit: int = TOP_LIMIT
 
 def run_top_recheck(store, fetcher, pages: PageStates, optout: OptOutList, now: datetime,
                     places: list[Place], gate=None) -> TopRecheckReport:
-    """Re-check each place's own website through the change checks. Unchanged pages stop at the check.
+    """Re-check each place's own website through the change checks. Unchanged pages stop at the check. An address
+    nobody opened and found to be the place's own is not read.
     `gate` (clearance.VenueGate): a website only venue-page sources vouch for is read only when cleared,
     redirect hops included; otherwise it is skipped, named, and looked at again in a week."""
     rep = TopRecheckReport(selected=len(places))
     for item in places[:TOP_LIMIT]:
-        url = recheck_url(item)
+        url = recheck_url(item, store)
         before = str(item.status)
         if url is None or optout.url_blocked(url):
             rep.add(RecheckResult(item.id, item.display_name, url, None, before, before, "skipped"))

@@ -9,6 +9,7 @@ from discovery.optout import OptOutList
 from discovery.pipeline import load_state, run
 from discovery.scoring import Verdict
 
+from conftest import checked_websites
 from helpers import FIXTURES, fixture_ctx
 
 
@@ -190,7 +191,7 @@ def test_recheck_job_cancel_sold_out_and_moved(make_store, now):
 
 
 def test_place_closure_on_recheck_goes_to_a_person(make_store, now):
-    store = make_store()
+    store = checked_websites(make_store())
 
     def transport(url, headers, timeout):
         if url.endswith("robots.txt"):

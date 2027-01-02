@@ -266,7 +266,7 @@ export async function placeDetail(staff: Staff, id: string) {
   const c = db(staff);
   const place = one(await c.from("places").select(COLUMNS.places).eq("id", id).maybeSingle(), "the place");
   if (!place) return null;
-  const [values, history, trail, merges, external, area] = await Promise.all([
+  const [values, history, trail, merges, external, area, check, hide] = await Promise.all([
     c.from("place_field_values").select("id, field, value, licence_class, fetched_at, confidence, is_current, sources(key, name, paused, opted_out)")
       .eq("place_id", id).order("field").order("is_current", { ascending: false }).order("fetched_at", { ascending: false }).limit(500)
       .then((r) => rows(r, "field values")),
@@ -279,8 +279,11 @@ export async function placeDetail(staff: Staff, id: string) {
       .order("created_at", { ascending: false }).then((r) => rows(r, "merges")),
     c.from("place_external_ids").select("system, external_id").eq("place_id", id).then((r) => rows(r, "outside IDs")),
     place.area_id ? c.from("areas").select("name").eq("id", place.area_id as string).maybeSingle().then((r) => one(r, "area")) : Promise.resolve(null),
+    // pxl6r: who checked the web address, and whether the reader's rule hid the place.
+    c.from("place_website_checks").select(COLUMNS.place_website_checks).eq("place_id", id).maybeSingle().then((r) => one(r, "the web address check")),
+    c.from("place_rule_hides").select("rule, word, state, shown_why, updated_at").eq("place_id", id).maybeSingle().then((r) => one(r, "the hiding rule")),
   ]);
-  return { place, values, history, trail, merges, external, area };
+  return { place, values, history, trail, merges, external, area, check, hide };
 }
 
 // X3 Events ---------------------------------------------------------------------------------------
@@ -675,7 +678,10 @@ export async function placeName(staff: Staff, id: string): Promise<string | null
 /** Is this place still waiting for a person's choice? Someone else may have chosen while the list was open. */
 export async function stillToSort(staff: Staff, placeId: unknown): Promise<boolean> {
   if (typeof placeId !== "string" || !/^[0-9a-f-]{36}$/i.test(placeId)) return true; // the contract says what is wrong
-  return one(await db(staff).from("admin_place_kind_queue").select("place_id").eq("place_id", placeId).maybeSingle(), "the categories queue") !== null;
+  const c = db(staff);
+  if (one(await c.from("admin_place_kind_queue").select("place_id").eq("place_id", placeId).maybeSingle(), "the categories queue")) return true;
+  // pxl6r: a place the reader's rule hid waits on its own page for a person to say what it is.
+  return one(await c.from("place_rule_hides").select("place_id").eq("place_id", placeId).eq("state", "hidden").maybeSingle(), "the hiding rule") !== null;
 }
 
 /** Whether another member of staff gave this place its kind. Not so when you did, the job did, or it left the list another way. */

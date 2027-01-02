@@ -22,7 +22,7 @@ from discovery.schedule import page_totals, render_night
 from discovery.store import Store
 from discovery.toprecheck import TOP_LIMIT, is_due, run_top_recheck, select_top
 
-from conftest import NAIROBI, NOW, PG_URL
+from conftest import NAIROBI, NOW, PG_URL, checked_websites
 from test_store_freshness_takedown import full_run
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -362,7 +362,7 @@ def test_top_recheck_selects_at_most_300_places_most_viewed_first(make_store):
 
 
 def test_top_recheck_uses_the_change_checks_and_skips_unchanged_pages(make_store):
-    store = make_store()
+    store = checked_websites(make_store())
     ranking = _many_places(store, 3)
     places = select_top(store, ranking)
     site = FakeSite({f"https://p{i}.example/": _page(f"Place {i}") for i in range(3)})
@@ -593,7 +593,7 @@ def test_the_nightly_recheck_does_not_fetch_a_held_ticket_link(make_store, now):
 
 
 def test_the_top_300_job_does_not_fetch_a_place_whose_website_is_a_held_ticket_site(make_store):
-    store = make_store()
+    store = checked_websites(make_store())
     ranking = _many_places(store, 2)
     places = select_top(store, ranking)
     places[0].website = "https://www.quicket.co.ke/venues/a"
@@ -713,7 +713,7 @@ def test_held_ticket_links_do_not_use_the_recheck_budget_and_leave_the_queue(mak
     from discovery.models import Event
     from test_store_freshness_takedown import full_run as _full_run
 
-    store = make_store()
+    store = checked_websites(make_store())
     _full_run(now, store)
     rec = Recording()
     _, f = _held_fetcher(rec)

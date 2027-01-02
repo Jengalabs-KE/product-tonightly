@@ -21,6 +21,7 @@ import type { PrivacyCtx } from "./binder";
 import { lockAnsweredParties, sendHeldPartyNews } from "../parties/jobs";
 import { noByDeletion } from "../consents/deletion";
 import { retrying } from "../consents/retry";
+import { shownRequest } from "../plans/from-request";
 import { queueOrganiserGone } from "../plans/organiser-gone";
 import { buildZip } from "./zip";
 
@@ -104,6 +105,32 @@ export function withoutStaffDecisions(doc: Record<string, unknown>, userId: stri
     }
   }
   return Object.keys(counts).length ? { ...doc, tables, staff_decisions: counts } : { ...doc, tables };
+}
+
+/**
+ * A plan made from an Ask keeps the request it came from, with the links of its cards as they were that day. The file
+ * gives it as the plan's page does: by the same rule (shownRequest), in every section that holds a plan's settings.
+ */
+export async function withShownRequests(tx: Tx, doc: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const shown = async (row: unknown): Promise<unknown> => {
+    if (!row || typeof row !== "object") return row;
+    const r = row as { settings?: unknown; row_data?: unknown };
+    const out: Record<string, unknown> = { ...r };
+    if (r.settings && typeof r.settings === "object" && "request" in r.settings) {
+      const settings = r.settings as Record<string, unknown>;
+      out.settings = { ...settings, request: await shownRequest(tx, settings) };
+    }
+    if (r.row_data) out.row_data = await shown(r.row_data);
+    return out;
+  };
+  const tables: Record<string, unknown> = {};
+  for (const [name, rows] of Object.entries((doc.tables as Record<string, unknown> | undefined) ?? {})) {
+    if (!Array.isArray(rows)) { tables[name] = rows; continue; }
+    const list: unknown[] = [];
+    for (const r of rows) list.push(await shown(r)); // one connection: one after the other
+    tables[name] = list;
+  }
+  return { ...doc, tables };
 }
 
 /**
@@ -250,7 +277,7 @@ export const privacyHandlers: PrivacyHandlers = {
   downloadMyData: async ({ deps, user, c }) => {
     const { data, others } = await deps.db.service(user.userId, async (tx) => {
       const [row] = await tx<{ doc: Record<string, unknown> }[]>`select private.export_user_data(${user.userId}) as doc`;
-      const doc = withoutStaffDecisions(row!.doc, user.userId);
+      const doc = await withShownRequests(tx, withoutStaffDecisions(row!.doc, user.userId));
       const others = await otherPeople(tx, user.userId, doc);
       await tx`
         insert into public.data_requests (user_id, type, status, done_date)

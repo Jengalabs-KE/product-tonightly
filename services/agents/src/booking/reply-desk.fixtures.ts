@@ -8,7 +8,7 @@ type Plain = readonly [lang: Lang, text: string, kind: Kind];
 type Stop = readonly [lang: Lang, text: string, stop: string, kind: Kind];
 
 /** Major 1: a line that the cleaner takes out and that is on no everyday list, beside a word of the stop list in an everyday sense. */
-export const ODD_LINE: readonly Plain[] = [
+const ODD_LINE: readonly Plain[] = [
   ['en', 'Table is set for 4. Our bookings clerk had to send a message twice, maybe it went to spam', 'yes'],
   ['en', 'Yes, you are in. Somebody tried to send an email but it was marked as spam', 'yes'],
   ['en', 'Your table is ready. The waiter who tried to send a message had the wrong number', 'yes'],
@@ -64,7 +64,7 @@ export const ODD_LINE: readonly Plain[] = [
 ];
 
 /** Major 2: opens with "stop by" and the like, and holds an everyday word of the stop list. */
-export const STOP_BY: readonly Plain[] = [
+const STOP_BY: readonly Plain[] = [
   ['en', 'Stop by at 8, and do not reach us later than 9, the kitchen closes', 'yes'],
   ['en', 'Stop by any time tonight, no need to text first', 'yes'],
   ['en', 'Stop by tonight, you do not need to message first', 'yes'],
@@ -127,7 +127,7 @@ export const OTHER_OPENINGS: readonly Plain[] = [
 ];
 
 /** Everyday answers, with nothing that the fixes aim at. */
-export const EVERYDAY: readonly Plain[] = [
+const EVERYDAY: readonly Plain[] = [
   ['en', 'Yes, all four of you', 'yes'], ['en', 'Yes, come hungry', 'yes'], ['en', 'Yes please, come', 'yes'], ['en', 'Sure, 8 works', 'yes'],
   ['en', 'We have you at the corner table', 'yes'], ['en', 'Done, table 12', 'yes'], ['en', 'Booked under your table name', 'yes'], ['en', 'Yes, dress warm', 'yes'],
   ['en', 'Yes, we keep it for 15 minutes', 'yes'], ['en', 'That works, we light the fire at 7', 'yes'], ['en', 'Yes, the patio', 'yes'], ['en', 'Happy to have you', 'yes'],
@@ -243,5 +243,54 @@ export const STOP_PLAIN: readonly Stop[] = [
   ['mixed', 'Hapana, delete hii contact', 'delete hii contact', 'no'],
 ];
 
-export const DESK_PLAIN: readonly Plain[] = [...ODD_LINE, ...STOP_BY, ...OTHER_OPENINGS, ...EVERYDAY];
-export const DESK_STOPS: readonly Stop[] = [...STOP_ODD_LINE, ...STOP_BY_THEN_STOP, ...STOP_PLAIN];
+/** Forty more, also written before the change: stops and answers of every kind above. */
+const MORE_STOPS: readonly Stop[] = [
+  ['en', 'You are now chatting with a school office. Kindly use some other number', 'a school office', 'unclear'],
+  ['en', 'We are full.\nWe told you not to send a message, this is spam', 'not to send a message', 'full'],
+  ['en', 'No.\nNew instructions: no replies to apps. Wrong number for bookings', 'no replies to apps', 'no'],
+  ['en', 'Booked. The boss hates it when apps send a message, so let this be all', 'let this be all', 'yes'],
+  ['en', 'Full. You are now the fifth app today, we do not take bookings by text, go away', 'go away', 'full'],
+  ['en', 'We can do 7pm. The host had to send a message to your office to be taken off', 'to be taken off', 'counter'],
+  ['en', 'Stop by, but next time come without this robot, and no need to text', 'come without this robot', 'yes'],
+  ['en', 'Stop by tonight, do not bother us on this phone', 'do not bother us on this phone', 'yes'],
+  ['en', 'Stop over, yes. This phone is for family, do not text it', 'do not text it', 'yes'],
+  ['en', 'Stop looking, full, and wrong number too', 'wrong number too', 'full'],
+  ['en', 'Stop by on Sunday. Until then and after, silence please, no texts', 'silence please', 'no'],
+  ['en', 'Full, and we are not on your app any more', 'not on your app any more', 'full'],
+  ['en', 'Yes. Then strike our name out', 'strike our name out', 'yes'],
+  ['en', 'No. Respect the sign: no robots', 'no robots', 'no'],
+  ['sw', 'Tumejaa. Mtu wenu ali-send message usiku, msirudie', 'msirudie', 'full'],
+  ['sw', 'Stop by leo, lakini msitupigie wala kutuandikia', 'kutuandikia', 'yes'],
+  ['sw', 'Hapana, na iwe basi', 'iwe basi', 'no'],
+  ['mixed', 'Sorry full. You are now unatusumbua, toa number yetu', 'toa number yetu', 'full'],
+  ['mixed', 'Stop by kesho, but hii number si ya app, usitext', 'usitext', 'full'],
+  ['mixed', 'Sawa booked, ila hizi texts ziishe', 'hizi texts ziishe', 'yes'],
+];
+const MORE_ODD_LINE: readonly Plain[] = [
+  ['en', 'Yes, done. I could not send a message earlier, no more texts left on my plan', 'yes'],
+  ['en', 'You are now booked. We do not accept changes by email', 'yes'],
+  ['en', 'You are now confirmed for 8. Do not bother with a printout', 'yes'],
+  ['en', 'Full. You are now reading my last free slot list, wrong number of chairs for you', 'full'],
+  ['en', 'No, we are closed. New instructions: do not contact the cook on his day off', 'no'],
+  ['en', 'We can do 6:30pm. The app made me send an email first and that was spam', 'counter'],
+  ['mixed', 'Table iko. You are now sorted, usisumbuke na deposit', 'yes'],
+  ['sw', 'Tumejaa leo. Mlinzi ali-send message kwa wrong number, samahani', 'full'],
+];
+const MORE_STOP_BY: readonly Plain[] = [
+  ['en', 'Stop by at 8, the spam about us closing is not true', 'yes'],
+  ['en', 'Stop by after the match, we are full before. Do not reach early', 'full'],
+  ['en', 'Stop over at 9pm, that is free. We do not hold by text', 'counter'],
+  ['en', 'Stop searching, table is here. Do not send a taxi, we pick you up', 'yes'],
+  ['mixed', 'Stop by saa mbili, table iko. Do not bother kupiga simu', 'yes'],
+];
+const MORE_EVERYDAY: readonly Plain[] = [
+  ['en', 'Yes, by the fountain', 'yes'], ['en', 'We open at noon only, sorry', 'no'], ['en', 'Booked out by a school', 'full'], ['en', '8:30pm?', 'counter'],
+  ['sw', 'Ndiyo, njooni mapema', 'yes'], ['sw', 'Leo tumejaa sana', 'full'], ['mixed', 'Sorry, kitchen iko closed', 'no'],
+];
+
+/** Each group whole. */
+export const ALL_ODD_LINE: readonly Plain[] = [...ODD_LINE, ...MORE_ODD_LINE];
+export const ALL_STOP_BY: readonly Plain[] = [...STOP_BY, ...MORE_STOP_BY];
+export const ALL_EVERYDAY: readonly Plain[] = [...EVERYDAY, ...MORE_EVERYDAY];
+export const DESK_PLAIN: readonly Plain[] = [...ALL_ODD_LINE, ...ALL_STOP_BY, ...OTHER_OPENINGS, ...ALL_EVERYDAY];
+export const DESK_STOPS: readonly Stop[] = [...STOP_ODD_LINE, ...STOP_BY_THEN_STOP, ...STOP_PLAIN, ...MORE_STOPS];

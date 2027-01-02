@@ -91,7 +91,9 @@ select set_eq(
         -- pxanyage2: the read rules of places and events ask it whether a kind (casino, strip club) is kept out.
         'is_kept_out',
         -- pxblock: the read rule of comments on Takes asks it whether a block stands between reader and author.
-        'comment_across_block'
+        'comment_across_block',
+        -- pxl6r: which web address of a place may be shown, and whether the reader's rule hid the place.
+        'place_website_shown', 'place_rule_hidden'
       ],
   'B25 adds nothing the app roles can call in public or private');
 

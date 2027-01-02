@@ -49,6 +49,7 @@ export interface PlaceFacts {
   listed: boolean;
   /** `places.status`: open, closed_temporarily, closed_permanently, opening_soon, unverified. */
   status: string;
+  /** Only an address that may be shown (private.place_website_shown). */
   website: string | null;
   isClaimed: boolean;
   lastVerified: Date | null;
@@ -184,7 +185,7 @@ export async function loadCards(tx: Tx, cards: CardInput[], nowMs: number, singl
   const activities = await readActivities(tx, activityIds);
   const places = placeIds.length
     ? await tx<Omit<PlaceFacts, "kind">[]>`
-        select p.id, p.name, (p.listing_status = 'live') as listed, p.status, p.website, p.is_claimed, p.last_verified,
+        select p.id, p.name, (p.listing_status = 'live') as listed, p.status, private.place_website_shown(p.id) as website, p.is_claimed, p.last_verified,
                coalesce(p.last_verified, p.last_seen) as checked_at,
                coalesce((select array_agg(distinct s.source) from public.place_sources s where s.place_id = p.id and s.source <> ${NON_PUBLIC_SOURCE}), '{}') as sources
           from public.places p where p.id = any(${placeIds}::uuid[])`
@@ -256,9 +257,13 @@ export function requestOut(settings: Record<string, unknown>): PlanRequest | nul
   return parsed.success ? { ...parsed.data, cards: parsed.data.cards.map((c) => ({ ...c, reason: null })) } : null;
 }
 
+/** A link that leaves the app. */
+const outside = (s: Source): boolean => !s.url.startsWith("/");
+
 /**
  * The request as it is shown now: each thing to do takes its title and link from the listing as it is
- * today. One that is hidden or taken down is left out of the cards.
+ * today. One that is hidden or taken down is left out of the cards. A place keeps the words the plan was made
+ * with, but its link is looked at again: an address we may not show (any more) gives way to our own page.
  */
 export async function shownRequest(tx: Tx, settings: Record<string, unknown>): Promise<PlanRequest | null> {
   const kept = requestOut(settings);
@@ -268,9 +273,21 @@ export async function shownRequest(tx: Tx, settings: Record<string, unknown>): P
       .filter((a) => a.listed)
       .map((a) => [a.id, a] as const),
   );
+  const linked = kept.cards.flatMap((c) => (c.placeId && c.sources.some(outside) ? [c.placeId] : []));
+  const sites = new Map(
+    linked.length
+      ? (await tx<{ id: string; website: string | null }[]>`
+          select x.id, private.place_website_shown(x.id) as website from unnest(${linked}::uuid[]) as x(id)`).map((r) => [r.id, r.website] as const)
+      : [],
+  );
   return {
     ...kept,
     cards: kept.cards.flatMap((c) => {
+      if (c.placeId) {
+        const placeId = c.placeId;
+        const site = sites.get(placeId) ?? null;
+        return [{ ...c, sources: c.sources.map((s) => (outside(s) && s.url !== site ? { ...s, url: `/places/${placeId}` } : s)) }];
+      }
       if (!c.activityId) return [c];
       const a = live.get(c.activityId);
       return a ? [{ ...c, name: a.name, sources: sourcesOf(a) }] : [];

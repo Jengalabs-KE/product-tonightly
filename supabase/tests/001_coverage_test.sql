@@ -142,7 +142,10 @@ select set_eq(
         -- pu2: the source-quality view calls it as the reader; it answers zero to anyone not staff.
         'source_quality_extra',
         -- pf18: the Takes policy asks whether a Take's place or event is listed (or merged into one that is).
-        'take_listed'],
+        'take_listed',
+        -- pxl6r: the place page asks which web address may be shown; the lists and the map whether the reader's rule hid
+        -- a place. Both answer about what anybody may see.
+        'place_website_shown', 'place_rule_hidden'],
   'the app roles can call only the map reads and the yes/no policy helpers');
 select ok(not has_function_privilege('authenticated', 'private.delete_account(uuid, boolean)', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.purge_source(uuid, uuid)', 'EXECUTE')

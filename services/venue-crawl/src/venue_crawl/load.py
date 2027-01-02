@@ -1,6 +1,7 @@
 """Writing venue facts to the place store, with provenance, the kill switch and the takedown path.
 
-- Only a place we already know is updated: its website host is the page's host and its name is the
+- Only a place we already know is updated: its checked website (private.place_website_shown; an address nobody checked
+  matches nothing) is on the page's host and its name is the
   page's venue. No new places. Several matches (a chain on one site) go to a person, not to all of them.
 - A place that is removed, or under a takedown hold, is never updated.
 - Hours and the price band go in as `place_field_values` from the `venue_site` source with the
@@ -66,7 +67,7 @@ def require_on(conn: Any) -> Source:
 
 
 MATCH = """
-SELECT p.id::text, p.name, p.website, p.listing_status, private.admin_takedown_hold('places', p.id)
+SELECT p.id::text, p.name, private.place_website_shown(p.id), p.listing_status, private.admin_takedown_hold('places', p.id)
 FROM public.places p
 WHERE p.website ILIKE %(pattern)s
 """

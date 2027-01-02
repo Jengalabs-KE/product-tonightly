@@ -176,6 +176,13 @@ export async function seedPlaces(env: TestEnv, n = 4, over: { priceMinor?: numbe
   return ids;
 }
 
+/** Gives a place a web address that staff opened and marked as its own; only then does any screen show it. */
+export async function ownWebsite(env: TestEnv, placeId: string, url: string): Promise<void> {
+  await env.admin.sql`update public.places set website = ${url} where id = ${placeId}`;
+  await env.admin.sql`insert into public.place_website_checks (place_id, url, checked_by_kind, how) values (${placeId}, ${url}, 'person', 'a test opened it')
+                      on conflict (place_id) do update set url = excluded.url`;
+}
+
 export async function seedEvent(env: TestEnv, placeId: string): Promise<string> {
   const city = await nairobi(env);
   const [e] = await env.admin.sql<{ id: string }[]>`

@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { TEST_NO_BOOKING } from "@tonightly/contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 // First: the app loads its modules in the order the servers do.
-import { caller, fakePhone, nairobi, seedEvent, testEnv, tomorrowEvening, type Caller, type TestEnv } from "../helpers";
+import { caller, fakePhone, nairobi, ownWebsite, seedEvent, testEnv, tomorrowEvening, type Caller, type TestEnv } from "../helpers";
 import { fakePhone as reserved } from "../../../../packages/fixtures/src/phones";
 import { mayRemind, venueVerdicts } from "../../src/lib/venue-guard";
 import { createTesterCode } from "../../src/modules/auth/testers";
@@ -227,6 +227,7 @@ describe("a made-up venue", () => {
 
 it("with the tester setting off nothing changes", async () => {
   const off = await testEnv();
+  await ownWebsite(off, real, SITE);
   try {
     const { place: p } = await caller(off).client.call("getPlace", { params: { placeId: real } });
     expect(p).toMatchObject({ phone: PHONE, website: SITE, bookingMethod: "whatsapp" });

@@ -201,7 +201,7 @@ export async function buildRepeatDraft(tx: Tx, planId: string, by: string, opts:
     : (await tx<{ placeId: string }[]>`
         select place_id from (
           select distinct on (p.place_id) p.place_id, p.created_at
-            from public.pitches p join public.places pl on pl.id = p.place_id and pl.listing_status = 'live'
+            from public.pitches p join public.places pl on pl.id = p.place_id and pl.listing_status = 'live' and not private.place_rule_hidden(pl.id)
            where p.plan_id = ${planId} and p.status = 'active' and p.place_id is not null
              and p.place_id is distinct from ${lastWinnerPlaceId}::uuid
            order by p.place_id, p.created_at) x

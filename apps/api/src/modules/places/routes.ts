@@ -99,11 +99,12 @@ export const placeHandlers: Handlers = {
          where p.listing_status = 'live' -- a place the source switch hid is not searchable, even for a plan that keeps it
            ${young ? tx`and coalesce(p.age_limit, 0) < 18` : tx``}
            ${
-             // Going-out places unless Everyday is asked for; "all" is a venue owner finding their own.
+             // Going-out places unless Everyday is asked for; "all" is a venue owner finding their own. A place the
+             // reader's rule hid (flats, a school) is in neither list, but its owner finds it.
              query.scope === "all"
                ? query.category ? tx`and p.category = ${query.category}` : tx``
                : query.category === "other"
-                 ? tx`and not private.is_going_out(p.category, p.subcategory)`
+                 ? tx`and not private.is_going_out(p.category, p.subcategory) and not private.place_rule_hidden(p.id)`
                  : tx`and private.is_going_out(p.category, p.subcategory) ${
                      // Nothing asked for: bars and clubs are not a default suggestion (packages/ranking engine/nightlife.ts).
                      query.category ? tx`and p.category = ${query.category}` : query.q ? tx`` : tx`and p.category <> all(${[...NIGHTLIFE_CATEGORIES]}::text[])
@@ -129,7 +130,7 @@ export const placeHandlers: Handlers = {
       select p.id, p.name, p.category, p.subcategory, extensions.st_y(p.location::extensions.geometry) as lat,
              extensions.st_x(p.location::extensions.geometry) as lng, p.area_id, p.price_band, p.price_per_head_minor,
              p.currency, p.status, p.is_claimed, null::float8 as distance_m, p.address, p.city_id, p.phone, p.whatsapp,
-             p.website, p.instagram, p.hours, p.booking_method, p.group_capacity, p.age_limit, p.description,
+             private.place_website_shown(p.id) as website, p.instagram, p.hours, p.booking_method, p.group_capacity, p.age_limit, p.description,
              to_char(p.opens_on, 'YYYY-MM-DD') as opens_on, p.last_verified, p.last_seen
         from public.places p where p.id = ${params.placeId}`);
     if (!p) throw notFound("That place isn't listed.");
@@ -154,7 +155,7 @@ export const placeHandlers: Handlers = {
          and t.slug = any (${VIBE_TAGS.map((v) => v.slug)}::text[])
        order by pt.count desc, t.slug`);
     // ps204: free photos (venue, venue website, Takes), credited. Never fails the page.
-    const photos = await placePhotos(deps, { id: p.id, name: p.name });
+    const photos = await placePhotos(deps, { id: p.id, name: p.name, website });
     return {
       place: {
         ...card(p),

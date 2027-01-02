@@ -191,6 +191,19 @@ describe("pending claims list, oldest first, with their proof", () => {
     expect(proof).not.toContain("claims/u/"); // the folder (which names the claimant) stays out
   });
 
+  it("the listed website says whether somebody checked that it is the venue's own (pxl6r)", async () => {
+    const mark = { place_id: place.id, url: place.website, checked_by_kind: "person", checked_by: "u1", how: "opened it", checked_at: "2026-12-21T08:00:00Z" };
+    const words = async () => {
+      const html = renderToStaticMarkup(await ClaimPage({ params: Promise.resolve({ id: ID_A }) }));
+      return html.slice(html.indexOf('data-testid="claim-site"'));
+    };
+    state.data.venue_claims = [row({ id: ID_A, places: place })];
+    expect(await words()).toContain("Nobody has opened it");
+    state.data.place_website_checks = [mark];
+    expect(await words()).toMatch(/^[^<]*Checked by staff, .*opened it/);
+    state.data.place_website_checks = [];
+  });
+
   it("a link that is not http(s) is never made clickable", () => {
     expect(toClaimView(row({ venue_link: "javascript:alert(1)" })).venueLink).toBeNull();
   });

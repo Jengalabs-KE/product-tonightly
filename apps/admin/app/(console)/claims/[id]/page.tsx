@@ -16,7 +16,7 @@ export default async function ClaimPage({ params }: { params: Promise<{ id: stri
   if (!UUID.test(id)) notFound();
   const found = await claimDetail(staff, id);
   if (!found) notFound();
-  const { claim: c, decisions } = found;
+  const { claim: c, siteWords, decisions } = found;
   return (
     <>
       <p className="small">
@@ -55,7 +55,10 @@ export default async function ClaimPage({ params }: { params: Promise<{ id: stri
         {c.place?.website ? (
           <>
             <dt>Listed website</dt>
-            <dd>{c.place.website}</dd>
+            <dd>
+              {c.place.website}
+              {siteWords ? <div className="small muted" data-testid="claim-site">{siteWords}</div> : null}
+            </dd>
           </>
         ) : null}
         {c.place?.isClaimed ? (

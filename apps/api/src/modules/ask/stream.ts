@@ -26,6 +26,7 @@ import { latestConsent, readConsent } from "../consents/switch";
 import { COPY, MAX_VOICE_SECONDS, audioSeconds, freshnessLabel, redactPII, sttCost, type FinderAnswer, type FinderOption, type FinderEvent, type StructuredQuery, type UserContext } from "./agents";
 import { callerAuth, jsonBody } from "./binder";
 import { AskBody, type AskQuota, type AskStreamEvent } from "./contract";
+import { THEIR_WEBSITE } from "./catalog";
 import { askLevel1 } from "./level1";
 import { paidStep } from "./paid";
 import { latestTilly, NO_YES, NOT_NOW, SAID_NO, saidYes, tillyMay } from "./said-no";
@@ -112,11 +113,18 @@ export async function stillShowable(deps: Deps, a: FinderAnswer): Promise<Finder
          and e.status = 'scheduled' and e.starts_at > now()`);
     for (const r of rows) live.add(r.id);
   }
+  // A place's own web address, as it may be shown now: a saved answer can hold one that lost its mark since.
+  const sites = new Map<string, string | null>();
+  const linked = opts.filter((o) => o.origin === "database" && live.has(o.refId) && o.sources.some((s) => s.label === THEIR_WEBSITE)).map((o) => o.refId);
+  if (linked.length) {
+    for (const r of await deps.db.service(null, (tx) => tx<{ id: string; website: string | null }[]>`
+      select x.id, private.place_website_shown(x.id) as website from unnest(${linked}::uuid[]) as x(id)`)) sites.set(r.id, r.website);
+  }
   const now = new Date();
   const keep: FinderOption[] = [];
   for (const o of opts) {
     if (o.origin === "database") {
-      if (live.has(o.refId)) keep.push(o);
+      if (live.has(o.refId)) keep.push({ ...o, sources: o.sources.filter((s) => s.label !== THEIR_WEBSITE || s.url === sites.get(o.refId)) });
       continue;
     }
     let ok = true;

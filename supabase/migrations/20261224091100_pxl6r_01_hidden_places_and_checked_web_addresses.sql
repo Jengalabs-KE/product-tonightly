@@ -368,6 +368,25 @@ begin
   end loop;
 end $$;
 
+-- Staff cannot put a hidden place into a collection or the editors' picks; they show it again first.
+do $$
+declare
+  f text;
+  def text;
+  new_def text;
+begin
+  foreach f in array array['editorial_problems', 'admin_collection_problems'] loop
+    select pg_catalog.pg_get_functiondef(p.oid) into strict def
+      from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'private' and p.proname = f;
+    continue when def like '%place_rule_hidden%';
+    new_def := regexp_replace(def, '(\n  if p\.listing_status <> ''live'' then\n    (\w+) :=.*?\n  end if;)',
+      E'\\1\n  if private.place_rule_hidden(p_place) then\n    \\2 := \\2 || ''it is hidden as no place to go out to; show it again on its page first''::text;\n  end if;');
+    if new_def = def then raise exception 'pxl6r: % is not as expected', f; end if;
+    execute new_def;
+  end loop;
+end $$;
+
 create or replace function public.place_category_counts(min_lng double precision, min_lat double precision, max_lng double precision, max_lat double precision)
 returns table (category text, count bigint)
 language sql stable set search_path = '' as $$
@@ -415,6 +434,8 @@ revoke execute on function
 -- The app reads as the caller: both answers are about what anybody may see.
 grant execute on function private.place_website_shown(uuid), private.place_rule_hidden(uuid)
   to anon, authenticated, service_role;
+-- The discovery job asks before it reads a place's own page again.
+grant execute on function private.place_website_shown(uuid) to tonightly_discovery;
 grant execute on function
   private.admin_place_website_check(uuid, uuid, text, boolean, text), private.place_rule_person(uuid),
   private.place_rule_hide(uuid, text, text, text, boolean), private.place_rule_show(uuid, text, text),

@@ -1,6 +1,7 @@
 import "server-only";
 import { staffClient } from "@/src/server/supabase.ts";
 import type { Staff } from "@/src/server/session.ts";
+import { websiteWord } from "@/src/lib/vouched.ts";
 import { CLAIM_CODES, CLAIM_COLUMNS, CLAIM_PLACE, oldestFirst, toClaimView, type ClaimView } from "./model.ts";
 
 /**
@@ -44,7 +45,7 @@ export interface ClaimDecisionRow {
   checkedAnotherWay: boolean;
 }
 
-export async function claimDetail(staff: Staff, id: string): Promise<{ claim: ClaimView; decisions: ClaimDecisionRow[] } | null> {
+export async function claimDetail(staff: Staff, id: string): Promise<{ claim: ClaimView; siteWords: string | null; decisions: ClaimDecisionRow[] } | null> {
   const c = staffClient(staff.accessToken);
   const r = await c.from("venue_claims").select(SELECT).eq("id", id).maybeSingle();
   if (r.error) failed("the claim", r.error);
@@ -52,6 +53,19 @@ export async function claimDetail(staff: Staff, id: string): Promise<{ claim: Cl
   const code = await c.from(CLAIM_CODES).select("code_came_back").eq("claim_id", id).maybeSingle();
   if (code.error) failed("the claim", code.error);
   const cameBack = (code.data as Record<string, unknown> | null)?.code_came_back === true;
+  const claim = toClaimView(r.data as Record<string, unknown>, cameBack);
+  // pxl6r: an address from a source proves nothing until somebody opened it, so the page says which of the two it is.
+  let siteWords: string | null = null;
+  if (claim.place?.website) {
+    const [values, check] = await Promise.all([
+      c.from("place_field_values").select("value, is_current, sources(key)").eq("place_id", claim.place.id).eq("field", "website").limit(20),
+      c.from("place_website_checks").select("url, checked_by_kind, checked_by, how, checked_at").eq("place_id", claim.place.id).maybeSingle(),
+    ]);
+    if (values.error) failed("the web address", values.error);
+    if (check.error) failed("the web address", check.error);
+    const raw = (r.data as Record<string, unknown>).places as Record<string, unknown> | Record<string, unknown>[] | null;
+    siteWords = websiteWord((Array.isArray(raw) ? raw[0] : raw)?.website, (values.data ?? []) as Record<string, unknown>[], check.data, () => "staff").words;
+  }
   // The audit trail for this claim. Curator, ops and founder may read a claim's rows (policy
   // audit_log_claims_read); any other role sees an empty list, not an error.
   const log = await c
@@ -74,5 +88,5 @@ export async function claimDetail(staff: Staff, id: string): Promise<{ claim: Cl
       checkedAnotherWay: detail.checked_another_way === true,
     };
   });
-  return { claim: toClaimView(r.data as Record<string, unknown>, cameBack), decisions };
+  return { claim, siteWords, decisions };
 }

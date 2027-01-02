@@ -99,6 +99,15 @@ export function takePhotoEligible(r: TakePhotoRow, now: Date): boolean {
   );
 }
 
+/** The site of an address, without "www."; null when it is not one. */
+function siteOf(url: string | null): string | null {
+  try {
+    return url ? new URL(url).hostname.toLowerCase().replace(/^www\./, "") || null : null;
+  } catch {
+    return null;
+  }
+}
+
 const newest = <T>(at: (x: T) => Date) => (a: T, b: T) => at(b).getTime() - at(a).getTime();
 
 /** The credit line: the venue, its website, or a Take. Never a person's name, handle or ID. */
@@ -115,6 +124,8 @@ export function creditFor(kind: PlacePhotoKind, venueName: string): string {
  */
 export function placePhotoList(input: {
   venueName: string;
+  /** The web address the place page shows; null when nobody checked the one we hold. */
+  website: string | null;
   venue: VenuePhotoRow[];
   takes: TakePhotoRow[];
   now: Date;
@@ -123,7 +134,9 @@ export function placePhotoList(input: {
   const cap = Math.max(0, input.cap ?? PLACE_PHOTO_CAP);
   const ok = input.venue.filter(venuePhotoEligible);
   const uploads = ok.filter((r) => r.consentKind === "venue_upload").sort(newest((r) => r.createdAt));
-  const site = ok.filter((r) => r.consentKind === "venue_site_written").sort(newest((r) => r.createdAt));
+  // A photo credited to "<venue> website" needs that website to be the venue's: same site as the address we may show.
+  const host = siteOf(input.website);
+  const site = ok.filter((r) => r.consentKind === "venue_site_written" && host !== null && siteOf(r.pageUrl) === host).sort(newest((r) => r.createdAt));
   const takes = input.takes
     .filter((r) => takePhotoEligible(r, input.now))
     .sort((a, b) => newest<TakePhotoRow>((r) => r.takeCreatedAt)(a, b) || a.mediaCreatedAt.getTime() - b.mediaCreatedAt.getTime());

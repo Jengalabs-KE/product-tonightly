@@ -6,7 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { expectApiError, nairobi, seedEvent, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
+import { expectApiError, nairobi, ownWebsite, seedEvent, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
 let env: TestEnv;
 beforeAll(async () => {
@@ -40,7 +40,7 @@ describe("pbp62: a plan from an Ask keeps everything", () => {
     const area = await ownArea();
     const [a, b] = await seedPlaces(env, 2);
     const gig = await seedEvent(env, a!);
-    await env.admin.sql`update public.places set website = 'https://kito-grill.example/menu' where id = ${a!}`;
+    await ownWebsite(env, a!, "https://kito-grill.example/menu");
     await env.admin.sql`update public.events set ticket_url = 'https://tickets.example/mvua' where id = ${gig}`;
 
     const request = askRequest(area, [{ placeId: a! }, { placeId: b! }, { eventId: gig }]);

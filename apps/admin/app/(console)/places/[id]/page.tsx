@@ -7,6 +7,10 @@ import { formatTime, money, show } from "@/src/lib/format.ts";
 import { brandWords } from "@/src/lib/brandWords.ts";
 import { BOOKING_METHOD, CATEGORY, FIELD_NAME, LICENCE_CLASS, LISTING_STATUS, LOG_ACTOR, PLACE_STATUS, inWords } from "@/src/lib/words.ts";
 import { specialLines, weekLines } from "@/src/lib/hours.ts";
+import { PLACE_KIND_DECISIONS } from "@/src/contract/admin.ts";
+import { KIND_LABELS } from "../../categories/kinds.ts";
+import { hiddenByRule, websiteWord } from "@/src/lib/vouched.ts";
+import { safeHttpUrl } from "../../claims/model.ts";
 import { changeWords, changesOf } from "@/src/lib/history.ts";
 
 export const metadata = { title: "Place" };
@@ -66,6 +70,9 @@ export default async function PlacePage({ params, searchParams }: { params: Prom
   const matches = found.filter((x) => x.id !== id && x.listing_status !== "removed");
   const duplicates = matches.slice(0, 10);
   const who = (uid: unknown) => (typeof uid === "string" ? (names[uid] ?? `staff ${uid.slice(0, 8)}`) : "system");
+  const site = websiteWord(p.website, d.values.filter((v) => v.field === "website"), d.check, who);
+  const siteLink = safeHttpUrl(p.website);
+  const hiddenWhy = hiddenByRule(d.hide, p.category);
   const byField = new Map<string, typeof d.values>();
   for (const v of d.values) byField.set(String(v.field), [...(byField.get(String(v.field)) ?? []), v]);
 
@@ -96,6 +103,7 @@ export default async function PlacePage({ params, searchParams }: { params: Prom
         <div className="row">
           <span className={`badge ${p.listing_status === "live" ? "ok" : "warn"}`}>{inWords(LISTING_STATUS, p.listing_status)}</span>
           <span className="badge">{inWords(PLACE_STATUS, p.status)}</span>
+          {hiddenWhy ? <span className="badge warn">hidden: no place to go out to</span> : null}
           {p.is_claimed ? <span className="badge ok">claimed by the venue</span> : null}
         </div>
       </div>
@@ -119,7 +127,9 @@ export default async function PlacePage({ params, searchParams }: { params: Prom
               {[...byField.entries()].map(([field, vals]) => (
                 <tr key={field}>
                   <td>{inWords(FIELD_NAME, field)}</td>
-                  <td style={{ whiteSpace: "pre-line" }}>{said(field, field === "special_days" ? (p.hours as { special?: unknown } | null)?.special : p[field])}</td>
+                  <td style={{ whiteSpace: "pre-line" }}>{said(field, field === "special_days" ? (p.hours as { special?: unknown } | null)?.special : p[field])}
+                    {field === "website" && site.state === "not checked" ? <span className="badge warn">not checked</span> : null}
+                  </td>
                   <td>
                     {vals.map((v) => {
                       const src = (Array.isArray(v.sources) ? v.sources[0] : v.sources) as { name?: string; key?: string; paused?: boolean; opted_out?: boolean } | null;
@@ -170,6 +180,48 @@ export default async function PlacePage({ params, searchParams }: { params: Prom
         </section>
 
         <section className="stack">
+          {hiddenWhy ? (
+            <div className="panel" data-testid="hidden-by-rule">
+              <h3>Hidden: no place to go out to</h3>
+              <p className="small">The reader hid it: {hiddenWhy}. Its page opens, but no list, map, search or answer shows it. Is it a place to go out to? Say what it is, and it is shown again. The reader leaves it alone from then on.</p>
+              <ActionForm action="placeKind.set" fixed={{ placeId: id }} submit="Show it as this" inline testId="rule-show">
+                <div className="field">
+                  <select name="kind" aria-label="What it is" defaultValue="" required>
+                    <option value="" disabled>What is it?</option>
+                    {PLACE_KIND_DECISIONS.map((k) => (
+                      <option key={k} value={k}>{KIND_LABELS[k]}</option>
+                    ))}
+                  </select>
+                </div>
+              </ActionForm>
+            </div>
+          ) : null}
+
+          {site.state !== "none" ? (
+            <div className="panel" data-testid="website-check">
+              <h3>Web address</h3>
+              <p className="small">
+                {siteLink ? <a href={siteLink} target="_blank" rel="noreferrer noopener">{siteLink}</a> : String(p.website)}{" "}
+                <span className={`badge ${site.state === "not checked" ? "warn" : "ok"}`}>{site.state === "not checked" ? "not checked" : "shown"}</span>
+              </p>
+              <p className="small muted">{site.words}</p>
+              {site.state === "not checked" && siteLink ? (
+                <ActionForm action="place.websiteCheck" fixed={{ placeId: id, url: p.website, own: true }} submit="It is this place's own" inline testId="website-own">
+                  <div className="field">
+                    <input name="reason" required minLength={3} placeholder="What you saw (required)" aria-label="What you saw on the page" />
+                  </div>
+                </ActionForm>
+              ) : null}
+              {site.state === "checked" ? (
+                <ActionForm action="place.websiteCheck" fixed={{ placeId: id, url: p.website, own: false }} submit="Stop showing it" variant="danger" inline testId="website-off">
+                  <div className="field">
+                    <input name="reason" required minLength={3} placeholder="Why (required)" aria-label="Why stop showing the address" />
+                  </div>
+                </ActionForm>
+              ) : null}
+            </div>
+          ) : null}
+
           <div className="panel">
             <h3>Correct fields</h3>
             <p className="small muted">Fill only what is wrong. Saved as our own check, which beats every source except the venue&apos;s own answer.</p>

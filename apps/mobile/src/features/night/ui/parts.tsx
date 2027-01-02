@@ -9,10 +9,14 @@ import { Screen } from "@/src/shell/Screen";
 import { useSafeLine, useSession, useShell } from "@/src/shell/Shell";
 import { useLinesAbove } from "@/src/shell/LinesAbove";
 import { Pressable, Settle, Skeleton, TELLS_MS, useHeld } from "@/src/ui";
-import { Button } from "../../plan/ui/Button";
+import { formatPhone } from "@/src/shell/phone";
+import { Button, HALF, PAIR } from "../../plan/ui/Button";
 import { IconTile, PageError, PlanEmpty, PlanHeader, useBack } from "../../plan/ui/parts";
+import { useNightPorts } from "../data/ports";
 import type { UseNight } from "../data/useNight";
 import type { NightCard } from "../logic/card";
+import type { TrustedContact } from "../logic/homeSafe";
+import { smsUrl, telUrl } from "../logic/links";
 import { NightCardSkeleton } from "./skeletons";
 
 export { PageError, PlanHeader, SectionLabel, Row, IconTile, useBack } from "../../plan/ui/parts";
@@ -74,6 +78,28 @@ function Grown({ high }: { high: number | null }) {
 
 /** The names of every way to help on these two pages: one of them stays in sight when a page gets shorter (`Steady`). */
 export const HELP = /^(go-home-safe|act-(directions|ride|call|whatsapp)|going-home-ride-.+|trip-.+|call-999|call-112|contact-(whatsapp|sms)|home-ride-.+)$/;
+
+/**
+ * "I'm home" did not go and is not kept: the button to try again, and beside it the trusted contact's own call and text.
+ * `small`: on the night page, one row also with large letters, as the ways to help stand under it. Whom the two reach is in
+ * the spoken label, and under those ways.
+ */
+export function TryOrCall({ onAgain, contact, text, testID, small }: { onAgain: () => void; contact: TrustedContact | null | undefined; text: string; testID: string; small?: boolean }) {
+  const { device } = useNightPorts();
+  const who = contact ? contact.name || formatPhone(contact.phone) : "";
+  const room = small ? { ...HALF, paddingHorizontal: 4 } : HALF;
+  return (
+    <View style={small ? { ...PAIR, gap: 6 } : PAIR}>
+      <Button size="sm" style={room} variant="secondary" onPress={onAgain} testID={testID}>Try again</Button>
+      {contact ? (
+        <>
+          <Button size="sm" style={room} variant="secondary" label={`Call ${who}`} onPress={() => void device.open(telUrl(contact.phone))} testID="tell-call">{small ? "Call" : `Call ${who}`}</Button>
+          <Button size="sm" style={room} variant="secondary" label={`Text ${who}`} onPress={() => void device.open(smsUrl(contact.phone, text))} testID="tell-text">{small ? "Text" : `Text ${who}`}</Button>
+        </>
+      ) : null}
+    </View>
+  );
+}
 
 /** The room of the line under a page's name, before the line is known. */
 export const NO_SUB = "\u00a0";

@@ -70,6 +70,8 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
     page. When the phone has not set them, or has not answered in 5 seconds, the page says so and each ask reads "on this
     page only". `data/homeAlerts.ts` gives every change to the phone at once and the newest one wins, so
     "I'm home" waits for nothing.
+  - When the phone does not save (`data/unsaved.ts`): the page says what is so, and the alerts go with what it says.
+    "I'm home" goes out at once, whatever the phone does. "Saved" and "we'll keep trying" are said only of what is kept.
   - "I'm home" calls `nightHomeSafe`: words and a time, never a place. The first tap also puts one
     system line in the Plan chat and sends one notification to each other person still in the plan
     (the route does both; a repeat tap changes nothing). The crew sees it on the night card.

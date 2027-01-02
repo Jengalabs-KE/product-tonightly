@@ -12,8 +12,9 @@ import { AppState } from "react-native";
 import type { Kv } from "@/src/shell/kv";
 import { forgetWithPerson } from "@/src/shell/personMemory";
 import { signedInAs } from "@/src/shell/session";
-import { tooLate } from "../logic/homeSafe";
-import { loadHomeSafe, nightKeys, saveHomeSafe } from "./store";
+import { tooLate, type HomeSafeSettings } from "../logic/homeSafe";
+import { loadHomeSafe, nightKeys, readCheck, saveHomeSafe } from "./store";
+import { forgetHeld, heldChecks } from "./unsaved";
 
 export { signedInAs };
 
@@ -160,9 +161,9 @@ export function tellCrewOutcome(api: Client, kv: Kv, userId: string, planId: str
     refused.delete(key);
     tells.set(key, (tells.get(key) ?? 0) + 1);
     // Read again: the person may have changed something while the post was on its way.
-    const now = await loadHomeSafe(kv, userId, planId);
+    const now = (await readCheck(kv, userId, planId)) ?? s;
     if (now.homeAt === null) return "told";
-    await saveHomeSafe(kv, userId, planId, { ...now, told: true });
+    keepTold(kv, userId, planId, now);
     settled.forEach((fn) => fn(userId, planId));
     listeners.forEach((fn) => fn());
     return "told";
@@ -190,15 +191,27 @@ export async function tellCrew(api: Client, kv: Kv, userId: string, planId: stri
   return (await tellCrewOutcome(api, kv, userId, planId, isCurrent)) === "told";
 }
 
-/** Every "I'm home" the crew has not had, also when it was refused or is too old. `said`: the person has read that. */
+/**
+ * The crew knows. Not waited for, and it holds from here on: never sent twice. If the phone won't keep it, what it has of
+ * this check goes, so that the next start neither asks nor sends again.
+ */
+export function keepTold(kv: Kv, userId: string, planId: string, s: HomeSafeSettings): void {
+  void saveHomeSafe(kv, userId, planId, { ...s, told: true }).catch(() => kv.remove(nightKeys.homeSafe(userId, planId)).catch(() => undefined));
+}
+
+/** An "I'm home" of this plan is on its way now. */
+export const sendingHome = (userId: string, planId: string): boolean => inFlight.has(`${userId}:${planId}`);
+
+/** Every "I'm home" the crew has not had, also when it was refused or is too old, and one that is only in memory. `said`: the person has read that. */
 export async function untoldHomes(kv: Kv, userId: string): Promise<Array<{ planId: string; at: number; said: boolean }>> {
   let ids: string[] = [];
   try {
     const v = JSON.parse((await kv.get(nightKeys.index(userId))) ?? "[]") as unknown;
     ids = Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
   } catch {
-    return [];
+    ids = [];
   }
+  for (const h of heldChecks(userId)) if (!ids.includes(h.planId)) ids.push(h.planId);
   const out: Array<{ planId: string; at: number; said: boolean }> = [];
   for (const planId of ids) {
     const s = await loadHomeSafe(kv, userId, planId);
@@ -298,5 +311,6 @@ export function stopHomeSafeRetries(): void {
   inFlight.clear();
   refused.clear();
   tells.clear();
+  forgetHeld();
 }
 forgetWithPerson(stopHomeSafeRetries);

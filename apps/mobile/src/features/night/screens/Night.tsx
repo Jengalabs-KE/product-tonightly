@@ -22,7 +22,7 @@ import { nightWords, useBookingWords } from "../../plan/booking/words";
 import { CantMakeIt } from "../../plan/ui/parts";
 import { buildIcs, eventNotes, icsFileName } from "../logic/calendar";
 import { cardTimes, isOff, isOn, isOver, phaseOf, whoLine, type NightCard, type NightPhase } from "../logic/card";
-import { askNoteText, askOffer, checkState, sharePlanMessage, shareTripMessage, type TrustedContact } from "../logic/homeSafe";
+import { askNoteText, askOffer, checkState, sharePlanMessage, homeSafeText, shareTripMessage, type TrustedContact } from "../logic/homeSafe";
 import { directionsUrl, googleCalendarUrl, rideLinks, smsUrl, telUrl } from "../logic/links";
 import { DEFAULT_TRAVEL_MIN, TRAVEL_CHOICES, leaveState } from "../logic/leave";
 import { remindersFor, whenText } from "../logic/reminders";
@@ -35,7 +35,7 @@ import { useNightMarks } from "../data/useNightMarks";
 import { useHomeSafe } from "../data/useHomeSafe";
 import { LiveNightAlbum } from "../ui/Album";
 import { liveOnWeb, useSpoken } from "../ui/spoken";
-import { ActionTile, below, copyLine, Held, HELP, NightFrame, PlanHeader, Row, SavedCopyNotice, SectionLabel, StarPicker, TimelineRow, ToHomeSafe, TWO_BUTTONS, useBack, useHeight, IconTile } from "../ui/parts";
+import { ActionTile, below, copyLine, Held, HELP, NightFrame, PlanHeader, Row, SavedCopyNotice, SectionLabel, StarPicker, TimelineRow, ToHomeSafe, TryOrCall, TWO_BUTTONS, useBack, useHeight, IconTile } from "../ui/parts";
 
 export function PlanDirectionsScreen() {
   const { planId } = useLocalSearchParams<{ planId: string }>();
@@ -208,10 +208,10 @@ function Night({ card, n, stood }: { card: NightCard; n: ReturnType<typeof useNi
   const homeTone = homeSafe?.told || hs !== "done" ? "success" : "plain";
   const homeLine = hs === "done" ? home.doneLine : "Your crew can see it on the night card. Sleep well.";
   /** What else there is to say when the crew was not told. */
-  const homeMore = homeSaid && hs === "done" ? home.doneParts.more : null;
-  useSpoken(home.busy || home.note ? `You're home. ${homeLine}` : null, home.busy || home.note !== null);
+  const homeMore = homeSaid && hs === "done" ? `${home.doneParts.more ?? ""}${home.unsaved && contact ? ` Call and Text above reach ${contact.name || "your trusted contact"}.` : ""}` || null : null;
+  useSpoken(homeSaid && (home.busy || home.note || home.unsaved) ? `You're home. ${homeLine}` : null, home.busy || (homeSaid && home.note !== null));
   /** What is so with the home safe check, for the way to it. */
-  const homeDetail = homeSaid && hs !== "done" ? "You're home. Your crew knows." : over && !homeSaid ? "Not said yet that you're home? You can still tell your crew." : hs === "off" ? "The check is off. Turn it on and we ask if you got home." : hs === "done" ? (homeSafe?.told ? "You're home. Your crew knows." : homeSafeRefusal(card.myId, card.planId) ? "You're home. Your crew wasn't told." : "You're home. Not posted to your crew yet.") : homeSafe?.at ? `The check is on: ${whenText(homeSafe.at, card.planDate, card.tz)}` : "The check is on.";
+  const homeDetail = homeSaid && hs !== "done" ? "You're home. Your crew knows." : over && !homeSaid ? "Not said yet that you're home? You can still tell your crew." : hs === "off" ? "The check is off. Turn it on and we ask if you got home." : hs === "done" ? (homeSafe?.told ? "You're home. Your crew knows." : homeSafeRefusal(card.myId, card.planId) ? "You're home. Your crew wasn't told." : home.unsaved ? "Your crew wasn't told." : "You're home. Not posted to your crew yet.") : homeSafe?.at ? `The check is on: ${whenText(homeSafe.at, card.planDate, card.tz)}` : "The check is on.";
   const play = useHaptics();
   const askCrew = async () => {
     setAskNote(null);
@@ -383,10 +383,10 @@ function Night({ card, n, stood }: { card: NightCard; n: ReturnType<typeof useNi
           <Settle ms={TELLS_MS} testID="night-now" what={`${fromTop}|${here}|${homeSaid}|${homeSafe === null}|${home.again}`} style={{ gap: 8, minHeight: TWO_BUTTONS, marginBottom: 8 }}>
             {homeSaid ? (
               // In the room of both buttons.
-              <View style={{ minHeight: TWO_BUTTONS, justifyContent: "center", gap: 8, borderRadius: 16, backgroundColor: c[homeTone === "success" ? "success-soft" : "surface-2"] }} testID="night-home-done">
+              <View style={{ minHeight: TWO_BUTTONS, justifyContent: "center", gap: home.unsaved ? 0 : 8, borderRadius: 16, backgroundColor: c[homeTone === "success" ? "success-soft" : "surface-2"] }} testID="night-home-done">
                 {/* One sentence. The rest stands under the ways home: with large letters it pushed Directions, Ride and Call down. */}
                 <Notice tone={homeTone} icon="check-circle">{`You're home. ${hs === "done" ? home.doneParts.what : homeLine}`}</Notice>
-                {hs === "done" && home.again ? <Button full variant="secondary" onPress={() => void home.tellAgain()} testID={`night-${home.again}`}>{home.again === "check-again" ? "Check again" : "Try again now"}</Button> : null}
+                {hs === "done" && home.again ? home.unsaved ? <TryOrCall small onAgain={() => void home.tellAgain()} contact={contact} text={homeSafeText(me?.name ?? null)} testID={`night-${home.again}`} /> : <Button full variant="secondary" onPress={() => void home.tellAgain()} testID={`night-${home.again}`}>{home.again === "check-again" ? "Check again" : "Try again now"}</Button> : null}
               </View>
             ) : (
               <>
@@ -489,7 +489,7 @@ function Night({ card, n, stood }: { card: NightCard; n: ReturnType<typeof useNi
             </Held>
 
             {/* The same row as while it is on, under the tiles: from the day before to the morning after. What the calendar said comes under it. */}
-            {on || calledOff ? null : <>{tiles}<Held held={wayHeld} style={{ marginTop: 12 }} testID="night-way"><ToHomeSafe planId={card.planId} detail={homeDetail} /></Held>{calSaid}</>}
+            {on || calledOff ? null : <>{tiles}<Held held={wayHeld} style={{ marginTop: 12 }} testID="night-way"><ToHomeSafe planId={card.planId} detail={homeSafe || homeSaid ? homeDetail : undefined} /></Held>{calSaid}</>}
             {/* Only the organiser can book. Said under the ways to help, so it pushes none of them down. */}
             {!b && canBook && !me?.organiser ? <Text variant="caption" color="muted" style={{ marginTop: 10 }} testID="organiser-books">{ORGANISER_BOOKS}</Text> : null}
             </View>

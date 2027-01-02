@@ -6,6 +6,8 @@ Home safe speaks of a coming ask only while it is still to come, and names its t
 
 pxwalk11-fix3 (2 Jan 2027): joined with pxU2's checked pages. The plan updates card promises an alert only while one is set, an answered or switched off check has its alerts taken away again when the page or the app opens, and no way to help stands lower than on pxU2's pages. See `.handover/pxwalk11-fix3.md`.
 
+pxwalk11-fix4 (2 Jan 2027): Home safe, when the phone does not save: what the page says is so. The ways to help stand no lower. No server code, no database step, no new package. See `.handover/pxwalk11-fix4.md`.
+
 ## 2 Jan 2027: the phone's night page, Home safe and the plan pages (pxU2)
 
 A night on the phone is on from its start until 6am, as on the website. The plan leads to the night. On the night page the way to Home safe, Directions, Ride, Call, the rides home and "Share my trip" stand together at the top, and what is about the crew comes after. On Home safe the emergency numbers are first and stay where they are, then the trusted contact and the rides; "I'm home" is there all night and after it. When the answer is slow or missing, the saved copy is there after one second and says that it is a copy.
@@ -87,10 +89,6 @@ Parties stay switched off. The host sees who is coming and says yes or no to eac
 ## 30 Dec 2026: the staff console finds a listing by its whole name (pxwalk14)
 
 The small findings of the staff pages are mended. The searches of Places, Events, Agents, duplicates and takedowns find a listing by its whole name, and a list that is cut says so. The pickers of Editorial and Collections still have their own search and its old fault; that is a row, first of the staff pieces later. No database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk14-fix2.md`.
-
-## 30 Dec 2026: a filtered search is whole, also in a big city (pxsearch1)
-
-Search applies every filter first and cuts the list only after that. In made-up cities of 6,000 and 20,000 places every list shows all matches, or says that there are more. One database step: `20261224090700`. On the phone a long list without words can still get stuck; that was so before, and it is mended in its own small piece (pxsearch2), which must be in before any site is filled with real places and before the next phone build. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxsearch1-fix1.md`.
 
 ## 30 Dec 2026: a filtered search is whole, also in a big city (pxsearch1)
 

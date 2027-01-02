@@ -25,7 +25,7 @@ import { loadContact, saveContact } from "../data/store";
 import { HERE_ONLY, useHomeSafe } from "../data/useHomeSafe";
 import { useNight, type UseNight } from "../data/useNight";
 import { useNightMarks } from "../data/useNightMarks";
-import { copyLine, Held, HELP, NO_SUB, NoCard, PlanHeader, SavedCopyNotice, SectionLabel, useBack, useHeight } from "../ui/parts";
+import { copyLine, Held, HELP, NO_SUB, NoCard, PlanHeader, SavedCopyNotice, SectionLabel, TryOrCall, useBack, useHeight } from "../ui/parts";
 import { CheckSkeleton } from "../ui/skeletons";
 import { liveOnWeb, useSpoken } from "../ui/spoken";
 
@@ -88,7 +88,7 @@ function HomeSafe({ planId, card, n }: { planId: string; card: NightCard | null;
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [phoneErr, setPhoneErr] = useState<string | null>(null);
-  const { s, busy, note, alertsOn, store, setAgain, imHome, tellAgain, notYet, reload, doneLine, again } = useHomeSafe({ myId: myId ?? "", planId, planDate: card?.planDate ?? null, tz: card?.tz ?? "UTC" }, now);
+  const { s, busy, note, say, unsaved, homeElsewhere, alertsOn, store, setAgain, imHome, tellAgain, notYet, reload, doneLine, again } = useHomeSafe({ myId: myId ?? "", planId, planDate: card?.planDate ?? null, tz: card?.tz ?? "UTC" }, now);
   useEffect(() => (myId ? reload() : undefined), [reload, myId]);
   // The page opens, or the person comes back from the phone's settings: the alerts are set again, or the page says that they are not.
   useEffect(() => {
@@ -146,15 +146,20 @@ function HomeSafe({ planId, card, n }: { planId: string; card: NightCard | null;
       return;
     }
     const c2 = { name: name.trim(), phone: e164 };
-    await saveContact(kv, myId, c2);
+    // There at once: a phone that saves late, or won't, takes no way to help away.
     setContact(c2);
     setEditing(false);
     setPhoneErr(null);
+    await saveContact(kv, myId, c2).catch(() => say("Your phone couldn't save this contact. You can use it on this page now. Free some space, then save it again."));
   };
 
   const removeTrusted = async () => {
     if (!myId) return;
-    await saveContact(kv, myId, null);
+    try {
+      await saveContact(kv, myId, null);
+    } catch {
+      return say("Your phone couldn't remove this contact, so it is still here. Try again.");
+    }
     setContact(null);
     setEditing(false);
   };
@@ -163,7 +168,12 @@ function HomeSafe({ planId, card, n }: { planId: string; card: NightCard | null;
   const crewAsked = crewAskedMe(marks.view);
   const asking = state === "due" || state === "second" || state === "missed" || ((phase === "after" || phase === "ended") && state === "off") || (crewAsked && state !== "done");
   // Said already on another phone or on the website.
-  const saidElsewhere = state === "off" && !!marks.view?.me.homeSafeAt;
+  const homeAt = marks.view?.me.homeSafeAt ?? null;
+  const saidElsewhere = state !== "done" && homeAt !== null;
+  // The check is still on here: it ends, and its alerts go.
+  useEffect(() => {
+    if (saidElsewhere && s?.on && !busy) homeElsewhere(Date.parse(homeAt!));
+  });
   const done = state === "done" || saidElsewhere;
   const line = saidElsewhere ? "Your crew can see it on the night card. Sleep well." : doneLine;
   // While the night is on the button is always here, asked or not. After 6am it stays, quieter.
@@ -185,6 +195,8 @@ function HomeSafe({ planId, card, n }: { planId: string; card: NightCard | null;
   const [contactHigh, onContact] = useHeight();
   const contactHeld = useHeld(null, `${contact ? contact.phone : contact === undefined ? "?" : ""}|${editing}`, { first: SETTLE_MS });
   const ridesHeld = useHeld(contactHigh, "", { first: SETTLE_MS });
+
+  const noted = note ? <View style={{ marginTop: 10 }} testID="home-note"><Notice tone={note.tone}>{note.text}</Notice></View> : null;
 
   return (
     <Screen testID="home-safe">
@@ -232,7 +244,7 @@ function HomeSafe({ planId, card, n }: { planId: string; card: NightCard | null;
         </Held>
         </View>
       ) : null}
-      {!card ? <Held held={ridesHeld}><NoCard n={n} skeleton={<CheckSkeleton />} /></Held> : !ready ? <CheckSkeleton /> : (
+      {!card ? <Held held={ridesHeld}><NoCard n={n} skeleton={<CheckSkeleton />} />{noted}</Held> : !ready ? <CheckSkeleton /> : (
       <Settle ms={TELLS_MS} testID="home-settle" style={{ marginTop: 22 }} what={`${lines}|${contactHigh}|${done}|${offer}|${asking}|${s.told}|${again}|${contact ? contact.phone : ""}|${editing}`}>
       <Appear>
         {done ? (
@@ -241,7 +253,7 @@ function HomeSafe({ planId, card, n }: { planId: string; card: NightCard | null;
               <Text variant="title-2" heading>You're home.</Text>
               <Text variant="body" color="text-2" testID="home-done-line" aria-live={liveOnWeb()}>{line}</Text>
               {/* One button either way. After a refusal it asks once more: the plan may be on again, or the person back on it. None once it is too late to send. */}
-              {saidElsewhere || !again ? null : <Button variant="secondary" size="sm" onPress={() => void tellAgain()} testID={again}>{again === "check-again" ? "Check again" : "Try again now"}</Button>}
+              {saidElsewhere || !again ? null : unsaved ? <TryOrCall onAgain={() => void tellAgain()} contact={contact} text={homeSafeText(myName)} testID={again} /> : <Button variant="secondary" size="sm" onPress={() => void tellAgain()} testID={again}>{again === "check-again" ? "Check again" : "Try again now"}</Button>}
             </View>
           </Card>
         ) : offer ? (
@@ -256,7 +268,7 @@ function HomeSafe({ planId, card, n }: { planId: string; card: NightCard | null;
             </View>
           </Card>
         ) : null}
-        {note ? <View style={{ marginTop: 10 }} testID="home-note"><Notice tone={note.tone === "plain" ? "plain" : note.tone}>{note.text}</Notice></View> : null}
+        {noted}
 
         {!done ? (
           <>
@@ -275,7 +287,7 @@ function HomeSafe({ planId, card, n }: { planId: string; card: NightCard | null;
                     );
                   })}
                 </View>
-                {alertsOn === false && coming.length ? <Notice tone="plain">Your phone didn't set the alerts, so the check waits here in Plansy. To get it on your lock screen, turn on notifications for Plansy.</Notice> : null}
+                {alertsOn === false && coming.length ? <Notice tone="plain">Your phone didn't set the alerts, so the check waits here in Plansy. To get it on your lock screen, check notifications for Plansy in its settings.</Notice> : null}
                 <NotifyAsk surface="home_safe" onAllowed={setAgain} alerts={coming.length ? alertsOn : null} />
               </View>
             ) : null}

@@ -14,6 +14,7 @@ import { afterTurns, inTurn } from "@/src/shell/turns";
 import { phoneDevice, type NightDevice } from "./device";
 import { forgetNightSends } from "./nightSends";
 import { planClosed, stopHomeSafeRetries } from "./homeSafeTell";
+import { heldCheck, hold, letGo, saveEnded, savesAsked } from "./unsaved";
 import { readCard, stillUseful, type NightCard } from "../logic/card";
 import { HOME_SAFE_OFF, type HomeSafeSettings, type TrustedContact } from "../logic/homeSafe";
 import { cleanTravelMin } from "../logic/leave";
@@ -77,11 +78,13 @@ export async function loadCard(kv: Kv, userId: string, planId: string, now: numb
  */
 export async function dropCard(kv: Kv, userId: string, planId: string, device: Pick<NightDevice, "cancelAlerts"> = phoneDevice): Promise<void> {
   await kv.remove(nightKeys.card(userId, planId)).catch(() => undefined);
-  await afterTurns(kv, nightKeys.index(userId));
   // Not readable: it may be an "I'm home", so it stays for the next time.
-  const s = await kv.get(nightKeys.homeSafe(userId, planId)).then(readHomeSafe, () => null);
+  const s = await readCheck(kv, userId, planId);
   if (s && s.homeAt !== null && !s.told && !s.said) await planClosed(kv, userId, planId);
-  else if (s) await kv.remove(nightKeys.homeSafe(userId, planId)).catch(() => undefined);
+  else if (s) {
+    letGo(userId, planId);
+    await kv.remove(nightKeys.homeSafe(userId, planId)).catch(() => undefined);
+  }
   await kv.remove(nightKeys.travel(userId, planId)).catch(() => undefined);
   await device.cancelAlerts(planId).catch(() => undefined);
 }
@@ -143,14 +146,23 @@ function squareUpExpired(raw: string | null, card: NightCard | null, now: number
 }
 
 export async function loadHomeSafe(kv: Kv, userId: string, planId: string): Promise<HomeSafeSettings> {
-  await afterTurns(kv, nightKeys.index(userId));
-  return readHomeSafe(await kv.get(nightKeys.homeSafe(userId, planId)).catch(() => null));
+  return (await readCheck(kv, userId, planId)) ?? HOME_SAFE_OFF;
 }
 
-/** The check as it is kept, or null when the phone will not read it: then nothing may be taken for off. */
+/**
+ * The check as it is kept, or as it was just asked to be kept (`unsaved.ts`). Null when the phone will not read it: then
+ * nothing may be taken for off.
+ */
 export async function readCheck(kv: Kv, userId: string, planId: string): Promise<HomeSafeSettings | null> {
-  await afterTurns(kv, nightKeys.index(userId));
-  return kv.get(nightKeys.homeSafe(userId, planId)).then(readHomeSafe, () => null);
+  for (;;) {
+    const now = heldCheck(userId, planId);
+    if (now) return now.s;
+    const before = savesAsked();
+    await afterTurns(kv, nightKeys.index(userId));
+    const s = await kv.get(nightKeys.homeSafe(userId, planId)).then(readHomeSafe, () => null);
+    // A tap came while the phone was reading: what was read is old.
+    if (savesAsked() === before) return s;
+  }
 }
 
 function readHomeSafe(raw: string | null): HomeSafeSettings {
@@ -164,8 +176,16 @@ function readHomeSafe(raw: string | null): HomeSafeSettings {
   }
 }
 
+/** Holds from the moment it is asked for. Throws when the phone won't keep it: then only an "I'm home" still holds, in memory. */
 export async function saveHomeSafe(kv: Kv, userId: string, planId: string, s: HomeSafeSettings): Promise<void> {
-  await keepForPlan(kv, userId, planId, nightKeys.homeSafe(userId, planId), JSON.stringify(s));
+  const h = hold(userId, planId, s);
+  try {
+    await keepForPlan(kv, userId, planId, nightKeys.homeSafe(userId, planId), JSON.stringify(s));
+  } catch (e) {
+    saveEnded(h, false);
+    throw e;
+  }
+  saveEnded(h, true);
 }
 
 export async function loadTravel(kv: Kv, userId: string, planId: string): Promise<number | null> {

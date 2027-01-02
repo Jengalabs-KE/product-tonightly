@@ -86,7 +86,8 @@ export function NotifyAsk({ push = phonePush, surface, onAllowed, alerts }: { pu
           // No address for plan updates yet, but the phone does show this page's own alerts.
           setNote({ text: "Saved. Your phone will alert you for this check.", ok: true, local: true });
         } else {
-          setNote({ text: "Saved. Your phone hasn't allowed notifications yet; you can turn them on in its settings.", ok: false, local: false });
+          // A page with alerts of its own: they may be refused, or the phone may have failed to set them. The words fit both.
+          setNote({ text: onAllowed ? "Saved. Your phone didn't set the alert. Check notifications for Plansy in its settings." : "Saved. Your phone hasn't allowed notifications yet; you can turn them on in its settings.", ok: false, local: false });
         }
       } else {
         setNote({ text: "No problem. You'll see updates here in the plan.", ok: true });

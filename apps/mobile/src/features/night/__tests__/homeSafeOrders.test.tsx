@@ -1,6 +1,7 @@
 // Home safe: after each tap the page's words and the phone's alerts agree, whatever the phone does with its alerts:
 // notifications off, turned on later, an answer that comes late or never. The page is driven through orders of two and
-// three taps before, at and after the first check, over midnight too. NIGHT_ORDERS=640 NIGHT_PART=0 drives more of them.
+// three taps before, at and after the first check, over midnight too. The phone's storage works, or won't save, or is
+// slow. NIGHT_ORDERS=640 NIGHT_PART=0 drives more of them, NIGHT_STORE=works only those of one storage.
 import { ThemeProvider } from "@tonightly/ui-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -21,8 +22,9 @@ import { fakeApi } from "@/src/shell/__tests__/fakeApi";
 import { HOME_SAFE_OFF } from "../logic/homeSafe";
 import { PHONE_WAIT_MS } from "../data/homeAlerts";
 import { stopHomeSafeRetries } from "../data/homeSafeTell";
+import { getNotTold, loadNotTold, notToldText } from "../data/notTold";
 import { NightPortsProvider } from "../data/ports";
-import { loadHomeSafe, saveHomeSafe } from "../data/store";
+import { loadHomeSafe, nightKeys, saveContact, saveHomeSafe } from "../data/store";
 import { forgetNightSends } from "../data/useNightMarks";
 import { whenText } from "../logic/reminders";
 import { HomeSafeScreen } from "../screens/HomeSafe";
@@ -44,8 +46,11 @@ const H = 60 * MIN;
 const NEVER = Infinity;
 const at = (t: string) => screen.queryByTestId(t);
 
+/** How the phone keeps things: it does, it won't, it won't now and then, it takes three seconds, or it takes them and then won't. */
+type Store = "works" | "refuses" | "now and then" | "slow" | "slow, then refuses";
+
 /** The page on a night that ends at 10pm (`end`), with a phone whose alerts can be slow, off or silent. The clock is ours. */
-async function openNight(o: { from: number; checkOn?: boolean; off?: boolean; delay?: number; consent?: boolean; asked?: boolean }) {
+async function openNight(o: { from: number; checkOn?: boolean; off?: boolean; delay?: number; consent?: boolean; asked?: boolean; store?: Store }) {
   vi.useRealTimers();
   const bookings = localBookings({ seenAfterMs: 10 });
   const h = await planHarness({ bookings });
@@ -66,6 +71,19 @@ async function openNight(o: { from: number; checkOn?: boolean; off?: boolean; de
   if (o.asked !== false) night.as(WANJIRU).call("nightAskHomeSafe", { params: { planId } });
   if (o.checkOn !== false) await saveHomeSafe(h.deps.kv, ME, planId, { on: true, at: end, homeAt: null, snoozedAt: null, told: false });
 
+  const { kv } = h.deps;
+  const store = { how: o.store ?? "works" as Store, asked: 0, refused: 0 };
+  const write = kv.set.bind(kv);
+  kv.set = async (k, v) => {
+    if (!k.startsWith("tonightly.night.")) return write(k, v);
+    const { how } = store;
+    const no = how === "refuses" || how === "slow, then refuses" || (how === "now and then" && ++store.asked % 2 === 0);
+    if (how.startsWith("slow")) await new Promise((r) => setTimeout(r, 3_000));
+    if (!no) return write(k, v);
+    store.refused++;
+    throw new Error("The phone would not save it");
+  };
+
   const device = fakeDevice();
   const set = device.scheduleAlerts.bind(device);
   const phone = { off: !!o.off, delay: o.delay ?? 0, asked: 0 };
@@ -84,7 +102,15 @@ async function openNight(o: { from: number; checkOn?: boolean; off?: boolean; de
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
   const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
   const ports = { device, now: () => clock };
-  const deps = { ...h.deps, api: night.routed(h.client, ME) };
+  const api = night.routed(h.client, ME);
+  /** How often the crew was told: the calls that got through. */
+  const told = { times: 0 };
+  const call = api.call.bind(api) as (...a: unknown[]) => Promise<unknown>;
+  const deps = { ...h.deps, api: { ...api, call: async (...a: unknown[]) => {
+    const r = await call(...a);
+    if (a[0] === "nightHomeSafe") told.times++;
+    return r;
+  } } as unknown as typeof api };
   env.params = { planId };
   const open = async (page = <HomeSafeScreen />, ms = 1_500) => {
     render(
@@ -103,12 +129,14 @@ async function openNight(o: { from: number; checkOn?: boolean; off?: boolean; de
     await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
   };
   return {
-    h, planId, start, end, night, device, phone, open, goTo, wait, front,
+    h, planId, start, end, night, device, phone, store, told, open, goTo, wait, front,
     time: (t: number) => whenText(t, day, "Africa/Nairobi"),
     now: () => clock,
     tick: (t: number) => { clock = end + t; },
     alerts: () => (device.alerts.get(planId) ?? []).filter((t) => t > clock),
     kept: () => loadHomeSafe(h.deps.kv, ME, planId),
+    /** What is written on the phone, whatever the app holds in memory. */
+    written: () => JSON.parse((h.deps.kv as unknown as { data: Record<string, string> }).data[nightKeys.homeSafe(ME, planId)] ?? "null") as { on: boolean; homeAt: number | null } | null,
   };
 }
 type Night = Awaited<ReturnType<typeof openNight>>;
@@ -151,7 +179,21 @@ function cardWrong(n: Night): string[] {
   if (text.includes("Your phone will alert you") && !n.alerts().length) return ["the card promises an alert, and the phone has none"];
   // A phone that never answers can't be asked whether it allows them.
   if (text.includes("hasn't allowed notifications") && !n.phone.off && n.phone.delay !== Infinity) return ["the card says not allowed, and they are"];
+  if (text.includes("didn't set the alert") && n.phone.delay !== Infinity && (n.alerts().length || !promises().length)) return ["the card says the alert is not set, and it is, or there is none to set"];
   return [];
+}
+/** What the page says is kept, against what is written on the phone. */
+function keptWrong(n: Night): string[] {
+  const text = pageText();
+  const w = n.written();
+  const wrong: string[] = [];
+  const home = !!at("home-done");
+  if (/Saved, but|keep trying/.test(text) && !w?.homeAt) wrong.push("\"saved\" or \"we'll keep trying\", and nothing is written");
+  if (!home && !!theSwitch() && !!screen.queryByRole("switch", { checked: true }) !== !!w?.on) wrong.push(`the switch says ${w?.on ? "off" : "on"}, and the phone kept the other`);
+  if (text.includes("so the check is off") && (w?.on || n.alerts().length)) wrong.push("\"the check is off\", and it is not");
+  if (text.includes("so the check is still on") && !w?.on) wrong.push("\"the check is still on\", and it is not");
+  if (home && !n.told.times && /Your crew (can see|knows)/.test(text)) wrong.push("\"your crew knows\", and nothing was sent");
+  return wrong;
 }
 const agree = (n: Night, settled = true) => expect(disagree(n, settled)).toEqual([]);
 
@@ -256,7 +298,7 @@ describe("notifications off", () => {
     await n.open();
     fireEvent.click(at("consent-notifications-yes")!);
     await n.wait(1_000);
-    expect(pageText()).toContain("Your phone hasn't allowed notifications yet");
+    expect(pageText()).toContain("Saved. Your phone didn't set the alert. Check notifications for Plansy in its settings.");
     expect(pageText()).toContain(NOT_SET);
     agree(n);
   });
@@ -384,7 +426,7 @@ describe("a phone that answers late or never", () => {
 });
 
 const WILL_ALERT = "Saved. Your phone will alert you for this check.";
-const NOT_ALLOWED = "Your phone hasn't allowed notifications yet";
+const NOT_ALLOWED = "Your phone didn't set the alert.";
 const card = () => at("consent-notifications")?.textContent ?? "";
 
 describe("the card after \"Turn on\" says no more than the phone holds", () => {
@@ -499,6 +541,180 @@ describe("a check that is answered or off", () => {
   });
 });
 
+const OFF_NOTE = "Your phone couldn't save this, so the check is off. Free some space, then turn it on again.";
+const NOT_SENT = "We couldn't tell them. Try again, or call or text them yourself.";
+const CONTACT = { name: "Achieng", phone: "+254000000009" };
+const later = () => chips().find((e) => /^1 h later/.test(e.textContent!))!;
+
+describe("Home safe, when the phone does not save", () => {
+  it("the check: the words and the alerts agree, now and when the app comes back", async () => {
+    const n = await openNight({ from: -60 * MIN, checkOn: false, store: "refuses" });
+    await n.open();
+    fireEvent.click(theSwitch()!);
+    await n.wait(500);
+    for (const again of [false, true]) {
+      if (again) await n.front();
+      await n.wait(500);
+      expect(at("home-note")!.textContent).toBe(OFF_NOTE);
+      expect(theSwitch()!.getAttribute("aria-checked")).toBe("false");
+      expect([promises(), n.alerts()]).toEqual([[], []]);
+    }
+    n.store.how = "works";
+    fireEvent.click(theSwitch()!);
+    await n.wait(500);
+    expect(at("home-note")).toBeNull();
+    expect(pageText()).toContain("First check at 10pm.");
+    expect(n.alerts()).toEqual([n.end, n.end + 30 * MIN]);
+  });
+
+  it.each(["another time", "not yet", "off"] as const)("another change, %s: the words and the alerts agree", async (what) => {
+    const n = await openNight({ from: -60 * MIN, store: "refuses" });
+    await n.open();
+    fireEvent.click(what === "off" ? theSwitch()! : what === "not yet" ? at("not-yet")! : later());
+    await n.wait(500);
+    expect(at("home-note")!.textContent).toContain(what === "off" ? "so the check is still on." : "so nothing changed.");
+    expect(pageText()).toContain("First check at 10pm.");
+    expect(n.alerts()).toEqual([n.end, n.end + 30 * MIN]);
+    expect([...disagree(n, true), ...keptWrong(n)]).toEqual([]);
+  });
+
+  it("a page opened a moment later says the same", async () => {
+    const n = await openNight({ from: -60 * MIN, checkOn: false, store: "slow, then refuses" });
+    await n.open();
+    fireEvent.click(theSwitch()!);
+    await n.wait(100);
+    cleanup();
+    await n.open();
+    expect(pageText()).toContain("First check at 10pm. Setting the alert on your phone…");
+    await n.wait(5_000);
+    expect(at("home-note")!.textContent).toBe(OFF_NOTE);
+    expect([promises(), n.alerts()]).toEqual([[], []]);
+  });
+
+  it("a closed page asks nothing more of the phone", async () => {
+    const n = await openNight({ from: -60 * MIN });
+    const { kv } = n.h.deps;
+    const get = kv.get.bind(kv);
+    await n.open();
+    n.phone.asked = 0;
+    const slow = vi.spyOn(kv, "get").mockImplementation(async (k) => {
+      await new Promise((r) => setTimeout(r, 300));
+      return get(k);
+    });
+    await n.front();
+    cleanup();
+    await n.wait(2_000);
+    slow.mockRestore();
+    expect(n.phone.asked).toBe(0);
+  });
+
+  const PAGES = [["Home safe", "im-home", "tell-again", "home-done-line", <HomeSafeScreen key="a" />], ["the night page", "night-im-home", "night-tell-again", "night-home-done", <PlanDirectionsScreen key="b" />]] as const;
+  for (const [name, tap, again, words, page] of PAGES) {
+    it(`"I'm home" on ${name}: the crew is told once`, async () => {
+      const n = await openNight({ from: 5 * MIN, store: "refuses" });
+      await n.open(page);
+      fireEvent.click(at(tap)!);
+      await n.wait(200);
+      expect(n.told.times).toBe(1);
+      expect(at(words)!.textContent).toContain("Your crew can see it");
+      expect(n.alerts()).toEqual([]);
+      for (const next of [<HomeSafeScreen key="c" />, <PlanDirectionsScreen key="d" />]) {
+        cleanup();
+        await n.open(next);
+        expect(at("im-home") ?? at("night-im-home") ?? at("tell-again") ?? at("night-tell-again")).toBeNull();
+      }
+      await n.wait(130_000);
+      // A new start of the app, with nothing in memory: the phone kept no older word of it either.
+      cleanup();
+      stopHomeSafeRetries();
+      await n.open(<HomeSafeScreen />);
+      expect(at("home-done")).not.toBeNull();
+      expect([n.told.times, n.alerts()]).toEqual([1, []]);
+    });
+
+    it(`"I'm home" on ${name}: what is said is so, and the contact's call and text work`, async () => {
+      const n = await openNight({ from: 5 * MIN });
+      await saveContact(n.h.deps.kv, ME, CONTACT);
+      n.store.how = "refuses";
+      n.night.setOffline(true);
+      await n.open(page);
+      fireEvent.click(at(tap)!);
+      await n.wait(1_500);
+      const said = () => document.body.textContent!;
+      const full = name === "Home safe" ? () => at("home-done-line")!.textContent : () => `${at("night-home-done")!.querySelector("[role]")?.textContent ?? ""} ${at("night-home-more")!.textContent}`;
+      expect(full()).toContain(name === "Home safe" ? NOT_SENT : "Try again, or call or text them yourself.");
+      expect(said()).toContain("We couldn't tell them.");
+      expect(said()).not.toMatch(/Saved[,.] but|keep trying|Sending to your crew/);
+      expect(at(again)!.parentElement!.textContent).toMatch(/^Try againCall.*Text/);
+      fireEvent.click(at("tell-call")!);
+      fireEvent.click(at("tell-text")!);
+      await n.wait(0);
+      expect(n.device.opened[0]).toBe("tel:+254000000009");
+      expect(n.device.opened[1]).toMatch(/^sms:\+254000000009/);
+      // Closed and opened: still said, not lost.
+      cleanup();
+      await n.open(page);
+      expect(said()).toContain("We couldn't tell them.");
+      n.night.setOffline(false);
+      fireEvent.click(at(again)!);
+      await n.wait(500);
+      expect(at(words)!.textContent).toContain("Your crew can see it");
+      await n.wait(130_000);
+      expect(n.told.times).toBe(1);
+    });
+  }
+
+  it("\"I'm home\" with a slow phone: what is said is so", async () => {
+    const n = await openNight({ from: 5 * MIN, store: "slow" });
+    await n.open();
+    n.night.setOffline(true);
+    fireEvent.click(at("im-home")!);
+    await n.wait(0);
+    expect(n.night.callsTo("nightHomeSafe")).toHaveLength(1);
+    await n.wait(1_500);
+    expect(at("home-done-line")!.textContent).toBe(NOT_SENT);
+    await n.wait(6_000);
+    expect(n.written()!.homeAt).not.toBeNull();
+    expect(at("home-done-line")!.textContent).toContain("We'll keep trying while Plansy is open");
+    n.night.setOffline(false);
+    await n.wait(61_000);
+    expect(n.told.times).toBe(1);
+  });
+
+  it("what every screen says is so", async () => {
+    const n = await openNight({ from: 5 * MIN, store: "refuses" });
+    await loadNotTold(n.h.deps.kv);
+    await n.open();
+    n.night.setOffline(true);
+    fireEvent.click(at("im-home")!);
+    cleanup();
+    await n.wait(2_000);
+    expect(notToldText(getNotTold(), ME)?.text).toBe("We couldn't tell your crew you're home. Open the plan to try again, or call or text them yourself.");
+  });
+
+  it("the trusted contact: what is said is so", async () => {
+    const n = await openNight({ from: -60 * MIN, store: "refuses" });
+    await n.open();
+    fireEvent.change(at("contact-name")!.querySelector("input") ?? at("contact-name")!, { target: { value: CONTACT.name } });
+    fireEvent.change(at("contact-phone")!.querySelector("input") ?? at("contact-phone")!, { target: { value: CONTACT.phone } });
+    fireEvent.click(at("contact-save")!);
+    await n.wait(500);
+    expect(at("contact")!.textContent).toContain("Achieng");
+    expect(at("home-note")!.textContent).toContain("Your phone couldn't save this contact.");
+  });
+});
+
+it("the night page speaks of the check once the phone has answered", async () => {
+  const n = await openNight({ from: -3 * H, asked: false });
+  const { kv } = n.h.deps;
+  const get = kv.get.bind(kv);
+  vi.spyOn(kv, "get").mockImplementation((k) => (k.includes(".homesafe.") ? new Promise((r) => setTimeout(() => r(get(k)), 5_000)) : get(k)));
+  await n.open(<PlanDirectionsScreen />);
+  expect(at("go-home-safe")!.textContent).not.toContain("The check is");
+  await n.wait(15_000);
+  expect(at("go-home-safe")!.textContent).toContain("The check is on: 10pm");
+});
+
 describe("orders of two and three taps", () => {
   const TIMES = [-60, -20, 0, 10, 40, 130, 170];
   const TAPS = ["not-yet", "im-home", "another", "chosen", "switch", "reopen", "front", "im-home twice", "turn-on", "take back", "allow"] as const;
@@ -512,7 +728,7 @@ describe("orders of two and three taps", () => {
     };
   }
 
-  async function drive(seed: number): Promise<{ looks: number; wrong: string[] }> {
+  async function drive(seed: number, store: Store): Promise<{ looks: number; wrong: string[] }> {
     const roll = dice(seed);
     const phone = PHONES[seed % PHONES.length]!;
     const checkOn = seed % 4 !== 3;
@@ -521,16 +737,19 @@ describe("orders of two and three taps", () => {
     const taps = Array.from({ length: 2 + (seed % 2) }, () => ({ tap: TAPS[roll(TAPS.length)]!, at: TIMES[roll(TIMES.length)]!, gap: [0, 60, 20_000][roll(3)]! })).sort((a, b) => a.at - b.at);
     const n = await openNight({
       from: taps[0]!.at * MIN, checkOn, consent,
-      off: phone === "off" || phone === "turned on later", delay: phone === "late" ? 150 : phone === "very late" ? 7_000 : phone === "never" ? NEVER : 0,
+      off: phone === "off" || phone === "turned on later", delay: phone === "late" ? 150 : phone === "very late" ? 7_000 : phone === "never" ? NEVER : 0, store,
     });
+    // Some of the nights with a store of their own have no connection until the last look.
+    const offline = store !== "works" && seed % 3 === 0;
+    if (offline) n.night.setOffline(true);
     const did: string[] = [];
     let home = false;
     const wrong: string[] = [];
     let looks = 0;
     const look = (settled: boolean) => {
       looks++;
-      const words = [...disagree(n, settled), ...(settled ? cardWrong(n) : [])];
-      wrong.push(...words.map((w) => `#${seed} ${phone}, ${checkOn ? "on" : "off"}: ${did.join(", ")}${settled ? "" : " (at once)"}: ${w}`));
+      const words = [...disagree(n, settled), ...(settled ? [...cardWrong(n), ...keptWrong(n)] : [])];
+      wrong.push(...words.map((w) => `#${seed} ${store}, ${phone}, ${checkOn ? "on" : "off"}: ${did.join(", ")}${settled ? "" : " (at once)"}: ${w}`));
     };
     await n.open();
     look(false);
@@ -574,23 +793,39 @@ describe("orders of two and three taps", () => {
       look(true);
     }
     if (n.alerts().length) wrong.push(`#${seed}: alerts left`);
-    const sent = n.night.callsTo("nightHomeSafe").length;
-    if (sent !== (home ? 1 : 0)) wrong.push(`#${seed} ${did.join(", ")}: "I'm home" was sent ${sent} times`);
+    if (offline) {
+      if (home && !at("home-done")) wrong.push(`#${seed} ${store} ${did.join(", ")}: "I'm home" is lost`);
+      n.night.setOffline(false);
+      await n.wait(61_000);
+      look(true);
+    }
+    const sent = n.told.times;
+    if (!offline && sent !== n.night.callsTo("nightHomeSafe").length) wrong.push(`#${seed}: a try that did not get through`);
+    if (sent !== (home ? 1 : 0)) wrong.push(`#${seed} ${store} ${did.join(", ")}: "I'm home" was sent ${sent} times`);
+    // The app starts anew, with nothing in memory.
+    cleanup();
+    stopHomeSafeRetries();
+    await n.open();
+    look(true);
+    await n.wait(61_000);
+    if (n.told.times !== sent) wrong.push(`#${seed} ${store} ${did.join(", ")}: "I'm home" was sent again after a new start`);
+    if (home && (!at("home-done") || n.alerts().length)) wrong.push(`#${seed} ${store} ${did.join(", ")}: asked again after "I'm home"`);
     cleanup();
     return { looks, wrong };
   }
 
   const many = Number(process.env.NIGHT_ORDERS ?? 42);
   const first = Number(process.env.NIGHT_PART ?? 0) * many;
-  it(`${many} orders: after each tap the words and the alerts agree`, async () => {
+  const stores = (["works", "refuses", "now and then", "slow", "slow, then refuses"] as const).filter((x) => !process.env.NIGHT_STORE || x === process.env.NIGHT_STORE);
+  it.each(stores)(`${many} orders, a store that %s: after each tap the words and the alerts agree`, async (store) => {
     const wrong: string[] = [];
     let looks = 0;
     for (let i = first; i < first + many; i++) {
-      const r = await drive(i);
+      const r = await drive(i, store);
       looks += r.looks;
       wrong.push(...r.wrong);
     }
-    if (process.env.NIGHT_ORDERS) console.log(`${many} orders from ${first}, ${looks} looks, ${wrong.length} wrong`);
+    if (process.env.NIGHT_ORDERS) console.log(`${store}: ${many} orders from ${first}, ${looks} looks, ${wrong.length} wrong`);
     expect(wrong.slice(0, 20)).toEqual([]);
     expect(looks).toBeGreaterThan(many * 8);
   }, 600_000);

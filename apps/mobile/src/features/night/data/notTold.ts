@@ -11,6 +11,7 @@ import type { Kv } from "@/src/shell/kv";
 import { checkState, SEND_WITHIN_MS, tooLate } from "../logic/homeSafe";
 import { HOME_SAFE_REFUSED_TEXT, homeSafeRefusal, onHomeSafeSettled, onHomeSafeUnseen, untoldHomes } from "./homeSafeTell";
 import { loadHomeSafe, readIndex, saveHomeSafe } from "./store";
+import { homeUnsaved, letGo } from "./unsaved";
 
 export const NOT_TOLD_KEY = "tonightly.night.not-told";
 const KEY = NOT_TOLD_KEY;
@@ -139,7 +140,10 @@ export async function settleNotTold(kv: Kv, userId: string, now = Date.now()): P
 
 /** Waits to be sent again. If the phone would not save it, it can't be sent: say so, as for one that is too late. */
 function putBack(kv: Kv, userId: string, h: Home): Promise<Home> {
-  return saveHomeSafe(kv, userId, h.planId, { on: true, at: h.at, homeAt: h.at, snoozedAt: null, told: false }).then(() => h, () => ({ ...h, at: 0 }));
+  return saveHomeSafe(kv, userId, h.planId, { on: true, at: h.at, homeAt: h.at, snoozedAt: null, told: false }).then(() => h, () => {
+    letGo(userId, h.planId);
+    return { ...h, at: 0 };
+  });
 }
 
 /** Someone signed in. The same person: what can still be sent waits to be sent again. Anyone else: it is deleted. */
@@ -211,6 +215,8 @@ export function notToldText(n: NotTold | null, signedInId: string | null, now = 
       : `${lost} ${out ? "One for another plan is still waiting: sign in again tonight and we'll send it." : "One for another plan is still waiting, and we'll keep trying."}`
     : out
       ? "You were signed out, and your crew hasn't been told you're home. Sign in again tonight and we'll send it, or message them yourself."
+      : n.homes.some((h) => homeUnsaved(n.userId, h.planId))
+        ? "We couldn't tell your crew you're home. Open the plan to try again, or call or text them yourself."
       : "Your crew hasn't been told you're home yet. We'll keep trying while Plansy is open, or message them yourself.";
   return { text: n.checkOff ? `${home} Your "Home safe?" check is off too.` : home, tone: "error" };
 }

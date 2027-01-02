@@ -18,18 +18,21 @@ export interface AlertChange {
   planId: string;
   /** When to alert. None: every alert of this plan goes. */
   times: readonly number[];
-  /** What the phone keeps must be written first: a sign-out finds the alerts to cancel by it. */
+  /** What the phone keeps must be written first: a sign-out finds the alerts to cancel by it. Refused: none is set. Taking alerts away does not wait for it. */
   saved: Promise<unknown>;
   /** The same alerts once more, not a change: what is on the phone may stay if it won't take them. */
   again: boolean;
   /** False once this account has left the phone: no alert may come up for the next person. */
   here(): boolean;
-  /** Whether the alerts are set. Told only while this is the newest change; again when a late answer says otherwise. */
-  told(on: boolean): void;
 }
+type Given = AlertChange & { /** The phone answered, or its time is up. */ heard(): void };
 
 interface Newest {
-  change: AlertChange | null;
+  change: Given | null;
+  /** The last word on the newest alerts. Null while there is none. */
+  word: boolean | null;
+  /** The pages that show this check. Every one of them hears, whichever page the change came from. */
+  pages: Set<(on: boolean) => void>;
   /** How many real changes were made. */
   changes: number;
   /** Who waits to hear whether the newest alerts are set. */
@@ -43,19 +46,31 @@ function newestOf(device: NightDevice, planId: string): Newest {
   let plans = byDevice.get(device);
   if (!plans) byDevice.set(device, (plans = new Map()));
   let n = plans.get(planId);
-  if (!n) plans.set(planId, (n = { change: null, changes: 0, waiting: [] }));
+  if (!n) plans.set(planId, (n = { change: null, word: null, pages: new Set(), changes: 0, waiting: [] }));
   return n;
 }
 
 /** Goes up with every change: whoever reads the phone's storage first can see whether a tap came in between. */
 export const changesMade = (device: NightDevice, planId: string): number => newestOf(device, planId).changes;
 
-function tell(newest: Newest, change: AlertChange, on: boolean): void {
-  change.told(on);
+/** The last word on the newest alerts, null while there is none. */
+export const alertsWord = (device: NightDevice, planId: string): boolean | null => newestOf(device, planId).word;
+
+/** Whether the alerts are set: told for the newest change only, and again when a late answer says otherwise. */
+export function onAlerts(device: NightDevice, planId: string, fn: (on: boolean) => void): () => void {
+  const { pages } = newestOf(device, planId);
+  pages.add(fn);
+  return () => void pages.delete(fn);
+}
+
+function tell(newest: Newest, change: Given, on: boolean): void {
+  change.heard();
+  newest.word = on;
+  if (change.times.length) newest.pages.forEach((fn) => fn(on));
   newest.waiting.splice(0).forEach((fn) => fn(on));
 }
 
-async function give(device: NightDevice, newest: Newest, change: AlertChange): Promise<void> {
+async function give(device: NightDevice, newest: Newest, change: Given): Promise<void> {
   const { planId, times } = change;
   const off = () => device.cancelAlerts(planId).catch(() => undefined);
   let on = false;
@@ -73,18 +88,15 @@ async function give(device: NightDevice, newest: Newest, change: AlertChange): P
 /** Gives one change to the phone. Resolves with the first word on the newest alerts: set, or not (also when no answer comes in time). */
 export function changeAlerts(device: NightDevice, asked: AlertChange): Promise<boolean> {
   const newest = newestOf(device, asked.planId);
-  const change: AlertChange = {
-    ...asked,
-    told: (on) => {
-      clearTimeout(late);
-      asked.told(on);
-    },
-  };
+  const change: Given = { ...asked, heard: () => clearTimeout(late) };
   const late = setTimeout(() => { if (newest.change === change) tell(newest, change, false); }, PHONE_WAIT_MS);
   newest.change = change;
+  newest.word = null;
   if (!asked.again) newest.changes++;
   const word = new Promise<boolean>((r) => newest.waiting.push(r));
-  void change.saved.catch(() => undefined).then(() => (newest.change === change ? give(device, newest, change) : undefined));
+  const go = () => (newest.change === change ? give(device, newest, change) : undefined);
+  // The phone would not keep the check: no alert for it. Whoever asked gives what is kept instead.
+  void (change.times.length ? change.saved : Promise.resolve()).then(go, () => undefined);
   return word;
 }
 
@@ -101,7 +113,7 @@ export async function takeAwayDone(kv: Kv, device: NightDevice, userId: string):
     const s = await readCheck(kv, userId, planId);
     // A tap meanwhile knows better than what was read.
     if (s && checkDone(s) && changesMade(device, planId) === before) {
-      void changeAlerts(device, { planId, times: [], saved: Promise.resolve(), again: true, here: () => false, told: () => undefined });
+      void changeAlerts(device, { planId, times: [], saved: Promise.resolve(), again: true, here: () => false });
     }
   }
 }

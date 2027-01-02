@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, type ComponentRef, type ReactNode, type Ref, type RefObject } from "react";
+import { createContext, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type ComponentRef, type ReactNode, type Ref, type RefObject } from "react";
 import {
   Pressable as RNPressable, StyleSheet, type AccessibilityActionEvent, type AccessibilityActionInfo, type GestureResponderEvent,
   type PressableProps as RNPressableProps, type StyleProp, type ViewStyle,
@@ -29,6 +29,28 @@ export function useTouchTaken() {
   return useMemo(() => ({ taken, take: () => { taken.current = true; }, free: () => { setTimeout(() => { taken.current = false; }, LET_GO_MS); } }), []);
 }
 
+/** One box that takes a press, for a page that asks to know them all. `id`: the same name is the same thing, also when it is drawn anew. */
+export type PressTarget = { node: () => unknown; id: string | undefined; off: boolean; /** How far around itself it takes a press. */ slop: RNPressableProps["hitSlop"] };
+/** Told of every box that takes a press inside it, and each time one is drawn. */
+export type PressTargets = { add: (t: PressTarget) => () => void; drawn: () => void };
+const TargetsCtx = createContext<PressTargets | null>(null);
+/** Nothing here costs anything on a page without it. */
+export const PressTargetsProvider = TargetsCtx.Provider;
+/** For anything that takes a press and is not the kit's `Pressable`: put the ref on it. */
+export function usePressTarget<T>(id: string | undefined, off: boolean, slop?: RNPressableProps["hitSlop"], outer?: Ref<T>): Ref<T> | undefined {
+  const all = useContext(TargetsCtx);
+  const node = useRef<T | null>(null);
+  const t = useRef<PressTarget>({ node: () => node.current, id, off, slop });
+  // Who gave a ref of their own still gets the box.
+  useImperativeHandle(all ? outer : undefined, () => node.current as T, []);
+  useLayoutEffect(() => all?.add(t.current), [all]);
+  useLayoutEffect(() => {
+    Object.assign(t.current, { id, off, slop });
+    all?.drawn();
+  });
+  return all ? node : outer;
+}
+
 export type PressableProps = Omit<RNPressableProps, "style" | "children"> & {
   children?: ReactNode;
   /** A plain style. The press look comes from the kit, so there is no `pressed` function. */
@@ -52,7 +74,8 @@ export type PressableProps = Omit<RNPressableProps, "style" | "children"> & {
  * The one tappable box of the phone app. Use it for everything a person can tap.
  * The press runs off the JavaScript thread. Reduce Motion keeps the dim and drops the scale. Disabled: no feedback.
  */
-export function Pressable({ children, style, feedback = "scale", highlight, haptic = "none", reduceMotion, disabled, onPress, onPressIn, onPressOut, accessibilityActions, onAccessibilityAction, ...rest }: PressableProps) {
+export function Pressable({ children, style, feedback = "scale", highlight, haptic = "none", reduceMotion, disabled, onPress, onPressIn, onPressOut, accessibilityActions, onAccessibilityAction, ref, ...rest }: PressableProps) {
+  const box = usePressTarget(rest.testID ?? rest["aria-label"] ?? undefined, !!disabled, rest.hitSlop, ref);
   const c = useTheme().colors;
   const play = useHaptics();
   const reduced = useReducedMotion(reduceMotion);
@@ -86,6 +109,7 @@ export function Pressable({ children, style, feedback = "scale", highlight, hapt
   return (
     <AnimatedPressable
       {...rest}
+      ref={box as never}
       disabled={disabled}
       onPressIn={(e: GestureResponderEvent) => { if (live) go(1); onPressIn?.(e); }}
       onPressOut={(e: GestureResponderEvent) => { if (live) go(0); onPressOut?.(e); }}

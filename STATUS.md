@@ -1,8 +1,8 @@
 # Status
 
-## 1 Jan 2027: no press on the phone's night page opens something else (pxU2-fix3)
+## 1 Jan 2027: a press on the phone's night page and on Home safe goes where it was aimed (pxU2-fix4)
 
-On the night page and on Home safe a way to help that moved takes no press for one second, and one that stands still always answers. The words of an "I'm home safe" that did not go have their room, so at 393 wide or more, with normal letters, nothing moves. Before the start nothing that helps stands lower than on main. A tapped row that says the night is on wins over an old copy. The contact of a plan that was called off gets an empty chat. The branch is joined with main of 30 Dec. Who is told what, and when, is as before. No server file, no database step, no new package. Next: a check by somebody else, then landing. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxU2-fix3.md`.
+On these two pages a place where something else stood less than a second ago takes no press. This holds for every button, by its real place on the screen. What stands still always answers. 999 and 112 answer wherever they stood before and stand now, unless another button stood there in that second. Home safe keeps its height after "I'm home", so nothing slides. When an "I'm home safe" did not go, one sentence stands above the ways to help and the rest under them. Measured in the browser build, at 320, 393 and 430, with normal and double letters, in 71 moments: see the counts, and what was not measured, in `.handover/pxU2-fix4.md`. Not yet seen on a real phone. Also in this line (pxU2-fix3): a tapped row that says the night is on wins over an old copy, and the contact of a plan that was called off gets an empty chat. Who is told what, and when, is as before. No server file, no database step, no new package. Next: one check by somebody else, then landing.
 
 ## The Ask page on the website, sign-in on web and phone, and the phone's first visit (pxU5)
 

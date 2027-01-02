@@ -15,7 +15,7 @@ import { Screen } from "@/src/shell/Screen";
 import { useLinesAbove } from "@/src/shell/LinesAbove";
 import { useAnalytics, useShell } from "@/src/shell/Shell";
 import { formatPhone } from "@/src/shell/phone";
-import { Appear, Pressable, radius, Settle, SETTLE_MS, Skeleton, TELLS_MS, useHaptics, useHeld } from "@/src/ui";
+import { Appear, Pressable, radius, Settle, SETTLE_MS, Skeleton, Steady, TELLS_MS, useHaptics, useHeld } from "@/src/ui";
 import { overlineDay } from "../logic/dayLine";
 import { dayText } from "../../plan/logic/time";
 import { nightWords, useBookingWords } from "../../plan/booking/words";
@@ -44,9 +44,9 @@ export function PlanDirectionsScreen() {
   /** Where the way to Home safe stood while the plan was read. */
   const [stood, setStood] = useState<number | null>(null);
   return (
-    <NightFrame n={n} back={`/plan/${planId}`} title="The night" testID="night" help={<ToHomeSafe planId={planId} />} onHelp={setStood}>
+    <Steady><NightFrame n={n} back={`/plan/${planId}`} title="The night" testID="night" help={<ToHomeSafe planId={planId} />} onHelp={setStood}>
       {(card) => <Night card={card} n={n} stood={stood} />}
-    </NightFrame>
+    </NightFrame></Steady>
   );
 }
 
@@ -207,6 +207,8 @@ function Night({ card, n, stood }: { card: NightCard; n: ReturnType<typeof useNi
   const homeSaid = hs === "done" || !!marks.view?.me.homeSafeAt;
   const homeTone = homeSafe?.told || hs !== "done" ? "success" : "plain";
   const homeLine = hs === "done" ? home.doneLine : "Your crew can see it on the night card. Sleep well.";
+  /** What else there is to say when the crew was not told. */
+  const homeMore = homeSaid && hs === "done" ? home.doneParts.more : null;
   useSpoken(home.busy || home.note ? `You're home. ${homeLine}` : null, home.busy || home.note !== null);
   /** What is so with the home safe check, for the way to it. */
   const homeDetail = homeSaid && hs !== "done" ? "You're home. Your crew knows." : over && !homeSaid ? "Not said yet that you're home? You can still tell your crew." : hs === "off" ? "The check is off. Turn it on and we ask if you got home." : hs === "done" ? (homeSafe?.told ? "You're home. Your crew knows." : homeSafeRefusal(card.myId, card.planId) ? "You're home. Your crew wasn't told." : "You're home. Not posted to your crew yet.") : homeSafe?.at ? `The check is on: ${whenText(homeSafe.at, card.planDate, card.tz)}` : "The check is on.";
@@ -382,7 +384,8 @@ function Night({ card, n, stood }: { card: NightCard; n: ReturnType<typeof useNi
             {homeSaid ? (
               // In the room of both buttons.
               <View style={{ minHeight: TWO_BUTTONS, justifyContent: "center", gap: 8, borderRadius: 16, backgroundColor: c[homeTone === "success" ? "success-soft" : "surface-2"] }} testID="night-home-done">
-                <Notice tone={homeTone} icon="check-circle">{`You're home. ${homeLine}`}</Notice>
+                {/* One sentence. The rest stands under the ways home: with large letters it pushed Directions, Ride and Call down. */}
+                <Notice tone={homeTone} icon="check-circle">{`You're home. ${hs === "done" ? home.doneParts.what : homeLine}`}</Notice>
                 {hs === "done" && home.again ? <Button full variant="secondary" onPress={() => void home.tellAgain()} testID={`night-${home.again}`}>{home.again === "check-again" ? "Check again" : "Try again now"}</Button> : null}
               </View>
             ) : (
@@ -402,8 +405,9 @@ function Night({ card, n, stood }: { card: NightCard; n: ReturnType<typeof useNi
           </View>
           {/* What a tap here did stands below the ways home, so it pushes none of them down. */}
           {calSaid}
-          {hereFailed || (homeSaid && home.note?.tone === "error") ? (
+          {hereFailed || homeMore || (homeSaid && home.note?.tone === "error") ? (
             <View style={{ gap: 8, marginTop: 14 }}>
+              {homeMore ? <View testID="night-home-more"><Notice tone="plain">{homeMore}</Notice></View> : null}
               {hereFailed}
               {homeSaid && home.note?.tone === "error" ? <View testID="night-home-note"><Notice tone="error">{home.note.text}</Notice></View> : null}
             </View>

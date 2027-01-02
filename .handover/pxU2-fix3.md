@@ -1,4 +1,4 @@
-# pxU2-fix3: no press on the phone's night page opens something else
+# pxU2-fix3: a way to help that moved takes no press for a second
 
 Status: finished
 Branch: the one this session was given, from `87076bafd` joined with `origin/main` at `14a90f3ab`. The report of round 3 is copied to `.review/pxU2-r3.md`.
@@ -54,7 +54,7 @@ Older tests that changed, each to follow main or this piece, none weaker: the vo
 
 ## Tests run
 
-The browser check (`apps/mobile/src/features/night/e2e/aim.mjs`): it looks at what a press on each way's old place opens, 100, 250, 500 and 900 ms after each change, at 320, 393 and 430, with normal and double letters, in two parts.
+The browser check (`apps/mobile/src/features/night/e2e/aim.mjs`), in a window 3200 high and at the middle of each way only. Round 4 looked at more points and in the window of a phone, and found presses that still went wrong: see `.review/pxU2-r4.md` and pxU2-fix4. It looks at what a press on each way's old place opens, 100, 250, 500 and 900 ms after each change, at 320, 393 and 430, with normal and double letters, in two parts.
 
 ```
 this branch
@@ -67,7 +67,7 @@ this branch
 
 A look is "too late" when a busy machine drew its frame after the second was over. An earlier run, before these were counted apart, had one wrong press of that kind; the same scene three times alone had none.
 
-Where the ways stand against `origin/main`, each way in each moment from before the start to the morning after, side by side: first round 672 pairs, second round for the moments it had not reached 474 pairs (some counted twice). None lower than on main, none gone.
+Where the ways stand against `origin/main`, each way in each moment from before the start to the morning after, side by side: first round 672 pairs, second round for the moments it had not reached 474 pairs (some counted twice). In these moments none was lower than on main and none was gone. Round 4 found one state that was not among them, where some stood lower; it is mended in pxU2-fix4.
 
 The whole phone app, in halves, on the last code:
 
@@ -96,9 +96,9 @@ New tests without their change: 10 red. Two more are guards and are green either
 
 - 1, the major, and the list of every part that can grow: done.
 - 2, minors 3, 4 and 6, by the same rule: done.
-- 3, minor 2, nothing lower than on main before the start: done, measured.
+- 3, minor 2, nothing lower than on main before the start: done, measured in the moments above.
 - 4, minor 7: done. 5, minor 8: done; minor 5: a row.
-- The aiming test: 0 wrong presses, red on `87076bafd`, and no way that stood still was held back: done.
+- The aiming test: 0 wrong presses at the points it looks at, red on `87076bafd`, and no way that stood still was held back: done.
 - The join is clean: done.
 - Each new test red without its change: done, with the two guards named above.
 - The counts are here, it is pushed, and no test runs any more: done.

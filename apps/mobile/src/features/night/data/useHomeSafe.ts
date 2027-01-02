@@ -140,15 +140,19 @@ export function useHomeSafe(card: Pick<NightCard, "myId" | "planId">, now: numbe
     [myId, planId],
   );
 
-  const doneLine = s?.told
-    ? "Your crew can see it on the night card. Sleep well."
+  /** What is so, in one sentence; why, when the crew was not told; and what to do. */
+  const said: [what: string, why: string | null, then: string | null] = s?.told
+    ? ["Your crew can see it on the night card. Sleep well.", null, null]
     : busy
-      ? "Sending to your crew…"
+      ? ["Sending to your crew…", null, null]
       : refusal
-        ? `${refusedText(refusal)} Your crew wasn't told. You can message them yourself.`
-        : "Your crew hasn't been told yet. We'll keep trying while Plansy is open, or message them yourself.";
+        ? ["Your crew wasn't told.", refusedText(refusal), "You can message them yourself."]
+        : ["Your crew hasn't been told yet.", null, "We'll keep trying while Plansy is open, or message them yourself."];
+  const doneLine = [said[1], said[0], said[2]].filter(Boolean).join(" ");
+  /** The same words in two parts, for the night page: the ways to help stand between them. */
+  const doneParts = { what: said[0], more: [said[1], said[2]].filter(Boolean).join(" ") || null };
   /** The one button of the done card. None once the crew knows, while it sends, or when it is too late to send. */
   const again = s?.told || busy || refusal === "late" ? null : refusal ? ("check-again" as const) : ("tell-again" as const);
 
-  return { s, busy, note, alertsOn, refusal, store, imHome, tellAgain, notYet, reload, doneLine, again };
+  return { s, busy, note, alertsOn, refusal, store, imHome, tellAgain, notYet, reload, doneLine, doneParts, again };
 }

@@ -465,22 +465,52 @@ describe("a way to help that moved takes no press for a second, and one that did
     await calm(["home-ride-uber"]);
   });
 
-  it("a line above every page moves all of it: the numbers too wait a second, and only then", async () => {
+  it("a line above every page moves all of it: the rides wait a second; 999 and 112 wait only where another button stood", async () => {
     const { show } = await night();
     const ui = (room: number) => <LinesAbove value={room}><HomeSafeScreen /></LinesAbove>;
     const SHOWN = ["call-999", "call-112", "home-ride-uber"];
+    // The numbers stand under each other, as with large letters, 8 apart; the line is 44 high.
+    let down = 0;
+    const real = vi.mocked(HTMLElement.prototype.getBoundingClientRect).getMockImplementation()!;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const t = this.dataset.testid;
+      if (t !== "call-999" && t !== "call-112") return { ...real.call(this), left: 0, top: down, width: 300, height: 600 } as DOMRect;
+      const top = (t === "call-999" ? 100 : 160) + down;
+      return { left: 400, top, width: 100, height: 52, x: 400, y: top, right: 500, bottom: top + 52, toJSON: () => ({}) } as DOMRect;
+    });
     let setRoom!: (n: number) => void;
     const Page = () => { const [r, set] = useState(0); setRoom = set; return ui(r); };
     show(3.5, <Page />);
     await find("im-home");
     await calm(SHOWN);
+    await wait(1200);
+    /** What is held over the numbers, counted from the top of the page. */
+    const over = () => screen.queryAllByTestId("steady-wait").map((e) => getComputedStyle(e)).filter((c) => c.left === "400px").map((c) => [c.top, c.height]);
+    expect(over()).toEqual([]);
+    down = 44;
     act(() => setRoom(44));
-    expect(all(SHOWN)).toEqual(each(SHOWN, false));
+    expect(all(SHOWN)).toEqual([["call-999", true], ["call-112", true], ["home-ride-uber", false]]);
+    // 999 stands at 144 to 196 now: it stood at 144 to 152 itself, nothing at 152 to 160, and 112 at 160 to 196.
+    await waitFor(() => expect(over()).toEqual([["116px", "36px"]]));
     await calm(SHOWN);
+    await waitFor(() => expect(over()).toEqual([]), { timeout: 3000 });
   });
 });
 
 describe("what is said is so", () => {
+  it("home, not sent: one sentence above the ways to help, the rest of it under them; the same words as on Home safe", async () => {
+    const { show, marks } = await night();
+    marks.failNext("nightHomeSafe");
+    show(3.5, <PlanDirectionsScreen />);
+    fireEvent.click(await find("night-im-home"));
+    await find("night-tell-again");
+    inOrder(["night-home-done", ...WAYS, "night-home-more"]);
+    expect(id("night-home-done").textContent).toBe("You're home. Your crew hasn't been told yet.Try again now");
+    expect(id("night-home-more").textContent).toBe("We'll keep trying while Plansy is open, or message them yourself.");
+    fireEvent.click(id("night-tell-again"));
+    await waitFor(() => expect(has("night-home-more")).toBe(false));
+  });
+
   it("before the start a friend reads who books under the ways to help, not above them", async () => {
     const { show } = await night({ role: "friend", status: "locked" });
     show(-3, <PlanDirectionsScreen />);

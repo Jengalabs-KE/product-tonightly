@@ -5,7 +5,7 @@ import Animated, { cancelAnimation, interpolate, useAnimatedStyle, useSharedValu
 import { scheduleOnRN } from "react-native-worklets";
 import { useKeyboardRoom } from "./keyboardRoom";
 import { fade, rubber, spring } from "./move";
-import { TouchTakenProvider, useTouchTaken } from "./press";
+import { PressTargetsProvider, TouchTakenProvider, useTouchTaken } from "./press";
 import { sheetRest } from "./settle";
 
 /*
@@ -280,6 +280,8 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
 
   return (
     <Modal visible transparent animationType={MODAL_MOVE} onRequestClose={onClose} statusBarTranslucent>
+      {/* A window of its own: what stands in it is not on the page. */}
+      <PressTargetsProvider value={null}>
       {/* A modal is its own window on Android, so gestures need their own root in it. */}
       <GestureHandlerRootView onLayout={keys.onLayout} style={keys.room ? { flex: 1, paddingBottom: keys.room } : { flex: 1 }}>
         <View testID="sheet-room" style={{ flex: 1, overflow: "hidden" }} onLayout={onRoot} pointerEvents={open ? "auto" : "none"} aria-hidden={open ? undefined : true}>
@@ -306,6 +308,7 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
           </Animated.View>
         </View>
       </GestureHandlerRootView>
+      </PressTargetsProvider>
     </Modal>
   );
 }

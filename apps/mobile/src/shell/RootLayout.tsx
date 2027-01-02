@@ -8,6 +8,8 @@ import { Platform, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLeaving } from "@/src/ui/motion";
+import { LinesTargets } from "@/src/ui/Steady";
+import { Settle, TELLS_MS } from "@/src/ui/Settle";
 import { sharedPhotoOn } from "@/src/ui/sharedPhoto";
 import Figtree800 from "../../assets/fonts/Figtree_800ExtraBold.ttf";
 import { AppTheme, BRAND_FONT } from "./AppTheme";
@@ -119,8 +121,13 @@ function AppStack() {
     <View onLayout={keys.onLayout} style={{ flex: 1, backgroundColor: theme.colors.bg, paddingBottom: keys.room }}>
       <StatusBar style={theme.name === "dark" || darkTop ? "light" : "dark"} />
       <View onLayout={(e) => setLinesHigh(Math.round(e.nativeEvent.layout.height))}>
-        <OfflineBanner offline={strip.shown === true} leaving={strip.leaving} onRetry={retry} />
-        <NotToldBanner top={strip.shown ? 0 : insets.top} />
+        {/* Their buttons come where a page's own stood a moment ago, so they wait a second. The page knows of them too. */}
+        <LinesTargets>
+          <Settle ms={TELLS_MS} first={false} what={`${strip.shown}|${notTold}|${linesHigh}`}>
+            <OfflineBanner offline={strip.shown === true} leaving={strip.leaving} onRetry={retry} />
+            <NotToldBanner top={strip.shown ? 0 : insets.top} />
+          </Settle>
+        </LinesTargets>
       </View>
       <LinesAbove value={linesHigh + (strip.shown || notTold ? 0 : insets.top)}>
       {/* A banner covers the top safe area, so the screens below it start at zero. */}

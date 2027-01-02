@@ -13,7 +13,7 @@ import { Screen } from "@/src/shell/Screen";
 import { useLinesAbove } from "@/src/shell/LinesAbove";
 import { useAnalytics, useShell } from "@/src/shell/Shell";
 import { formatPhone, normalisePhone } from "@/src/shell/phone";
-import { Appear, radius, Settle, SETTLE_MS, Skeleton, TELLS_MS, useHeld } from "@/src/ui";
+import { Appear, radius, Settle, SETTLE_MS, Skeleton, Steady, TELLS_MS, useHeld } from "@/src/ui";
 import { NotifyAsk } from "../../plan/ui/NotifyAsk";
 import { whatsappToUrl } from "../../plan/logic/invite";
 import { cardTimes, isOn, isOver, phaseOf, type NightCard } from "../logic/card";
@@ -33,21 +33,21 @@ export function HomeSafeScreen() {
   const { planId } = useLocalSearchParams<{ planId: string }>();
   const { now } = useNightPorts();
   const n = useNight(planId, { now });
-  return <HomeSafe planId={planId} n={n} card={n.loading ? null : n.card} />;
+  return <Steady><HomeSafe planId={planId} n={n} card={n.loading ? null : n.card} /></Steady>;
 }
 
 /**
  * The emergency numbers, right under the header from the first drawing on, whatever the page is doing and whatever
- * the hour: nothing on the page moves them. They need no plan and nothing from the phone's storage, so they never wait. In
- * the second after a line above every page moved them, a press meant for one of them, or for the contact, opens nothing. 52 high, on
- * the page's own white or dark so the words are 4.5 to 1 or more.
+ * the hour: nothing on the page moves them. They need no plan and nothing from the phone's storage, so they never wait. When
+ * a line above every page moved them they answer where they stood and where nothing else did; only a place where another
+ * button stood less than a second ago opens nothing (`Steady`). 52 high, on the page's own white or dark so the words are
+ * 4.5 to 1 or more.
  */
 function Emergency() {
-  const held = useHeld(useLinesAbove());
   const c = useTheme().colors;
   const { device } = useNightPorts();
   return (
-    <View pointerEvents={held ? "none" : undefined} style={{ marginBottom: 2, padding: 14, borderRadius: 14, backgroundColor: c["error-soft"], gap: 8 }} testID="emergency">
+    <View style={{ marginBottom: 2, padding: 14, borderRadius: 14, backgroundColor: c["error-soft"], gap: 8 }} testID="emergency">
       <Text variant="label">In danger? Call for help.</Text>
       <View style={PAIR}>
         {EMERGENCY_NUMBERS.map((num) => (

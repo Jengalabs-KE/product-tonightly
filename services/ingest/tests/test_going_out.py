@@ -210,7 +210,7 @@ def test_at_most_two_of_a_hundred_places_to_go_are_hidden():
 
 
 # pxl6r-fix2: a second hundred, half of them hard: the name has a school or home word. Each with the kind its source
-# would give; a fifth of them have a vague one or none. Written before the rule was run on them.
+# would give; 13 of them have a vague one or none. Written before the rule was run on them.
 HARD = """
 Madeup Court Theatre Rooms = theatre_venue; The Old Academy = music_venue; Schoolhouse No. 9 = restaurant; Testville
 Estate Vineyard = winery; College Green Example = park; Mfano Court = brewery; The Flats = cocktail_bar; Academy

@@ -148,6 +148,15 @@ describe("switch off: each screen of the walk, without the promise", () => {
     expect(screen.queryByTestId("refusal")).toBeNull();
   });
 
+  it("offers a website on the book sheet only when the API sent one (pxl6r: only a checked one is sent)", async () => {
+    const a = await app(false);
+    a.open(<BookSheet open onClose={() => undefined} onPlan={() => undefined} place={venue({ website: "https://venue.example/grill" } as never)} />);
+    expect(screen.getByText("Open their website")).toBeTruthy();
+    cleanup();
+    a.open(<BookSheet open onClose={() => undefined} onPlan={() => undefined} place={venue({ website: null } as never)} />);
+    expect(screen.queryByText("Open their website")).toBeNull();
+  });
+
   it.each([["nothing at all", {}], ["only a website", { website: "https://venue.example/grill" }]] as const)("no plan yet, a place with no number and %s: nobody is told to call or message", async (_k, over) => {
     await sheet(false, { whatsapp: null, phone: null, ...over });
     expect(screen.getByText("We don't have a number for Test Grill. Walk in, or ask them another way.")).toBeTruthy();

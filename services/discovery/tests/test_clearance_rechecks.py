@@ -15,7 +15,7 @@ from discovery.pages import PageStates
 from discovery.scoring import Verdict
 from discovery.toprecheck import run_top_recheck, select_top
 
-from conftest import NOW
+from conftest import NOW, checked_websites
 from test_b26lite import _many_places
 from test_clearance import CLEAR, Web
 
@@ -113,7 +113,7 @@ def _top_places(store, now):
 
 
 def test_the_top_300_job_skips_an_uncleared_venue_site_and_names_it(make_store):
-    store = make_store()
+    store = checked_websites(make_store())
     places = _top_places(store, NOW)
     web = Web({"https://p0.example/": (200, PAGE), "https://p1.example/": (200, PAGE)})
     gate = VenueGate({"jsonld:seeds": parse_clearance(CLEAR)})  # p0.example is not on the list
@@ -127,7 +127,7 @@ def test_the_top_300_job_skips_an_uncleared_venue_site_and_names_it(make_store):
 
 
 def test_the_top_300_job_does_not_follow_a_redirect_out_of_the_cleared_pages(make_store):
-    store = make_store()
+    store = checked_websites(make_store())
     places = _top_places(store, NOW)
     cleared_p0 = CLEAR.replace("kahawa.example", "p0.example")
     web = Web({"https://p0.example/": (301, "", "https://elsewhere.example/"),

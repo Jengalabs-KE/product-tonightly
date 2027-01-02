@@ -117,6 +117,7 @@ function listingOf(rec: PlaceRecord, role: T.StaffRole, now: number): T.Listing 
     photos: rec.photos,
     tagOptions: TAG_OPTIONS,
     lastVerified: rec.lastVerified,
+    websiteOnPage: rec.sources.website?.kind === "venue",
     stale: staleFields(rec, now),
     menu: { items: items.length, confirmed: items.filter((i) => i.allergensConfirmed).length, updatedAt: rec.menu?.updatedAt ?? null },
   };
@@ -188,6 +189,7 @@ export async function handle(name: VenueRouteName, params: Record<string, string
       for (const f of fields) {
         const v = rec.fields[f];
         if (v === null || (Array.isArray(v) && !v.length)) return err(400, "bad_request", "Add the detail first, then confirm it.");
+        if (f === "website" && typeof b.website === "string" && b.website !== v) return err(409, "conflict", "It changed. Check it again.");
         rec.sources[f] = { kind: "venue", label: "You", at: nowIso };
       }
       rec.lastVerified = nowIso;

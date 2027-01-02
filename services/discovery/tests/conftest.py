@@ -82,6 +82,13 @@ def make_store(request):
         s.db.close()
 
 
+def checked_websites(store):
+    """Every place's web address in this store counts as opened and found to be its own (pxl6r). For the tests about what a
+    re-check does with a page: on Postgres a place's page is read only then. tests/test_pxl6r_own_website.py has the rule."""
+    store.website_is_own = lambda item: True
+    return store
+
+
 # ---------------------------------------------------------------- no network in tests
 #
 # Every test runs with the network shut: a name lookup or a connection to anything but this machine

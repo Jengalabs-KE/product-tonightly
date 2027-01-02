@@ -159,6 +159,8 @@ export type Listing = {
   tagOptions: Array<{ slug: string; label: string; group: string }>;
   /** Reset by every edit and every "still right" (the freshness date on the public page). */
   lastVerified: IsoTime | null;
+  /** False while nobody has checked the website: guests don't see it yet. Missing from an older API. */
+  websiteOnPage?: boolean;
   /** Fields that have gone past their check interval (hours 30 days, status 60, menu 90). */
   stale: ListingFieldName[];
   menu: { items: number; confirmed: number; updatedAt: IsoTime | null };
@@ -166,7 +168,8 @@ export type Listing = {
 export type ListingResponse = { listing: Listing };
 
 export type UpdateListingBody = Partial<ListingFields>;
-export type ConfirmListingBody = { fields: ListingFieldName[] };
+/** `website`: the address on the card when it was ticked; the API refuses when another one is stored by then. */
+export type ConfirmListingBody = { fields: ListingFieldName[]; website?: string | null };
 
 // PROPOSED: uploads (photos, menus, claim documents) ----------------------------------------------------
 

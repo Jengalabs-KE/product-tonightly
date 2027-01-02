@@ -24,6 +24,7 @@ from pathlib import Path
 
 from .areas import BBox
 from .categories import is_kept_out
+from .going_out import SOURCE_CATEGORY, after_load
 from .match import MatchResult, Venue, match
 from .switch import SourceStopped, source_state
 
@@ -377,6 +378,9 @@ class LoadReport:
     refreshed: int = 0  # already linked on an earlier run; values refreshed
     waiting: int = 0  # already on the review list from an earlier run; left alone
     skipped_removed: int = 0  # linked to a place we took down; not touched
+    hidden_by_rule: int = 0  # no place to go out to: hidden after this load (going_out.py)
+    shown_again: int = 0  # hidden before; a second source or a person brought it back
+    needs_person: int = 0  # the rule on places to go out to fits, but a person has to look; not changed
 
     def lines(self) -> list[str]:
         return [f"  {k:<16} {v:>7,}" for k, v in self.__dict__.items()]
@@ -396,9 +400,9 @@ def as_venue(p: OsmPlace) -> Venue:
 # Foursquare place left out would come back from OSM as a duplicate). The rest (joined places, places
 # from OSM alone) are not targets, but their phones and websites still count when the
 # matcher asks whether a contact is unique.
-PLACES_SQL = """
+PLACES_SQL = f"""
 SELECT p.id::text, p.name, extensions.st_x(p.location::extensions.geometry),
-       extensions.st_y(p.location::extensions.geometry), p.category, p.status, p.phone, p.website,
+       extensions.st_y(p.location::extensions.geometry), {SOURCE_CATEGORY}, p.status, p.phone, p.website,
        b.blocked,
        (b.blocked OR (p.source_ids ?| array['overture', 'fsq'] AND NOT EXISTS (
           SELECT 1 FROM public.place_sources s WHERE s.place_id = p.id AND s.source = 'osm'))) AS target
@@ -618,4 +622,5 @@ def load_osm(conn, places: list[OsmPlace], bbox: BBox, version: str,
             cur.execute(INSERT_QUEUE, {"cand": cur.fetchone()[0], "reasons": reasons})
         report.unsure = len(result.unsure)
         _set(cur, "tonightly.source", "")
+    after_load(conn, "osm", bbox, report)
     return report, result

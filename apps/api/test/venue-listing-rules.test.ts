@@ -191,7 +191,7 @@ describe("contract", () => {
           groupCapacity: null, ageLimit: null, description: null, tags: [], parkingNote: null, securityNote: null,
         },
         sources: { hours: { kind: "venue", label: "You", at: "2026-12-08T09:00:00.000Z" } },
-        photos: [], tagOptions: [{ slug: "rooftop", label: "Rooftop", group: "setting" }], lastVerified: null, stale: ["status"],
+        photos: [], tagOptions: [{ slug: "rooftop", label: "Rooftop", group: "setting" }], lastVerified: null, websiteOnPage: false, stale: ["status"],
         menu: { items: 0, confirmed: 0, updatedAt: null },
       },
     };

@@ -82,6 +82,8 @@ const SOURCE_LABELS: Record<string, string> = {
 };
 
 /** "nyama_choma" (finder) <-> "nyama-choma" (tags table). */
+/** The label on a place's own web address. Only an address that may be shown gets one (private.place_website_shown). */
+export const THEIR_WEBSITE = "Their website";
 const toSlug = (t: string) => t.replace(/_/g, "-");
 const fromSlug = (t: string) => t.replace(/-/g, "_");
 const words = (t: string) => t.replace(/[_-]/g, " ");
@@ -312,7 +314,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
     if (!ids.length) return [];
     const rows = await this.deps.db.service(null, (tx) => tx<PlaceRow[]>`
       select p.id, p.name, p.category, p.subcategory, a.name as area, p.area_id, p.price_per_head_minor, p.age_limit, p.group_capacity, p.hours,
-             p.booking_method, p.confidence, coalesce(p.last_verified, p.last_seen) as checked_at, p.is_claimed, p.last_verified, p.website, p.whatsapp, p.status,
+             p.booking_method, p.confidence, coalesce(p.last_verified, p.last_seen) as checked_at, p.is_claimed, p.last_verified, private.place_website_shown(p.id) as website, p.whatsapp, p.status,
              private.is_going_out(p.category, p.subcategory) as going_out,
              exists (select 1 from public.venue_messaging_optins o where o.place_id = p.id and o.opted_out_at is null and not o.paused) as opted_in,
              coalesce((select array_agg(distinct s.source) from public.place_sources s where s.place_id = p.id and s.source <> ${NON_PUBLIC_SOURCE}), '{}') as sources,
@@ -374,7 +376,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       // U45: the data source is credited on our own listing; the venue's site is named as its site.
       sources: [
         { url: `/places/${r.id}`, label, seenAt: checkedAt },
-        ...(r.website && /^https?:\/\//.test(r.website) ? [{ url: r.website, label: "Their website", seenAt: "" }] : []),
+        ...(r.website && /^https?:\/\//.test(r.website) ? [{ url: r.website, label: "Their website" satisfies typeof THEIR_WEBSITE, seenAt: "" }] : []),
       ],
     };
   }
@@ -430,7 +432,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       label: string | null; confidence: number | null; checkedAt: Date; lastChecked: Date | null;
     }[]>`
       select e.id, e.title, e.category, e.subcategories, e.place_id, coalesce(p.name, e.venue_text) as venue, a.name as area,
-             e.starts_at, e.ends_at, e.price_from_minor, e.ticket_url, greatest(e.age_limit, p.age_limit) as age_limit, e.status, e.label,
+             e.starts_at, e.ends_at, e.price_from_minor, private.event_ticket_shown(e.id) as ticket_url, greatest(e.age_limit, p.age_limit) as age_limit, e.status, e.label,
              e.confidence, coalesce(e.last_checked, e.last_seen) as checked_at, e.last_checked
         from public.events e left join public.places p on p.id = e.place_id left join public.areas a on a.id = p.area_id
        where e.id = any(${ids}::uuid[]) and private.event_is_live(e.id)

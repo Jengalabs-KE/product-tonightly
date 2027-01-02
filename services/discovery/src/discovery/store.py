@@ -259,6 +259,17 @@ class Store:
             return "location", "?", "location=excluded.location", [point]
         return "lat, lng", "?, ?", "lat=excluded.lat, lng=excluded.lng", [lat, lng]
 
+    def website_is_own(self, item: Item) -> bool:
+        """Was this place's web address opened and found to be its own (or typed by the venue or staff)? The database
+        answers (private.place_website_shown). A find with no listing yet has nobody to vouch for its address. An offline
+        file has no listings at all: there the clearance list alone decides."""
+        if not self.db.is_pg:
+            return True
+        row = self.db.execute(
+            "select private.place_website_shown(listing_id) = ? from discovery_items where id = ? and listing_table = 'places'",
+            (getattr(item, "website", None), item.id)).fetchone()
+        return bool(row and row[0])
+
     # ------------------------------------------------------------ sources
 
     def ensure_sources(self, city: CityConfig, now: datetime) -> None:

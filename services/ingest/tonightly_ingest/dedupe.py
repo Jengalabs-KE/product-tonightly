@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from .areas import AREAS, BBox
+from .going_out import SOURCE_CATEGORY
 from .match import CLOSED, Pair, Venue, _contact_keys, _Grid, _numbers, _pair, _rank, verdict
 
 CLOSE_GAP = 0.05  # a second candidate whose name score is this close to the best one: ask a person
@@ -260,9 +261,9 @@ def plan(
 
 # Database ----------------------------------------------------------------------------------------
 
-PLACES_SQL = """
+PLACES_SQL = f"""
 SELECT p.id::text, p.name, extensions.st_x(p.location::extensions.geometry),
-       extensions.st_y(p.location::extensions.geometry), p.category, p.status, p.phone, p.website,
+       extensions.st_y(p.location::extensions.geometry), {SOURCE_CATEGORY}, p.status, p.phone, p.website,
        (p.listing_status = 'removed' OR private.admin_takedown_hold('places', p.id) IS NOT NULL) AS blocked,
        p.created_at, p.source_ids ? 'overture' AS overture, private.place_in_use(p.id) AS used,
        EXISTS (SELECT 1 FROM public.merges m

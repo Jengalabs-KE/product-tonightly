@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { TEST_NO_BOOKING } from "@tonightly/contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 // First: the app loads its modules in the order the servers do.
-import { caller, fakePhone, nairobi, seedEvent, testEnv, tomorrowEvening, type Caller, type TestEnv } from "../helpers";
+import { caller, fakePhone, nairobi, ownWebsite, seedEvent, testEnv, tomorrowEvening, type Caller, type TestEnv } from "../helpers";
 import { fakePhone as reserved } from "../../../../packages/fixtures/src/phones";
 import { mayRemind, venueVerdicts } from "../../src/lib/venue-guard";
 import { createTesterCode } from "../../src/modules/auth/testers";
@@ -80,6 +80,9 @@ beforeAll(async () => {
   real = await place(`Real Looking Grill ${randomUUID().slice(0, 6)}`, PHONE, SITE);
   made = await place(`Made Up Rooftop ${randomUUID().slice(0, 6)} (demo)`, reserved("venue", 41), "https://made-up.example");
   await env.admin.sql`insert into public.demo_venues (place_id, script, added_by) values (${made}, 'confirms', 'script')`;
+  // Both addresses are checked (pxl6r), so what hides the real one below is the guard.
+  await ownWebsite(env, real, SITE);
+  await ownWebsite(env, made, "https://made-up.example");
   realEvent = await seedEvent(env, real);
   await env.admin.sql`update public.events set ticket_url = ${`https://tickets.co.ke/e/${randomUUID()}`}, status = 'sold_out' where id = ${realEvent}`;
 });
@@ -227,6 +230,7 @@ describe("a made-up venue", () => {
 
 it("with the tester setting off nothing changes", async () => {
   const off = await testEnv();
+  await ownWebsite(off, real, SITE);
   try {
     const { place: p } = await caller(off).client.call("getPlace", { params: { placeId: real } });
     expect(p).toMatchObject({ phone: PHONE, website: SITE, bookingMethod: "whatsapp" });

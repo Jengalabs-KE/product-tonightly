@@ -36,6 +36,8 @@ export interface Sighting {
   sentUrl: string | null;
   /** This sighting is where a ticket link was read. */
   gaveTicket: boolean;
+  /** False: the link is on the web site of the event's place, and nobody checked that one. The name stands without it. */
+  urlOk?: boolean;
   /** Paused, opted out, or on an opt-out list. */
   off: boolean;
   reliability: number;
@@ -76,7 +78,7 @@ export function pickSource(sightings: readonly Sighting[]): EventSource | null {
       const partner = s.type === "partner";
       const theirs = s.gaveTicket && !sightings.some((o) => o.key !== s.key && o.gaveTicket && (o.type === "partner" || o.type === "venue"));
       const sent = theirs && s.ticketUrl === s.sentUrl ? s.sentUrl : null;
-      return [{ s, name, partner, url: openLink(partner ? sent : s.url, feeds) }];
+      return [{ s, name, partner, url: openLink(partner ? sent : s.urlOk === false ? null : s.url, feeds) }];
     })
     .sort((a, b) =>
       Number(b.partner) - Number(a.partner) || Number(!!b.url) - Number(!!a.url) || b.s.reliability - a.s.reliability
@@ -103,7 +105,8 @@ export async function eventSources(deps: Deps, eventIds: readonly string[]): Pro
                                             and jsonb_typeof(es.evidence -> 'where' -> 'credit') = 'string'
                                        then es.evidence -> 'where' ->> 'credit' end) end as credit,
                coalesce(es.evidence ? 'ticket_url' or es.evidence -> 'where' ? 'ticket_url', false) as gave_ticket,
-               case when s.type = 'partner' then own.link end as sent_url
+               case when s.type = 'partner' then own.link end as sent_url,
+               private.event_link_may_show(es.event_id, es.url) as url_ok
           from public.event_sources es
           join public.sources s on s.id = es.source_id
           join public.events e on e.id = es.event_id
@@ -131,7 +134,7 @@ export async function eventSources(deps: Deps, eventIds: readonly string[]): Pro
          where exists (select 1 from stops o
                         where case o.scope when 'domain' then private.optout_key_in_domain(o.k, links.held)
                                            else private.optout_key_covers(o.k, links.held) end))
-      select seen.event_id, seen.key, seen.type, seen.credit, seen.url, seen.ticket_url, seen.sent_url, seen.gave_ticket, seen.reliability, seen.first_seen,
+      select seen.event_id, seen.key, seen.type, seen.credit, seen.url, seen.ticket_url, seen.sent_url, seen.url_ok, seen.gave_ticket, seen.reliability, seen.first_seen,
              seen.stopped or (seen.credit is not null and exists (
                select 1 from stopped_links x
                 where x.link = seen.url or (seen.type = 'partner' and seen.gave_ticket and x.link = seen.ticket_url))) as off

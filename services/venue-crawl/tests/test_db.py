@@ -242,3 +242,18 @@ def test_db_other_venue_changes_still_publish_as_before(conn):
         assert out["table"] == "venue_changes"
         cur.execute("SELECT status FROM places WHERE id = %s::uuid", (pid,))
         assert cur.fetchone()[0] == "closed_temporarily"
+
+
+def test_db_an_address_nobody_checked_matches_no_place(conn):
+    """pxl6r: what this page says is the venue's word only when somebody found the address to be the venue's own."""
+    with conn.cursor() as cur:
+        pid = place(cur)
+        cur.execute("UPDATE place_field_values v SET source_id = s.id FROM sources s "
+                    "WHERE v.place_id = %s AND v.field = 'website' AND s.key = 'overture'", (pid,))
+        switch(cur)
+    assert load.write(conn, SITE, PAGE, FULL, "hash-1", NOW).outcome != "written"
+    with conn.cursor() as cur:
+        cur.execute("SELECT hours FROM places WHERE id = %s", (pid,))
+        assert cur.fetchone()[0] is None
+        cur.execute("INSERT INTO place_website_checks (place_id, url, checked_by_kind, how) VALUES (%s, 'https://jiko.example/', 'person', 'a test opened it')", (pid,))
+    assert load.write(conn, SITE, PAGE, FULL, "hash-1", NOW).outcome == "written"

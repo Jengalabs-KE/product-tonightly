@@ -1,5 +1,17 @@
 # Status
 
+## 2 Jan 2027: places that are no place to go out to are hidden, and no web address is shown that nobody checked (pxL6-r)
+
+A place's web address is shown only when staff opened it and marked it as the place's own, or when the venue typed or confirmed it, or staff typed it; an event's ticket link on the same site follows it. Until then it is gone from the place page, the link-outs, plans and Tilly's answers. The venue's contact card sends only what was changed.
+
+Historic sites that one source alone names, and homes and schools by their name, are hidden and never deleted. A kind that is plainly a place to go is not hidden by its name: a person looks. A second source or a person brings a place back, and a place that a person approved or chose is never hidden. Every load keeps the rule and has its own list to undo. For the places that are there already somebody runs one command, first as a dry run, and not while a load runs; it was not run on any server.
+
+One database step (20261224091100), before the new program; the API goes before the website. No new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxL6-r.md`, `.handover/pxL6-r-fix1.md` and `.handover/pxL6-r-fix2.md`.
+
+## Places that are no place to go out to are hidden, and no web address is shown that nobody checked (pxL6-r)
+
+A place's web address is shown only when staff opened it and marked it as the place's own, or when the venue typed or confirmed it, or staff typed it; an event's ticket link on the same site follows it. Saving the venue's contact card says nothing about the fields that were not changed. None from the sources is marked today, so those are gone from the place page, the link-outs, plans and Tilly's answers. Historic sites that one source alone names, and homes and schools by their name, are hidden and not deleted; a second source or a person brings one back, and a place that a person approved or chose is never hidden. What the rule is not sure of is listed for a person. Every load keeps the rule, and each load has its own list to undo. For the places that are there already somebody runs one command, first as a dry run; it was not run on any server. One database step (20261224091100), before the API. What stays open stands in docs/OPEN-ITEMS.md. The second check's findings are repaired: an address counts as the same site however a source writes it, and a place whose source gives a kind that is plainly a place to go (a theatre, a museum, a spa) goes to a person and is not hidden by its name. See `.handover/pxL6-r-fix2.md`, `.review/pxL6-r-r2.md`, `.handover/pxL6-r-fix1.md`, `.review/pxL6-r-r1.md` and `.handover/pxL6-r.md`.
+
 ## 2 Jan 2027: the phone's night page, Home safe and the plan pages (pxU2)
 
 A night on the phone is on from its start until 6am, as on the website. The plan leads to the night. On the night page the way to Home safe, Directions, Ride, Call, the rides home and "Share my trip" stand together at the top, and what is about the crew comes after. On Home safe the emergency numbers are first and stay where they are, then the trusted contact and the rides; "I'm home" is there all night and after it. When the answer is slow or missing, the saved copy is there after one second and says that it is a copy.

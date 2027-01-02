@@ -378,6 +378,35 @@ venues for them (coworking spaces, conference and exhibition centres). Business 
 the discovery pipeline. Getaways by drive time (Naivasha, Nanyuki, Diani) come from the getaways
 work; from Overture it only picks up resorts, lodges, campgrounds and nature.
 
+## What is no place to go out to is hidden (pxl6r)
+
+`tonightly_ingest/going_out.py` has one rule, and every loader asks it at the end of its load. Under a kind that is shown, it hides:
+
+- a **historic site** that one source alone calls so, unless a second source shows the place or the open map (OpenStreetMap) calls it one;
+- a **name that says homes or a school**, in English or Swahili ("flats", "estate", "court", "villas", "residences", "hostel", "academy", "university", "college", "kindergarten", "nursery", "day care", "shule", "chuo kikuu", "bweni", "nyumba za kupangisha"). Kept: a name that also says what one goes there for ("Food Court", "Old School Bar", "Court Suites", "College Arms", "Nursery Gardens Cafe", "Backpackers Hostel"), flats let by the night, and a place a second source or the open map shows.
+
+Some places the rule only lists, for a person to look at ("needs a person"): a source gives a kind that is plainly a place to go (a restaurant, a theatre, a museum, a spa) and only the name says homes or a school; or the place cannot be hidden (an old value of ours that nobody owns, or the step fails for that one place). They stay as they are and the load goes on. The dry run names them too.
+
+Hidden means: the place moves to Everyday (`other`) with a row in `place_rule_hides`, and no list, map, search, swipe, feed or answer takes it, not even Everyday. Nothing is deleted. Its page opens, and a plan, save or booking that holds it still says its name. A later load does not show it again; a second source does. What a person says always wins: staff who say what it is, correct it, approve it in the queue, put it back or choose it for a collection, the editors' picks or the trending list, and the venue by a claim or an edit. The list is in `private.place_rule_person`.
+
+```
+bin/run.sh py -m tonightly_ingest.going_out --area nairobi --dry-run   # the count by rule and kind, and 20 names of each
+bin/run.sh py -m tonightly_ingest.going_out --area nairobi             # do it, in parts; prints the run's name
+bin/run.sh py -m tonightly_ingest.going_out --area nairobi --run NAME  # it stopped half way: go on
+bin/run.sh py -m tonightly_ingest.going_out --runs                     # the names of the last runs, the loads' own too
+bin/run.sh py -m tonightly_ingest.going_out --list NAME                # what that run changed, and what needs a person
+bin/run.sh py -m tonightly_ingest.going_out --undo NAME                # back to the state before that run
+bin/run.sh py -m tonightly_ingest.going_out --show PLACE_ID            # bring one place back
+```
+
+`tonightly_ingest/kinds_to_go.py` marks every kind that our sources and our own lists know: plainly a place to go, vague ("event venue", "hostel", "library"), or plainly not. A name alone hides a place only under a vague kind, or none. A new kind in a loader's table needs its mark there; a test says so.
+
+Each run and each load has a list of its own. Two loads at one time put the rule on one after the other. What was undone stays shown; `--again` asks for it once more.
+
+## Web addresses
+
+The loaders store a place's web address as its source gives it, and read it to find doubles. That is all it is used for until somebody opens it and finds it to be the place's own: `private.place_website_shown` is the only way out of the database for an address. It gives one that the venue typed or confirmed or that staff typed, or one with a mark in `place_website_checks` (who or what checked it, how, when). A new address takes the mark away. Staff set the mark on the place's page in admin. No job opens addresses to check them. An event's ticket link on the same site follows its place's address (`private.event_ticket_shown`); the link of a ticket seller, or one that staff, the venue or a partner gave, is shown.
+
 ## Add a city
 
 Add a bounding box to `tonightly_ingest/areas.py`, then run `bin/run.sh overture --area <name>`.

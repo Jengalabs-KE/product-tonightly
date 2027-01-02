@@ -102,6 +102,16 @@ describe("each action works through the API and is logged under the person who d
     await run("curator", "place.edit", { placeId: a, changes: { phone: "+254700000123" }, reason: R });
     expect(await rows(`select phone from public.places where id = '${a}'`)).toEqual([{ phone: "+254700000123" }]);
     await run("curator", "placeKind.set", { placeId: a, kind: "bar" }, "admin.place_kind.set");
+    // pxl6r: a source's address is shown once staff mark it, and no longer when they take the mark off.
+    const url = "https://a-source-said.example/";
+    const shown = async () => (await rows<{ shown: string | null }>(`select private.place_website_shown('${a}') as shown`))[0]!.shown;
+    await env.admin.sql.unsafe(`update public.places set website = '${url}' where id = '${a}'`);
+    expect(await shown()).toBeNull();
+    await run("curator", "place.websiteCheck", { placeId: a, url, own: true, reason: R });
+    expect(await shown()).toBe(url);
+    await refusedBy("curator", "place.websiteCheck", { placeId: a, url: "https://another.example/", own: true, reason: R }, "conflict");
+    await run("ops", "place.websiteCheck", { placeId: a, url, own: false, reason: R });
+    expect(await shown()).toBeNull();
     const m = await run("ops", "merge.create", { kind: "place", keptId: a, mergedId: b, reason: R });
     await run("ops", "merge.undo", { mergeId: m.merge_id, reason: R });
     await run("curator", "listing.status", { table: "places", id: b, status: "hidden", reason: R });

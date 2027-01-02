@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LINKOUT_MAX_KEYS_PER_NETWORK, linkoutDay } from "../../../../packages/analytics/src/linkouts";
 import { mintVisitorToken, PgLinkoutStore } from "../../src/modules/linkouts";
 import { LinkoutCounts } from "../../src/modules/linkouts/contract";
-import { nairobi, seedEvent, seedPlaces, signIn, testEnv, type TestEnv } from "../helpers";
+import { nairobi, ownWebsite, seedEvent, seedPlaces, signIn, testEnv, type TestEnv } from "../helpers";
 
 let env: TestEnv;
 let staffAuth: Record<string, string>;
@@ -34,7 +34,7 @@ describe("link-outs read from live listings", () => {
     const [p1] = await seedPlaces(env, 1);
     const e1 = await seedEvent(env, p1!);
     const TICKET = `https://tickets.example/${randomUUID()}`;
-    await env.admin.sql`update public.places set website = 'https://grill.example/' where id = ${p1!}`;
+    await ownWebsite(env, p1!, "https://grill.example/");
     await env.admin.sql`update public.events set ticket_url = ${TICKET} where id = ${e1}`;
 
     const site = await tap(`/out/place/${p1}/venue_site`);
@@ -71,7 +71,7 @@ describe("link-outs read from live listings", () => {
 
   it("a place counts its days in its own city's time zone", async () => {
     const [p] = await seedPlaces(env, 1);
-    await env.admin.sql`update public.places set website = 'https://zone.example/' where id = ${p!}`;
+    await ownWebsite(env, p!, "https://zone.example/");
     const [c] = await env.admin.sql<{ id: string }[]>`
       insert into public.cities (slug, name, country, time_zone, currency, launched)
       values (${`zone-${randomUUID().slice(0, 6)}`}, 'Zone City', 'NZ', 'Pacific/Auckland', 'NZD', false) returning id`;
@@ -87,7 +87,7 @@ describe("link-outs read from live listings", () => {
 describe("counts are kept in the database", () => {
   it("counts survive a new store instance, two stores share one count, and one person counts once", async () => {
     const [p] = await seedPlaces(env, 1);
-    await env.admin.sql`update public.places set website = 'https://shared.example/' where id = ${p!}`;
+    await ownWebsite(env, p!, "https://shared.example/");
     const a = new PgLinkoutStore(env.deps.db);
     const b = new PgLinkoutStore(env.deps.db);
     const subject = { kind: "place" as const, id: p! };
@@ -118,7 +118,7 @@ describe("counts are kept in the database", () => {
 
   it("through the routes: 30 signed-in people on one IP count 30; 30 signed-out taps with made-up user agents from one IP count 21", async () => {
     const [p] = await seedPlaces(env, 1);
-    await env.admin.sql`update public.places set website = 'https://crowd.example/' where id = ${p!}`;
+    await ownWebsite(env, p!, "https://crowd.example/");
     for (let i = 0; i < 30; i++) {
       const u = await signIn(env);
       await env.app.request(`/out/place/${p}/venue_site`, { headers: { "x-forwarded-for": "203.0.113.77", authorization: `Bearer ${u.session.accessToken}` } });
@@ -126,7 +126,7 @@ describe("counts are kept in the database", () => {
     const sum = async (id: string) => (await env.admin.sql<{ clicks: number }[]>`select coalesce(sum(clicks),0)::int as clicks from public.linkout_daily where subject_id = ${id}`)[0]!.clicks;
     expect(await sum(p!)).toBe(30);
     const [q] = await seedPlaces(env, 1);
-    await env.admin.sql`update public.places set website = 'https://crowd2.example/' where id = ${q!}`;
+    await ownWebsite(env, q!, "https://crowd2.example/");
     // Signed out: one network, made-up user agents. Without a user agent change they would count once.
     for (let i = 0; i < 30; i++) await env.app.request(`/out/place/${q}/venue_site`, { headers: { "x-forwarded-for": "203.0.113.78", "user-agent": `Made-Up/${i}` } });
     expect(await sum(q!)).toBe(21);
@@ -134,7 +134,7 @@ describe("counts are kept in the database", () => {
 
   it("through the routes: 4 people on one IP count 4 and the numbers are in the table", async () => {
     const [p] = await seedPlaces(env, 1);
-    await env.admin.sql`update public.places set website = 'https://four.example/' where id = ${p!}`;
+    await ownWebsite(env, p!, "https://four.example/");
     for (let i = 0; i < 4; i++) await tap(`/out/place/${p}/venue_site?v=${mintVisitorToken(env.deps, randomUUID())}`);
     const clicks = (await env.admin.sql<{ clicks: number }[]>`select sum(clicks)::int as clicks from public.linkout_daily where subject_id = ${p!}`)[0]!.clicks;
     expect(clicks).toBe(4);
@@ -193,7 +193,7 @@ describe("who may read the counts", () => {
 describe("a count that cannot get its lock still redirects", () => {
   it("lock_timeout: the tap answers 302 and the count is skipped", async () => {
     const [p] = await seedPlaces(env, 1);
-    await env.admin.sql`update public.places set website = 'https://locked.example/' where id = ${p!}`;
+    await ownWebsite(env, p!, "https://locked.example/");
     const [zone] = await env.admin.sql<{ tz: string }[]>`select coalesce(c.time_zone, 'Africa/Nairobi') as tz from public.places p left join public.cities c on c.id = p.city_id where p.id = ${p!}`;
     const day = linkoutDay(new Date(), zone!.tz);
     const key = `linkout|${day}|place|${p}|venue_site`;

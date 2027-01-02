@@ -170,13 +170,17 @@ class RecheckResult:
     action: str  # unchanged, sold_out, cancelled, queued, error, skipped
 
 
-def recheck_url(item: Item) -> str | None:
+def recheck_url(item: Item, store: Store | None = None) -> str | None:
+    """The page to look at again. A place's own website only when it was opened and found to be the place's own
+    (`Store.website_is_own`): what an unchecked address says about opening or closing is not the venue's word."""
     if isinstance(item, Event):
         if item.ticket_url and item.ticket_url.startswith("http"):
             return item.ticket_url
         pages = [s.url for s in item.sources if s.url.startswith("http") and not s.url.endswith((".ics", ".rss", ".xml"))]
         return pages[0] if pages else None
-    return item.website if item.website and item.website.startswith("http") else None
+    if not item.website or not item.website.startswith("http"):
+        return None
+    return item.website if store is None or store.website_is_own(item) else None
 
 
 def _url_held(fetcher, url: str) -> bool:
@@ -228,7 +232,7 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
             url, status_code, detected = api.url, api.http_status, api.detected
             seen_at = now
         else:
-            url = fallback or recheck_url(item)
+            url = fallback or recheck_url(item, store)
             if url is None:
                 results.append(RecheckResult(item.id, item.display_name, None, None, before, before, "skipped"))
                 if not dry_run:

@@ -56,8 +56,8 @@ export async function lastForgotten(tx: Tx, hash: string, digits: string): Promi
 
 /**
  * The no of a venue on this number, by its page or a change of owner. Every venue on it is off: since when. One is
- * off, its job still waits and another is on: `shared`. The gateway may still think that both are on, and a message
- * does not say whose it is, so the number is held until the job has run. Null: no such no, or it is no venue's.
+ * off, its job still waits and another is on: `shared`. The gateway may still think that both are on, so the
+ * number is held for both until the job has run. Null: no such no, or it is no venue's.
  * `venues`: the places the gateway still has on this number, or has asked there. One may have moved to another number and
  * switched off since.
  */

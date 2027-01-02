@@ -68,7 +68,7 @@ Search applies every filter first and cuts the list only after that. In made-up 
 
 ## 30 Dec 2026: a venue's no on WhatsApp also ends a request that is already open (pxwaoff2)
 
-A venue can move to another number while a request is open at the old one. Its no now ends that request, and nothing more goes for it, to no number. Three small findings beside it are mended; the part that needs a database step has its row in docs/OPEN-ITEMS.md. Its no now also holds when the worker starts anew before it is carried out, and a STOP from its new number counts while the move there still waits (pxwaoff2-fix6). WhatsApp is off and stays off. See `.handover/pxwaoff2-fix5.md` and `.handover/pxwaoff2-fix6.md`.
+A venue can move to another number while a request is open at the old one. Its no now ends that request, and nothing more goes for it, to no number. Three small findings beside it are mended; the part that needs a database step has its row in docs/OPEN-ITEMS.md. Its no now also holds when the worker starts anew before it is carried out, and a STOP from its new number counts while the move there still waits (pxwaoff2-fix6). That STOP holds only the venue that gave it, not another one on its old number, and neither staff's pause nor an older code undoes what the venue said last (pxwaoff2-fix7). WhatsApp is off and stays off. See `.handover/pxwaoff2-fix5.md`, `.handover/pxwaoff2-fix6.md` and `.handover/pxwaoff2-fix7.md`.
 
 ## 30 Dec 2026: the small findings of the phone sign-up (pxwalk8)
 

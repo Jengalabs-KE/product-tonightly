@@ -236,12 +236,16 @@ builds is a `PeopleGateway` (which hands everything that is not a plan message t
 43. **A venue's no ends its open requests, whatever number they were sent to** (`services/whatsapp/src/flows/venue.ts`,
     `closeOpen`). A venue may have moved to another number since. No reminder and no closing words go any more, nor what was
     held back, also after a START. A STOP from a number the venue has left ends what is open there; the venue stays on at its
-    new number. While a no still waits, nothing goes to the old number either (`runtime.ts`, `venuesOn`; `waits.ts`,
-    `stopWaitsElsewhere`). That holds also when the worker has started anew and the venue writes to us before the page's off
+    new number. While a no still waits, nothing goes for that venue to the old number either (`runtime.ts`, `venuesOn`;
+    `waits.ts`, `stopWaitsElsewhere`). The sender says whose request a message is about (`SendOptions.venueId`), so the move of
+    one venue does not hold another one on the number. That holds also when the worker has started anew and the venue writes to us before the page's off
     is carried out (`jobs.ts`, `pageFirst`), and for a STOP from the number the venue is moving to while the code from there
     waits for another try: the page says "stopped" at once (`waits.ts`, `stoppedWhileMoving`). Such a STOP counts until the
-    move is carried out, the page says something new, or the code runs out (7 days). Without a no, an open request goes on at
-    the number it was sent to. One that was never sent goes to the number the venue has when it is sent (`sendQueued`).
+    move is carried out, the page says something new, or the code runs out (7 days); a pause by staff changes nothing about it. The
+    answer to what comes from the old number is no booking message for a venue that has moved and is off. A yes on the page for
+    a proven number ends the codes for other numbers that still wait (`routes.ts`, `putVenueWhatsapp`; `persist.ts`). Without a no, an open request goes on at
+    the number it was sent to. One that was never sent goes to the number the venue has when it is sent (`sendQueued`); one that
+    went out and was not saved stays with the number that has it (`sendRequestTemplate`).
 44. **A new owner is a change of owner also when the old owner's account is gone** (`adapters.ts`, `verifyClaim`): it counts
     that somebody else had the venue before. The console's own step in SQL does not do this yet (row in `docs/OPEN-ITEMS.md`).
 

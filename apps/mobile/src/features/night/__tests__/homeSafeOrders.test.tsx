@@ -780,7 +780,8 @@ describe("orders of two and three taps", () => {
         if (yes) fireEvent.click(yes);
         else await n.front();
         did.push("notifications on");
-        await n.wait(1_000);
+        // A slow phone first ends the saves it has: two of three seconds, one after the other, and then the alert.
+        await n.wait(store.startsWith("slow") ? 10_000 : 1_000);
         look(true);
       }
       did.push(`${t.tap} at ${t.at}`);
@@ -830,6 +831,8 @@ describe("orders of two and three taps", () => {
     if (n.told.times !== sent) wrong.push(`#${seed} ${store} ${did.join(", ")}: "I'm home" was sent again after a new start`);
     if (home && (!at("home-done") || n.alerts().length)) wrong.push(`#${seed} ${store} ${did.join(", ")}: asked again after "I'm home"`);
     cleanup();
+    // The next order has a phone and a server of its own: nothing of this one may still be trying there.
+    stopHomeSafeRetries();
     return { looks, wrong };
   }
 

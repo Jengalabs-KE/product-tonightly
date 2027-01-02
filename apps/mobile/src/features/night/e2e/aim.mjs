@@ -8,6 +8,7 @@
  * answer wherever they stood before and stand now.
  * It asks each time too: is a word of the page in view? And when a way to help was in view before: is one now, or else
  * the page's first words? A way that new words push down and out of view, on a page that grows, is counted on its own.
+ * So is a press on the place of something that stood there for less than 50 ms, one or two drawings: nobody can aim at it.
  * Each moment runs in the window of a real phone (320 x 568, 393 x 852, 430 x 932), at the top of the page and scrolled
  * to its end, with normal and with double letters.
  *
@@ -59,9 +60,11 @@ function watcher({ delays, clock }) {
 
   const WAYS = /^(go-home-safe|act-(directions|ride|call|whatsapp)|going-home-ride-.+|trip-.+|call-999|call-112|contact-(whatsapp|sms)|home-ride-.+)$/;
   const ALL = '[role="button"],[role="radio"],[role="switch"],[role="checkbox"],[role="link"],a,button,input';
-  const A = (window.__aim = { step: "open", wrong: [], held: [], empty: [], gone: [], sights: 0, grown: 0, presses: 0, late: 0, moves: 0, quiet: 0 });
+  const A = (window.__aim = { step: "open", wrong: [], held: [], empty: [], gone: [], sights: 0, grown: 0, brief: 0, presses: 0, late: 0, moves: 0, quiet: 0 });
   const was = new Map();
   const moved = new Map();
+  /** Since when each thing stands where it stands. */
+  const since = new Map();
   let due = [];
   let sights = [];
   const box = (e) => { const r = e.getBoundingClientRect(); return r.width ? { x: r.left, y: r.top, w: r.width, h: r.height } : null; };
@@ -143,7 +146,8 @@ function watcher({ delays, clock }) {
         if (!inView(pt, p.r.shown) || (q && !inView(pt, q.shown))) continue;
         const h = A.press(...pt);
         A.presses += 1;
-        if (h && h !== p.id) A.wrong.push(`${p.step}: ${p.id} after ${p.ms} ms opens ${h}`);
+        if (h && h !== p.id && p.brief) A.brief += 1;
+        else if (h && h !== p.id) A.wrong.push(`${p.step}: ${p.id} after ${p.ms} ms opens ${h}`);
         if (h === null && (stands || (/^call-/.test(p.id) && q && within(pt, q) && !others(p.id, pt, now)))) A.held.push(`${p.step}: ${p.id} did not move and takes no press after ${p.ms} ms`);
       }
       return false;
@@ -167,7 +171,8 @@ function watcher({ delays, clock }) {
       A.moves += 1;
       A.quiet = now;
       for (const ms of delays) sights.push({ ms, due: now + ms, step: A.step });
-      for (const [id, r] of was) for (const ms of delays) due.push({ id, r, ms, due: now + ms, step: A.step, off: r.off });
+      for (const [id, r] of was) for (const ms of delays) due.push({ id, r, ms, due: now + ms, step: A.step, off: r.off, brief: now - (since.get(id) ?? 0) < 50 });
+      for (const [id, n] of seen) { const r = was.get(id); if (!r || !near(n, r)) since.set(id, now); }
     }
     // What creeps by less than a point a drawing has moved too, once it is a point away.
     for (const [id, r] of seen) { const o = was.get(id); if (o && near(o, r)) seen.set(id, { ...o, off: r.off }); }
@@ -274,10 +279,10 @@ async function scene(browser, origin, { width, big, hour = 1, status = "happened
   // Letters at twice their size: the browser's own setting for it.
   if (big) await ctx.addInitScript(() => addEventListener("DOMContentLoaded", () => { const e = document.createElement("style"); e.textContent = "html{-webkit-text-size-adjust:200%!important;text-size-adjust:200%!important}"; document.head.appendChild(e); }));
   const url = `${origin}/plan/${plan.id}/${path}`;
-  const errs = { errors, wrong: [], held: [], empty: [], gone: [], sights: 0, grown: 0, presses: 0, late: 0, moves: 0 };
+  const errs = { errors, wrong: [], held: [], empty: [], gone: [], sights: 0, grown: 0, brief: 0, presses: 0, late: 0, moves: 0 };
   const take = async () => {
-    const a = await page.evaluate(() => ({ wrong: window.__aim.wrong, held: window.__aim.held, empty: window.__aim.empty, gone: window.__aim.gone, sights: window.__aim.sights, grown: window.__aim.grown, presses: window.__aim.presses, late: window.__aim.late, moves: window.__aim.moves }));
-    errs.wrong.push(...a.wrong); errs.held.push(...a.held); errs.empty.push(...a.empty); errs.gone.push(...a.gone); errs.sights += a.sights; errs.grown += a.grown; errs.presses += a.presses; errs.late += a.late; errs.moves += a.moves;
+    const a = await page.evaluate(() => ({ wrong: window.__aim.wrong, held: window.__aim.held, empty: window.__aim.empty, gone: window.__aim.gone, sights: window.__aim.sights, grown: window.__aim.grown, brief: window.__aim.brief, presses: window.__aim.presses, late: window.__aim.late, moves: window.__aim.moves }));
+    errs.wrong.push(...a.wrong); errs.held.push(...a.held); errs.empty.push(...a.empty); errs.gone.push(...a.gone); errs.sights += a.sights; errs.grown += a.grown; errs.brief += a.brief; errs.presses += a.presses; errs.late += a.late; errs.moves += a.moves;
   };
   let ended = false;
   const t = {
@@ -581,7 +586,7 @@ if (!existsSync(resolve(DIST, "index.html"))) throw new Error(`No web build at $
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const server = await startServer({ port: PORT, dist: DIST, getWorld: () => null });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? (existsSync("/opt/pw-browsers/chromium") ? "/opt/pw-browsers/chromium" : undefined) });
-const all = { wrong: 0, held: 0, empty: 0, gone: 0, sights: 0, grown: 0, presses: 0, late: 0, moves: 0, failed: 0 };
+const all = { wrong: 0, held: 0, empty: 0, gone: 0, sights: 0, grown: 0, brief: 0, presses: 0, late: 0, moves: 0, failed: 0 };
 const tops = {};
 const worker = async () => {
   for (let j = jobs.shift(); j; j = jobs.shift()) {
@@ -594,7 +599,7 @@ const worker = async () => {
       if (TOPS) tops[label] = await t.tops();
       if (SHOTS) await t.page.screenshot({ path: resolve(SHOTS, `${label.replace(/[^\w.-]+/g, "-")}.png`) });
       const r = await t.close();
-      all.presses += r.presses; all.sights += r.sights; all.grown += r.grown; all.late += r.late; all.moves += r.moves;
+      all.presses += r.presses; all.sights += r.sights; all.grown += r.grown; all.brief += r.brief; all.late += r.late; all.moves += r.moves;
       for (const k of ["wrong", "held", "empty", "gone"]) { const list = [...new Set(r[k])]; all[k] += r[k].length; if (list.length) console.log(`${k.toUpperCase().padEnd(5)} ${label}\n    ${list.slice(0, 8).join("\n    ")}${list.length > 8 ? `\n    and ${list.length - 8} more` : ""}`); }
       if (r.errors.length) { all.failed += 1; console.log(`PAGE ERROR ${label}: ${r.errors[0]}`); }
     } catch (e) {
@@ -615,5 +620,5 @@ try {
   await server.close();
 }
 if (TOPS) console.log(JSON.stringify(tops));
-else if (!process.argv.includes("--touch") && !process.argv.includes("--scroll")) console.log(`${all.presses} presses after ${all.moves} changes: ${all.wrong} open something else; ${all.held} on a way that did not move got no answer; ${all.failed} scenes failed; ${all.late} looks came too late to count\n${all.sights} times asked what is in view: ${all.empty} without a word; ${all.gone} without the way to help that was there; ${all.grown} where a page that grew pushed it down`);
+else if (!process.argv.includes("--touch") && !process.argv.includes("--scroll")) console.log(`${all.presses} presses after ${all.moves} changes: ${all.wrong} open something else; ${all.held} on a way that did not move got no answer; ${all.failed} scenes failed; ${all.late} looks came too late to count; ${all.brief} where the thing had stood for less than 50 ms\n${all.sights} times asked what is in view: ${all.empty} without a word; ${all.gone} without the way to help that was there; ${all.grown} where a page that grew pushed it down`);
 process.exit(touched || all.wrong || all.held || all.empty || all.gone || all.failed ? 1 : 0);

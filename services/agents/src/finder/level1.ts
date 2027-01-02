@@ -12,6 +12,7 @@
  *    not hold.
  * 3. `capMessage`: the line shown when the free Asks of the day are used up.
  */
+import { withoutCards } from '../guardrails/good-to-know.js';
 import { TO_CHECK_LEAD, savedNeedsLine, savedNeedsNext, toCheckTail, type FinderAnswer, type FinderOption } from './answer.js';
 import type { StructuredQuery } from './query.js';
 import { searchable } from './rules.js';
@@ -102,7 +103,7 @@ export function verifyCards(a: FinderAnswer, opts: { allowLive?: boolean } = {})
       check,
       answer: {
         requestId: a.requestId, cost: a.cost, levelReached: a.levelReached, cached: a.cached, intent: a.intent, meta: a.meta,
-        kind: 'no_results', message: NOTHING_YET, closest: [], notes: a.notes, offerAlert: true, feedback: a.feedback, followUps: a.followUps, searched: a.searched,
+        kind: 'no_results', message: NOTHING_YET, closest: [], notes: a.notes, goodToKnow: withoutCards(a.goodToKnow), offerAlert: true, feedback: a.feedback, followUps: a.followUps, searched: a.searched,
       },
     };
   }

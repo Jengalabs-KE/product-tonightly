@@ -42,17 +42,18 @@ function shape(answer: Answer, now: Date) {
         check: [],
         closest: false,
         notes: answer.notes,
+        under: answer.goodToKnow ?? [],
         searched: answer.searched ?? null,
         leftOut: answer.leftOut ?? null,
       };
     }
     case "no_results":
-      return { words: answer.message || NOTHING, cards: toCards(answer.closest, now), check: toCards(answer.toCheck ?? [], now), closest: true, notes: answer.notes, searched: answer.searched ?? null, leftOut: null };
+      return { words: answer.message || NOTHING, cards: toCards(answer.closest, now), check: toCards(answer.toCheck ?? [], now), closest: true, notes: answer.notes, under: answer.goodToKnow ?? [], searched: answer.searched ?? null, leftOut: null };
     case "clarify":
-      return { words: `${MORE} ${answer.question}`, cards: [], check: [], closest: false, notes: [], searched: null, leftOut: null };
+      return { words: `${MORE} ${answer.question}`, cards: [], check: [], closest: false, notes: [], under: [], searched: null, leftOut: null };
     default:
       // off_topic, refused, rate_limited: her own words, and no cards.
-      return { words: answer.message, cards: [], check: [], closest: false, notes: [], searched: null, leftOut: null };
+      return { words: answer.message, cards: [], check: [], closest: false, notes: [], under: [], searched: null, leftOut: null };
   }
 }
 
@@ -151,6 +152,13 @@ export function AskAnswerView({ result, now, who, ended = false, avatar, example
             {further.map((c) => <AskCard key={c.id} card={c} />)}
           </div>
         </section>
+      ) : null}
+
+      {/* Once per answer, whole, right under the list: 18 and over with a ride home, and an allergy. With no card the ride still stands. */}
+      {view && view.under.length ? (
+        <div className="c-narrow" style={{ marginTop: "1.5rem" }} data-testid="good-to-know">
+          {view.under.map((l) => <Text key={l} variant="caption" color="muted" as="p">{l}</Text>)}
+        </div>
       ) : null}
 
       {view && (view.searched || view.leftOut) ? (

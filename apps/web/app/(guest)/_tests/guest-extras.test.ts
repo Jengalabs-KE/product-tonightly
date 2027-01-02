@@ -112,6 +112,19 @@ describe("Ask Tilly: each state", () => {
     expect(open).toContain('aria-label="Add Mango Terrace"');
     expect(askPanel(card({ suggest: "used" }), view)).not.toContain('aria-label="Add Mango Terrace"');
   });
+  it("the quiet lines stand once under the places, whole", () => {
+    const line = "Allergic to something? Tell the place before you order.";
+    const html = askPanel(card(), { answer: { kind: "picks", message: "Around Westlands:", picks: Array.from({ length: 5 }, (_, i) => ({ ...picks[0]!, refId: `r${i}` })), goodToKnow: [line] } });
+    expect(html.split(line)).toHaveLength(2);
+    expect(html.indexOf(line)).toBeGreaterThan(html.lastIndexOf("Mango Terrace"));
+  });
+  it("with no place to show, the lines of the answer still stand, once", () => {
+    const line = "If you've been drinking, get a ride home. Use a made-up ride app, a taxi, or a lift.";
+    const html = askPanel(card(), { answer: { kind: "nothing", message: "None.", picks: [], goodToKnow: [line] } });
+    expect(html.split(line)).toHaveLength(2);
+    expect(html.indexOf(line)).toBeGreaterThan(html.indexOf("None."));
+    expect(askPanel(card(), { answer: { kind: "nothing", message: "None.", picks: [] } })).not.toContain("good-to-know");
+  });
   it("says when it does not know", () => {
     const html = askPanel(card(), { answer: { kind: "unsure", message: "I don't know that one.", picks: [] } });
     expect(html).toContain("I don't know that one.");

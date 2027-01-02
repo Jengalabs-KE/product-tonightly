@@ -39,6 +39,10 @@ export interface FinderOption {
   freshness: { checkedAt: string; label: string; seenOnly?: boolean };
   sources: SourceLink[];
   cautions: string[];
+  /** A bar, a club, or an event for 18 and over. */
+  grownUps?: true;
+  /** A place where people eat. */
+  eats?: true;
   actions: OptionAction[];
   level: 1 | 2 | 3;
 }
@@ -116,7 +120,7 @@ interface Base {
 export type FinderEvent =
   | { type: 'understood'; summary: string[] }
   | { type: 'searching'; step: 'ours' | 'web'; detail?: string }
-  | { type: 'options'; level: 1 | 2 | 3; options: FinderOption[] };
+  | { type: 'options'; level: 1 | 2 | 3; options: FinderOption[]; goodToKnow?: string[] };
 
 export type FinderAnswer =
   | (Base & {
@@ -125,6 +129,8 @@ export type FinderAnswer =
       options: FinderOption[];
       notes: string[];
       feedback: string;
+      /** The quiet lines under the list (guardrails/good-to-know.ts). Every client shows them whole. */
+      goodToKnow?: string[];
       /** "Searched our places and 3 web pages". */
       searched?: string;
       /** "Left out 2 places that don't fit your needs." Never says whose need. */
@@ -134,7 +140,7 @@ export type FinderAnswer =
       /** Set when level 3 ran: the answer is delivered later by push or WhatsApp. */
       followUp?: { via: 'push' | 'whatsapp'; notice: string };
     })
-  | (Base & { kind: 'no_results'; message: string; closest: FinderOption[]; notes: string[]; offerAlert: true; feedback: string; followUps: string[]; searched?: string;
+  | (Base & { kind: 'no_results'; message: string; closest: FinderOption[]; notes: string[]; offerAlert: true; feedback: string; goodToKnow?: string[]; followUps: string[]; searched?: string;
       /**
        * The asker's own saved food needs ("Halal", "No peanut"), set only when they are why nothing is left.
        * For that person alone: never set for a Plan or on WhatsApp (router.ts `savedNeedsOf`), never to be passed on.

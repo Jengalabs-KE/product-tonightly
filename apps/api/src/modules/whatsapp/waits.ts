@@ -74,9 +74,10 @@ async function venueOff(tx: Tx, hash: string, venues: string[]): Promise<{ at: D
 
 /**
  * Has one of these venues said STOP from a number it is still moving to? The code from there is not used yet, or it is and
- * the move is not saved: the row has not been written since. Until then the venue is on at the number it leaves. Only a STOP
- * counts that was sent after the code was made and after the venue's last yes (a message carries whole seconds, so in the
- * same second it counts, too). It counts until the move is carried out, the page says something new, or the code runs out.
+ * the move is not saved: the venue's last yes is older (a pause by staff writes the row, too, but is no yes). Until then the
+ * venue is on at the number it leaves. Only a STOP counts that was sent after the code was made and after the venue's last yes
+ * (a message carries whole seconds, so in the same second it counts, too). It counts until the move is carried out, the page
+ * says something new, or the code runs out.
  */
 export async function stoppedWhileMoving(tx: Tx, venues: string[]): Promise<boolean> {
   if (!venues.length) return false;
@@ -86,7 +87,7 @@ export async function stoppedWhileMoving(tx: Tx, venues: string[]): Promise<bool
       join public.venue_messaging_optins o on o.place_id = k.place_id and o.channel = 'whatsapp'
       cross join lateral (select date_trunc('second', greatest(k.created_at, o.opted_in_at)) as at) since
      where k.place_id::text = any(${venues}::text[]) and k.expected_hash is distinct from o.phone_hash and k.booking_optin and k.expires_at > now()
-       and (k.used_at is null or o.updated_at < k.used_at)
+       and (k.used_at is null or o.opted_in_at < k.used_at)
        -- A claim that somebody else's stands against moves nothing: a person looks at it.
        and (vc.status = 'verified' or (k.purpose = 'claim' and vc.status = 'pending'
             and not exists (select 1 from public.venue_claims x where x.place_id = k.place_id and x.status = 'verified')))
@@ -110,14 +111,15 @@ async function stopWaitsElsewhere(tx: Tx, hash: string, venues: string[]): Promi
  * The gateway's question before every message (Sender.noWaits). `said`: what they wrote that is being answered now.
  * What they wrote after their account went is a new start, and a venue that wrote after it switched off is answered.
  * Nobody is answered over a STOP that waits. 'later': only another venue's off is in the way, or the STOP of a venue that
- * was asked here and has another number now, or is moving to one, for as long as it waits.
+ * was asked here and has another number now, or is moving to one, for as long as it waits. `venueId`: whose request the
+ * message is about: then only that venue's move holds it, not the move of another one on this number.
  */
-export function noWaits(db: Db, hash: string, digits: string | undefined, line: "people" | "venue", plain: boolean, said: Said | null, venues: string[] = []): Promise<boolean | "later"> {
+export function noWaits(db: Db, hash: string, digits: string | undefined, line: "people" | "venue", plain: boolean, said: Said | null, venues: string[] = [], venueId?: string): Promise<boolean | "later"> {
   return db.service(null, async function noWaits(tx) {
     if (await stopWaits(tx, hash)) return true;
     const answered = said && said.hash === hash ? said.at : null;
     if (line === "venue") {
-      if (await stopWaitsElsewhere(tx, hash, venues)) return "later";
+      if (await stopWaitsElsewhere(tx, hash, venueId ? [venueId] : venues)) return "later";
       const off = await venueOff(tx, hash, venues);
       if (!off || (plain && answered && answered > off.at)) return false;
       return off.shared ? "later" : true;

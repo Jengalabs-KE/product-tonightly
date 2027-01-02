@@ -303,7 +303,8 @@ function newBooking(input: BookingRequestInput, venueHash: PhoneHash, now: Date)
   };
 }
 
-function sendRequestTemplate(ctx: FlowContext, b: BookingRequest): Promise<SendResult> {
+/** `before`: the number it would have gone to at an earlier try. */
+async function sendRequestTemplate(ctx: FlowContext, b: BookingRequest, before: PhoneHash = b.venueHash): Promise<SendResult> {
   const tz = ctx.cfg.timeZone;
   const msg: OutboundMessage = {
     type: 'template',
@@ -311,7 +312,10 @@ function sendRequestTemplate(ctx: FlowContext, b: BookingRequest): Promise<SendR
     vars: [String(b.partySize), formatDay(b.slot, tz), formatTime(b.slot, tz), `${formatTime(b.windowStart, tz)} to ${formatTime(b.windowEnd, tz)}`, b.guestFirstName],
     buttonPayloads: bookingButtons(b.bookingId),
   };
-  return ctx.sender.send(b.venueHash, msg, { purpose: 'booking_request', bookingId: b.bookingId, planId: b.planId, essential: true, idempotencyKey: `bk:${b.bookingId}:request`, line: 'venue' });
+  const r = await ctx.sender.send(b.venueHash, msg, { purpose: 'booking_request', bookingId: b.bookingId, planId: b.planId, venueId: b.venueId, essential: true, idempotencyKey: `bk:${b.bookingId}:request`, line: 'venue' });
+  // It went out at an earlier try that was not saved: the number that has it stays, also when the venue has moved since.
+  if (!r.ok && r.reason === 'duplicate') b.venueHash = (r.messageId ? ctx.statuses.get(r.messageId)?.to : undefined) ?? before;
+  return r;
 }
 
 /** A queued request at or after 9am: send it if the venue is still opted in and there is time. */
@@ -324,7 +328,8 @@ async function sendQueued(ctx: FlowContext, b: BookingRequest, now: Date): Promi
   }
   if (!b.sendAt || now < b.sendAt || !inSendingHours(now, ctx.cfg.timeZone)) return;
   const venue = ctx.venues.get(b.venueId);
-  // Nobody has it yet, so it goes to the number the venue has now.
+  // Nobody has it yet, so it goes to the number the venue has now. If somebody does after all, `sendRequestTemplate` finds out.
+  const before = b.venueHash;
   if (venue) b.venueHash = venue.phoneHash;
   if (!venue || !ctx.venues.isOptedIn(b.venueId) || ctx.optOut.has(b.venueHash)) {
     b.state = 'closed';
@@ -333,7 +338,7 @@ async function sendQueued(ctx: FlowContext, b: BookingRequest, now: Date): Promi
     return;
   }
   b.state = 'sent'; // claimed before the await, so a second tick cannot send it again
-  const r = await sendRequestTemplate(ctx, b);
+  const r = await sendRequestTemplate(ctx, b, before);
   const sentId = sentMessageId(r);
   if (!sentId && !r.ok && r.reason === 'duplicate') {
     b.lastActivityAt = now;
@@ -397,7 +402,7 @@ async function sendToVenue(ctx: FlowContext, b: BookingRequest, msg: OutboundMes
     wait();
     return null;
   }
-  const r = await ctx.sender.send(b.venueHash, msg, { purpose, bookingId: b.bookingId, planId: b.planId, essential: true, idempotencyKey: `bk:${b.bookingId}:${purpose}:${b.messagesToVenue}`, line: 'venue' });
+  const r = await ctx.sender.send(b.venueHash, msg, { purpose, bookingId: b.bookingId, planId: b.planId, venueId: b.venueId, essential: true, idempotencyKey: `bk:${b.bookingId}:${purpose}:${b.messagesToVenue}`, line: 'venue' });
   const sentId = sentMessageId(r);
   if (sentId) {
     b.messagesToVenue++;

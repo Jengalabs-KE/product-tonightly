@@ -19,6 +19,8 @@ export interface SendOptions {
   replyTo?: string;
   planId?: string;
   bookingId?: string;
+  /** The venue whose request this is about: another venue may use the same number, and its move does not hold this one. */
+  venueId?: string;
   /** Only for the one confirmation after STOP. */
   allowOptedOut?: boolean;
   /** Free-form message counts as essential for the budget (booking talk with a venue). */
@@ -160,8 +162,9 @@ export interface SenderDeps {
    * that is gone, a venue that switched off on its page? Asked before every try of every message, on both lines, but
    * for the one answer to STOP. `plain`: as above. When it can not be asked, it throws and nothing is sent.
    * 'later': the no is another venue's on this number, so the message is only held until it is carried out.
+   * `venueId`: the venue whose request the message is about, if it is about one.
    */
-  noWaits?: (to: PhoneHash, line: Line, plain: boolean) => Promise<boolean | 'later'>;
+  noWaits?: (to: PhoneHash, line: Line, plain: boolean, venueId?: string) => Promise<boolean | 'later'>;
   logger: Logger;
   maxAttempts?: number;
   baseBackoffMs?: number;
@@ -343,7 +346,7 @@ export class Sender {
 
   private async refusedNow(to: PhoneHash, message: OutboundMessage, opts: SendOptions): Promise<SendFailure | null> {
     const plain = message.type !== 'template';
-    const waits = !opts.allowOptedOut && this.d.noWaits ? await this.d.noWaits(to, opts.line ?? 'people', plain) : false;
+    const waits = !opts.allowOptedOut && this.d.noWaits ? await this.d.noWaits(to, opts.line ?? 'people', plain, opts.venueId) : false;
     if (waits) return waits === 'later' ? 'later' : 'opted_out';
     const kind = this.personKind(message, opts);
     if (kind && this.d.personSaysNo && (await this.d.personSaysNo(to, kind, plain))) return 'no_consent';

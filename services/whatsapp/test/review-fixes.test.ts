@@ -258,6 +258,34 @@ describe('review: sending hours for venues (plan 03, 8.1)', () => {
     const asked = (phone: string) => d.graph.to(phone).filter((m) => m.body.type === 'template').length;
     expect([asked(V), asked(next), d.gw.ctx.bookings.get('bk_1')!.state]).toEqual([0, 1, 'sent']);
   });
+  it('a request that went out before and was not saved as sent stays with the number that has it, also when the venue moved twice since', async () => {
+    for (const queued of [true, false]) {
+      d = createDemo();
+      optIn();
+      d.clock.set(queued ? '2026-12-04T04:00:00Z' : '2026-12-04T06:00:00Z');
+      const { venueId } = booking();
+      const moves = (phone: string) => d.gw.registerVenueOptIn({ venueId, name: 'Saffron Yard', phone, method: 'venue_claim_flow', recordedBy: 'demo', evidenceRef: 'demo:moved' });
+      const ask = () => d.gw.requestBooking(booking());
+      if (queued) {
+        await ask();
+        d.clock.set('2026-12-04T06:00:00Z');
+      }
+      const has = '15550107701';
+      moves(has);
+      const saved = structuredClone(d.gw.ctx.bookings.get('bk_1'));
+      const again = async () => void (await (queued ? d.gw.tick() : ask()));
+      await again();
+      const sent = d.graph.last(has)!.messageId;
+      // The save failed: only the send's own rows are there. The venue moves, and the work is done again.
+      const { bookings } = d.gw.ctx;
+      if (saved) bookings.put(saved);
+      else (bookings as unknown as { rows: Map<string, unknown> }).rows.delete('bk_1');
+      moves('15550107702');
+      await again();
+      expect(bookings.get('bk_1')).toMatchObject({ state: 'sent', messageIds: [sent], venueHash: d.hash(has) });
+      expect([V, '15550107702'].map((p) => d.graph.to(p).filter((m) => m.body.type === 'template').length)).toEqual([0, 0]);
+    }
+  });
   it('no follow-up template goes out after 21:00', async () => {
     d.clock.set('2026-12-04T17:45:00Z'); // 8:45pm; slot next day 1pm
     const slot = new Date('2026-12-05T10:00:00Z');

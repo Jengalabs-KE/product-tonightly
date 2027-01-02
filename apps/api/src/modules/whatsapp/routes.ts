@@ -251,7 +251,8 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
       if (!VENUE_TERMS.final) throw conflict("conflict", VENUE_TERMS_NOT_FINAL);
       if (!body.termsAccepted || body.termsVersion !== VENUE_TERMS_VERSION) throw conflict("conflict", "Reload this page, then tick the box for the venue terms and try again.");
       await deps.limiter.hit([{ name: "venue_whatsapp.hour", windowSeconds: 3600, max: 10 }], `user:${user.userId}`);
-      return deps.db.service(user.userId, async (tx) => {
+      // Again when the database broke a deadlock, as for the page's off.
+      return retrying(() => deps.db.service(user.userId, async (tx) => {
         await requireVenueStaff(tx, params.placeId, user.userId);
         const digits = digitsOf(body.whatsappNumber);
         const hash = hasher.hash(digits);
@@ -268,6 +269,9 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
                  exists (select 1 from public.whatsapp_optouts where phone_hash = ${hash}) as stopped`;
         if (proof!.ok && !proof!.stopped) {
           const evidence = `venue_claims:${claim.id}:terms:${body.termsVersion}`;
+          // This yes is newer than any code for another number that still waits: none of them moves the venue any more.
+          await tx`delete from public.whatsapp_claim_codes where place_id = ${params.placeId} and purpose = 'optin' and used_at is null`;
+          await tx`update public.whatsapp_claim_codes set booking_optin = false, updated_at = now() where place_id = ${params.placeId} and booking_optin and used_at is not null and expected_hash <> ${hash}`;
           await tx`
             insert into public.venue_messaging_optins (place_id, channel, whatsapp_number, opted_in_at, how, evidence_ref, phone_hash, recorded_by)
             values (${params.placeId}, 'whatsapp', ${`+${digits}`}, now(), 'claim_flow', ${evidence}, ${hash}, ${`user:${user.userId}`})
@@ -282,7 +286,7 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
         const confirm = await issueCode(deps, tx, { claimId: claim.id, placeId: params.placeId, purpose: "optin", expectedHash: hash, numberDigits: digits, termsVersion: body.termsVersion, bookingOptIn: true });
         await audit(tx, "venue_whatsapp.pending", "venue_messaging_optins", params.placeId, {});
         return { whatsapp: { ...(await venueWhatsapp(tx, params.placeId)), state: "pending" as const, numberEndsWith: endsWith(digits), confirm } };
-      });
+      }));
     },
 
     staffRecordVenueOptIn: async ({ deps, user, params, body }) =>

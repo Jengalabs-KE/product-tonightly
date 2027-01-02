@@ -262,10 +262,10 @@ function onAlready(gw: Gateway, placeId: string, hash: string, evidenceRef: stri
  * A number writes to us, and the page of a venue on it said something that the gateway has not heard of yet. It hears it
  * now, before the message is read, so what was said last counts: a START does not undo the page's off (or a change of
  * owner), and a STOP stops a venue that its page had just switched on. The job that waits for this finds it done. A
- * venue counts that has this number now, or that the gateway still has on it.
+ * venue counts that has this number now, that the gateway still has on it, or that has a request open here.
  */
 async function pageFirst(db: Deps["db"], gw: Gateway, hash: string): Promise<void> {
-  const here = gw.ctx.venues.all().filter((v) => v.phoneHash === hash).map((v) => v.venueId);
+  const here = [...gw.ctx.venues.all().filter((v) => v.phoneHash === hash), ...gw.ctx.bookings.open().filter((b) => b.venueHash === hash)].map((v) => v.venueId);
   const rows = await db.service(null, (tx) => tx<{ placeId: string; on: boolean; phoneHash: string | null; evidenceRef: string }[]>`
     select place_id, opted_out_at is null as on, phone_hash, evidence_ref from public.venue_messaging_optins
      where channel = 'whatsapp' and (opted_out_at is null or off_reason in ('page', 'handover'))

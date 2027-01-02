@@ -4,7 +4,8 @@
  * with requests open before each change of number, while the worker runs, stands still, dies or fails. The time that a
  * reminder or the closing words wait for goes by at every step. The last part: a new owner after the old one's account went,
  * an "on" while the off is being saved, and the off beside staff's step. The start is fixed (MOVED_SEED=<n>, or
- * MOVED_SEEDS=<from>-<to>, for others). The terms count as final here only for the codes. The pretend host; all made up.
+ * MOVED_SEEDS=<from>-<to>, for others). Two venues on one number have random orders of their own (OWN_SEEDS): the no of each is
+ * its own, and its page says what is done. The terms count as final here only for the codes. The pretend host; all made up.
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -14,7 +15,6 @@ import { Worker } from "../../../worker/worker";
 import { retrying } from "../../consents/retry";
 import { verifyClaim } from "../adapters";
 import { whatsappJobHandlers } from "../jobs";
-import { inSendingHours } from "../../../../../../services/whatsapp/src/flows/venue";
 import { api, hostDown, saveFails, signIn, VENUE_NUMBER_ID, venueWithNumber, waEnv, waNumber, type WaEnv } from "./wa-helpers";
 
 let e: WaEnv;
@@ -24,6 +24,7 @@ const went: { bookingId: string; purpose: string }[] = [];
 let undo = () => {};
 beforeAll(async () => {
   e = await waEnv({ WA_DAILY_BUDGET_USD: "1000" });
+  e.wa.gateway.perRecipientGapMs = 0; // the gap is waited for, and here the clock is the true one
   VENUE_TERMS.final = true;
   await e.rt.run(async (gw) => {
     const proto = Object.getPrototypeOf(gw.ctx.sender) as { send: Send };
@@ -45,10 +46,21 @@ afterAll(async () => {
 beforeEach(async () => {
   await e.admin.sql`delete from public.jobs where kind like 'whatsapp.%'`;
   await e.admin.sql`delete from public.rate_limits`;
-  noon();
+  trueClock();
 });
 /** The last noon in Nairobi that has been: a venue's yes is never later than what it says after it. */
-const noon = () => e.clock.set(new Date(`${new Date(Date.now() - 9 * 3_600_000).toISOString().slice(0, 10)}T09:00:00Z`));
+const noon = () => {
+  e.wa.gateway.timeZone = "Africa/Nairobi";
+  Reflect.deleteProperty(e.clock, "now");
+  e.clock.set(new Date(`${new Date(Date.now() - 9 * 3_600_000).toISOString().slice(0, 10)}T09:00:00Z`));
+};
+
+/** The gateway's clock is the database's, also while a test runs, and where the venue is it is the middle of the day. */
+const trueClock = () => {
+  const ahead = 13 - new Date().getUTCHours();
+  e.wa.gateway.timeZone = ahead ? `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}` : "UTC";
+  e.clock.now = () => new Date();
+};
 
 type Owner = Awaited<ReturnType<typeof signIn>>;
 interface Venue { placeId: string; digits: string; owner: Owner; codes: { digits: string; code: string }[] }
@@ -213,12 +225,27 @@ describe("the page's no still waits, the worker starts anew, and the venue write
       });
 });
 
+/** The code from the new number came in, and its first try failed. */
+const FAILS: Record<string, () => Promise<unknown>> = {
+  "the code was not looked at": () => new Worker(e.deps, { "whatsapp.inbound": async () => { throw new Error("the gateway can not be reached"); } }, {}).tick(10),
+  "the code was used, and not saved": () => saveFails(e, async () => void (await e.waWorker.tick(10))),
+};
+/** Staff pause the venue and lift it again. */
+async function pausedAndLifted(v: Venue): Promise<void> {
+  const s = await signIn(e);
+  await e.admin.sql`insert into public.staff_roles (user_id, role) values (${s.userId}, 'ops') on conflict do nothing`;
+  for (const paused of [true, false]) expect((await api(s, "POST", `/staff/venues/${v.placeId}/whatsapp/pause`, { paused })).status).toBe(200);
+}
+/** Two venues on one number. */
+async function two(): Promise<[Venue, Venue]> {
+  const [a, b] = [await on(), await on()];
+  await moves(b, a.digits);
+  await e.drain();
+  expect([await says(a), await says(b)]).toEqual(["on", "on"]);
+  return [a, b];
+}
+
 describe("the move to a new number waits for another try, and that number says STOP", () => {
-  /** The code from the new number came in, and its first try failed. */
-  const FAILS: Record<string, () => Promise<unknown>> = {
-    "the code was not looked at": () => new Worker(e.deps, { "whatsapp.inbound": async () => { throw new Error("the gateway can not be reached"); } }, {}).tick(10),
-    "the code was used, and not saved": () => saveFails(e, async () => void (await e.waWorker.tick(10))),
-  };
   const waiting = async (fails: () => Promise<unknown>) => {
     const v = await on();
     const old = v.digits;
@@ -294,6 +321,130 @@ describe("the move to a new number waits for another try, and that number says S
   });
 });
 
+describe("two venues on one number, and one of them says no", () => {
+  for (const [how, fails] of Object.entries(FAILS)) for (const handled of [true, false])
+    it(`it is moving, ${how}, and STOP from there ${handled ? "is carried out" : "still waits"}: the other one gets its requests, it does not`, async () => {
+      const [a, b] = await two();
+      const old = a.digits;
+      const [ofA, ofB] = [await request(a), await request(b)];
+      await moves(a);
+      await fails();
+      await comesIn(a.digits, "STOP");
+      if (handled) await e.drain();
+      const look = async () => {
+        const [forA, forB] = [await request(a), await request(b)];
+        expect([await says(a), about(forA.id), await says(b), forB.route, about(forB.id)]).toEqual(["stopped", 0, "on", "whatsapp", 1]);
+      };
+      await look();
+      await goesBy(31);
+      expect([about(ofA.id), about(ofB.id)]).toEqual([1, 2]);
+      // The venue that is on can answer: what is said to it is not held either.
+      await comesIn(old, "no, sorry");
+      await e.admin.sql`update public.jobs set run_at = run_at + interval '1 hour' where kind = 'whatsapp.inbound' and payload ->> 'stop' = ${e.rt.hashOf(a.digits)}`;
+      await e.restart();
+      await onlyFor("whatsapp.inbound").tick(10);
+      await look();
+      await due();
+      await look();
+      await goesBy(20);
+      expect(about(ofA.id)).toBe(1);
+    });
+  it("it has moved, and STOP from its new number waits: the other one gets its requests, it does not", async () => {
+    const [a, b] = await two();
+    const ofA = await request(a);
+    await moves(a);
+    await e.drain();
+    await comesIn(a.digits, "STOP");
+    const forB = await request(b);
+    await goesBy(31);
+    expect([await says(a), about(ofA.id), await says(b), about(forB.id)]).toEqual(["stopped", 1, "on", 2]);
+  });
+  for (const [how, no] of Object.entries({ "the page's off": off, "a change of owner": newOwner }))
+    for (const words of ["we have a table at 9pm", "yes", "a tap on Yes", "a tap on Another time"])
+      it(`it has moved, ${how} waits, and "${words}" comes from the old number: no booking message is the answer`, async () => {
+        const [a, b] = await two();
+        const old = a.digits;
+        const { id } = await request(a);
+        const asked = e.graph.last(old)!.messageId;
+        await moves(a);
+        await e.drain();
+        await no(a);
+        const before = e.graph.to(old).length;
+        if (words.startsWith("a tap")) {
+          e.inbound.useNumber(VENUE_NUMBER_ID);
+          expect((await e.deliver(e.inbound.templateButton(old, `v1:bk:${id}:${words.endsWith("Yes") ? "yes" : "alt"}`, "tap", new Date(), undefined, asked))).status).toBe(200);
+        } else await comesIn(old, words);
+        await onlyFor("whatsapp.inbound").tick(10);
+        expect([about(id), await state(id)]).toEqual([1, "closed"]);
+        expect(JSON.stringify(e.graph.to(old).slice(before).map((m) => m.body))).not.toMatch(/Wanjiru|interactive|template/);
+        await due();
+        expect([about(id), await says(a), await says(b), about((await request(b)).id)]).toEqual([1, "off", "on", 1]);
+      });
+});
+
+describe("a pause by staff says nothing about a move that waits", () => {
+  for (const [how, fails] of Object.entries(FAILS))
+    it(`${how}, STOP from there, and staff pause and lift: it stays stopped`, async () => {
+      const v = await on();
+      const { id } = await request(v);
+      await moves(v);
+      await fails();
+      await comesIn(v.digits, "STOP");
+      await onlyFor("whatsapp.inbound").tick(10);
+      await pausedAndLifted(v);
+      for (let i = 0; i < 2; i++) {
+        expect(await says(v)).toBe("stopped");
+        await goesBy(31);
+        expect([about(id), about((await request(v)).id)]).toEqual([1, 0]);
+        await onlyFor("whatsapp.command").tick(10); // staff's step is carried out, the move is not
+      }
+      await due();
+      expect([await says(v), about((await request(v)).id)]).toEqual(["stopped", 0]);
+    });
+});
+
+describe("a code waits, and the page names the number before it again", () => {
+  for (const [how, fails] of Object.entries(FAILS)) for (const restarts of [false, true])
+    it(`${how}${restarts ? ", and the worker starts anew" : ""}: the page's yes is the newer one, and a STOP from its number stops it`, async () => {
+      const v = await on();
+      const old = v.digits;
+      await moves(v);
+      const next = v.digits;
+      await fails();
+      expect((await put(v, old)).state).toBe("on");
+      if (restarts) await e.restart();
+      await due();
+      const { id } = await request(v);
+      const to = (digits: string) => e.graph.to(digits).filter((m) => JSON.stringify(m.body).includes(id)).length;
+      expect([await says(v), to(old), to(next)]).toEqual(["on", 1, 0]);
+      await comesIn(next, "STOP"); // it is no number of the venue's
+      await due();
+      expect([await says(v), about((await request(v)).id)]).toEqual(["on", 1]);
+      await comesIn(old, "STOP");
+      expect([await says(v), about((await request(v)).id)]).toEqual(["stopped", 0]);
+      await due();
+      await goesBy(31);
+      expect([await says(v), about((await request(v)).id), about(id)]).toEqual(["stopped", 0, 1]);
+    });
+  it("at the moment the code's work is being saved: the same", async () => {
+    const v = await on();
+    const old = v.digits;
+    await moves(v);
+    const rt = e.rt as unknown as { save: (...x: unknown[]) => Promise<void> };
+    const save = rt.save;
+    rt.save = async (...x) => {
+      rt.save = save;
+      expect((await put(v, old)).state).toBe("on");
+      return save.apply(rt, x);
+    };
+    await e.waWorker.tick(1);
+    expect(rt.save).toBe(save);
+    await due();
+    const { id } = await request(v);
+    expect([await says(v), e.graph.to(old).filter((m) => JSON.stringify(m.body).includes(id)).length]).toEqual(["on", 1]);
+  });
+});
+
 describe("a request that was never sent, and the venue moves", () => {
   it("it waited for another venue's off on the number: it goes once, to the number the venue has now", async () => {
     const [a, b] = [await on(), await on()];
@@ -309,6 +460,29 @@ describe("a request that was never sent, and the venue moves", () => {
     await goesBy(0);
     const to = (digits: string) => e.graph.to(digits).filter((m) => JSON.stringify(m.body).includes(id)).length;
     expect([about(id), to(a.digits), to(b.digits), await state(id)]).toEqual([1, 0, 1, "sent"]);
+  });
+  it("it was sent, only the save failed, and then the venue moved: it stays with the number that has it", async () => {
+    const [a, b] = [await on(), await on()];
+    await moves(b, a.digits);
+    await e.drain();
+    await off(a);
+    const { id, route } = await request(b);
+    expect(route).toBe("queued");
+    await e.drain(); // the off is done: it can go
+    await saveFails(e, () => goesBy(0));
+    expect([about(id), await state(id)]).toEqual([1, "queued"]);
+    await moves(b);
+    await e.drain();
+    await goesBy(0);
+    const to = (digits: string) => e.graph.to(digits).filter((m) => JSON.stringify(m.body).includes(id)).length;
+    expect([await state(id), to(a.digits), to(b.digits)]).toEqual(["sent", 1, 0]);
+    expect(await e.rt.run(async (gw) => gw.ctx.bookings.get(id)!.venueHash)).toBe(e.rt.hashOf(a.digits));
+    // The reminder goes where the request is, and a STOP from there ends it.
+    await goesBy(31);
+    expect([to(a.digits), to(b.digits)]).toEqual([2, 0]);
+    await comesIn(a.digits, "STOP");
+    await e.drain();
+    expect([await state(id), await says(b)]).toEqual(["closed", "on"]);
   });
 });
 
@@ -514,13 +688,39 @@ async function speaks(l: Line, r: Room, word: (typeof WORDS)[number], roll: Retu
   }
 }
 
+/** `lost`: jobs that are never carried out. */
+const lost = new Set<number>();
+const ticks = async (w: Worker, times: number) => {
+  for (let i = 0; i < times; i++) {
+    await e.admin.sql`update public.jobs set run_at = now() where kind like 'whatsapp.%' and state = 'queued' and id <> all(${[...lost]}::bigint[])`;
+    await w.tick(200);
+  }
+};
+const turn = async (weather: (typeof WEATHER)[number]) => {
+  if (weather === "runs") await ticks(e.waWorker, 2);
+  else if (weather === "messages wait") await ticks(onlyFor("whatsapp.command"), 2);
+  else if (weather === "the pages wait") await ticks(onlyFor("whatsapp.inbound"), 2);
+  else if (weather === "WhatsApp is down") await hostDown(e, () => ticks(e.waWorker, 2));
+  else if (weather === "can not save") await saveFails(e, () => ticks(e.waWorker, 2));
+  else if (weather === "dies") {
+    for (let i = 0; i < 3; i++) await e.waWorker.claim();
+    await e.restart();
+    await e.admin.sql`update public.jobs set locked_at = now() - interval '11 minutes' where kind like 'whatsapp.%' and state = 'running'`;
+    await e.waWorker.releaseStale();
+  } else if (weather === "fails") {
+    const broken = async () => {
+      throw new Error("the gateway can not be reached");
+    };
+    await ticks(new Worker(e.deps, Object.fromEntries(Object.keys(whatsappJobHandlers(e.rt)).map((k) => [k, broken])), {}), 3);
+  }
+};
+
 const [from, to] = (process.env.MOVED_SEEDS ?? `${process.env.MOVED_SEED ?? 1}-${process.env.MOVED_SEED ?? 3}`).split("-").map(Number) as [number, number];
 for (let seed = from; seed <= to; seed++) for (const clock of ["noon", "the true time"] as const)
   it(`random orders, requests open before each change of number (start ${seed}, ${clock})`, async () => {
     const roll = dice(seed * 7919 + (clock === "noon" ? 0 : 1));
-    // At night nothing is sent to a venue: then it is the same minute 12 hours ago, so the test sees as much at any hour.
-    const day = inSendingHours(new Date(), "Africa/Nairobi") ? 0 : 12 * 3_600_000;
-    const setClock = () => (clock === "noon" ? noon() : e.clock.set(new Date(Date.now() - day)));
+    // Nothing is sent to a venue at night: with the true time it is the middle of the day there, at whatever hour this runs.
+    const setClock = clock === "noon" ? noon : trueClock;
     setClock();
     const lines: Line[] = [];
     for (const rooms of [1, 1, 2]) {
@@ -559,31 +759,6 @@ for (let seed = from; seed <= to; seed++) for (const clock of ["noon", "the true
       look(when);
       for (const l of lines) for (const r of l.rooms) if (r.no && (await says(r)) === "on") wrong.push(`the page of venue ${l.rooms.indexOf(r) + 1} says on after a no, ${when}: ${l.story.join(" > ")}`);
     };
-    const ticks = async (w: Worker, times: number) => {
-      for (let i = 0; i < times; i++) {
-        await e.admin.sql`update public.jobs set run_at = now() where kind like 'whatsapp.%' and state = 'queued'`;
-        await w.tick(200);
-      }
-    };
-    const only = (kind: string) => new Worker(e.deps, { [kind]: whatsappJobHandlers(e.rt)[kind]! }, {});
-    const turn = async (weather: (typeof WEATHER)[number]) => {
-      if (weather === "runs") await ticks(e.waWorker, 2);
-      else if (weather === "messages wait") await ticks(only("whatsapp.command"), 2);
-      else if (weather === "the pages wait") await ticks(only("whatsapp.inbound"), 2);
-      else if (weather === "WhatsApp is down") await hostDown(e, () => ticks(e.waWorker, 2));
-      else if (weather === "can not save") await saveFails(e, () => ticks(e.waWorker, 2));
-      else if (weather === "dies") {
-        for (let i = 0; i < 3; i++) await e.waWorker.claim();
-        await e.restart();
-        await e.admin.sql`update public.jobs set locked_at = now() - interval '11 minutes' where kind like 'whatsapp.%' and state = 'running'`;
-        await e.waWorker.releaseStale();
-      } else if (weather === "fails") {
-        const broken = async () => {
-          throw new Error("the gateway can not be reached");
-        };
-        await ticks(new Worker(e.deps, Object.fromEntries(Object.keys(whatsappJobHandlers(e.rt)).map((k) => [k, broken])), {}), 3);
-      }
-    };
     for (let step = 0; step < STEPS; step++) {
       await new Promise((r) => setTimeout(r, 1020 - (Date.now() % 1000))); // a message carries whole seconds
       await e.admin.sql`delete from public.rate_limits`;
@@ -609,4 +784,99 @@ for (let seed = from; seed <= to; seed++) for (const clock of ["noon", "the true
     expect([wrong, open]).toEqual([[], []]);
     expect(over).toBeGreaterThan(5);
     if (process.env.MOVED_LOG) console.log(`start ${seed}, ${clock}: ${over} looks at a request after a no, ${afterMove} messages after a move without one, ${lines.flatMap((l) => l.rooms).flatMap((r) => r.asks).length} requests`);
+  }, 120_000);
+
+/**
+ * Two venues on one number, and each says its own. `stands`: the number that its page named last and that it had proven: it is
+ * the venue's until it says something new. Besides the noes, each page is held to what is done: a request goes when it says
+ * "on", and never when it does not. Only one thing may hold a request for a moment: the page's off of the other venue, or the
+ * venue's own new yes, whose job still waits. In some runs the codes from new numbers are never carried out.
+ * Left out: a code for a second new number while the one before is used and not saved (row in docs/OPEN-ITEMS.md).
+ */
+const OWN = ["moves", "moves", "moves", "moves back", "stays after all", "stays after all", "page off", "page on", "STOP", "STOP", "STOP to the people number", "STOP from an old number", "START", "new owner", "talk", "the other time", "paused and lifted", "paused and lifted"] as const;
+const [first, last] = (process.env.OWN_SEEDS ?? "1-3").split("-").map(Number) as [number, number];
+for (let seed = first; seed <= last; seed++)
+  it(`two venues on one number, random orders: a no is for its own venue, and each page says what is done (start ${seed})`, async () => {
+    const roll = dice(seed * 104_729);
+    const never = seed % 4 === 0;
+    const l: Line = { rooms: (await two()).map((v) => ({ ...v, next: null, no: false, leaving: false, asks: [] })), numbers: [], stopped: new Set(), story: [never ? "no code is carried out" : "start"] };
+    l.numbers = [l.rooms[0]!.digits];
+    const stands = new Map<Room, string>();
+    const wrong: string[] = [];
+    const n = { noes: 0, looks: 0, sent: 0, held: 0, over: 0 };
+    const bad = (what: string) => wrong.push(`${what}: ${l.story.join(" > ")}`);
+    const look = async (when: string) => {
+      for (const r of l.rooms) for (const a of r.asks) {
+        const more = about(a.id) - a.seen;
+        a.seen += more;
+        if (a.ended || r.no) n.over++;
+        if (more && (a.ended || r.no)) bad(`${went.filter((m) => m.bookingId === a.id).at(-1)!.purpose} of venue ${l.rooms.indexOf(r) + 1} after a no, ${when}`);
+      }
+    };
+    const check = async (when: string) => {
+      await look(`${when}, by what the worker did`);
+      await arrivals(l);
+      await goesBy(roll([1, 16, 31]));
+      await look(when);
+      for (const r of l.rooms) {
+        const who = `venue ${l.rooms.indexOf(r) + 1}`;
+        if (stands.has(r) && stands.get(r) !== r.digits) bad(`${who} is not at the number its page named last, ${when}`);
+        const page = await says(r);
+        if (r.no && page === "on") bad(`the page of ${who} says on after a no, ${when}`);
+        const waits = await e.admin.sql`select 1 from public.jobs where kind = 'whatsapp.command' and state in ('queued', 'running') and payload ->> 'placeId' = any(${l.rooms.map((x) => x.placeId)}::text[])`;
+        const { id, route } = await request(r);
+        const sent = about(id);
+        n.looks++;
+        n.sent += sent;
+        if (sent && (r.no || page !== "on")) bad(`a request went to ${who}, whose page says ${page}, ${when}`);
+        if (!sent && page === "on") {
+          if (waits.length) n.held++;
+          else bad(`no request goes to ${who} (${route}), whose page says on, ${when}`);
+        }
+        if (!sent) continue;
+        const hash = await e.rt.run(async (gw) => gw.ctx.bookings.get(id)!.venueHash as string);
+        r.asks.push({ id, at: l.numbers.find((x) => e.rt.hashOf(x) === hash)!, ended: false, seen: sent });
+      }
+    };
+    const says1 = async (r: Room, word: (typeof OWN)[number]): Promise<boolean> => {
+      if (word === "paused and lifted") return pausedAndLifted(r).then(() => true);
+      if (word === "stays after all") {
+        if (!r.next || l.stopped.has(r.digits)) return false;
+        const { confirm } = await put(r, r.digits);
+        if (confirm) await comesIn(r.digits, `CLAIM ${confirm.code}`); // not proven by the owner of now
+        else stands.set(r, r.digits);
+        [r.next, r.leaving, r.no] = [confirm ? r.digits : null, false, false];
+        return true;
+      }
+      if (word.startsWith("moves") && (await e.admin.sql`select 1 from public.whatsapp_claim_codes k join public.venue_messaging_optins o on o.place_id = k.place_id
+        where k.place_id = ${r.placeId} and k.booking_optin and k.expected_hash <> o.phone_hash and k.used_at > o.opted_in_at`).length) return false;
+      const before = (await e.admin.sql<{ id: number }[]>`select coalesce(max(id), 0)::int as id from public.jobs`)[0]!.id;
+      const codes = r.codes.length;
+      if (!(await speaks(l, r, word, roll))) return false;
+      const named = word.startsWith("moves") || word === "page on";
+      if (named) stands.delete(r);
+      if (named && r.codes.length === codes) stands.set(r, r.next ?? r.digits);
+      if (never && r.codes.length > codes) for (const j of await e.admin.sql<{ id: number }[]>`update public.jobs set run_at = now() + interval '1 day' where kind = 'whatsapp.inbound' and id > ${before} returning id::int as id`) lost.add(j.id);
+      return true;
+    };
+    for (let step = 0; step < STEPS; step++) {
+      await nextSecond();
+      await e.admin.sql`delete from public.rate_limits`;
+      await arrivals(l);
+      let [r, word] = [roll(l.rooms), roll(OWN)];
+      while (!(await says1(r, word))) [r, word] = [roll(l.rooms), roll(OWN)];
+      const weather = roll(WEATHER);
+      l.story.push(`${word} ${l.rooms.indexOf(r) + 1} (${weather})`);
+      if (/off|STOP|owner/.test(word)) n.noes++;
+      await check("before the worker's turn");
+      await turn(weather);
+      await check("after it");
+    }
+    for (let i = 0; i < 3; i++) await turn("runs");
+    await e.restart();
+    await check("in the end");
+    const open = await e.rt.run(async (gw) => gw.ctx.bookings.open().filter((b) => l.rooms.some((r) => r.placeId === b.venueId) && (b.state === "queued" || !gw.ctx.venues.get(b.venueId)?.optedIn)).map((b) => b.state));
+    lost.clear();
+    expect([wrong, open]).toEqual([[], []]);
+    if (process.env.MOVED_LOG) console.log(`own ${seed}: ${JSON.stringify(n)}`);
   }, 120_000);

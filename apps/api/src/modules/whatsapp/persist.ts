@@ -236,6 +236,8 @@ async function writeOne(tx: Tx, c: Change, w: WriteContext): Promise<void> {
       if (row?.phoneHash && row.phoneHash !== hash && row.phoneHash !== w.venueHashBefore(c.key)) return;
       // The page said on again while its off was being saved: the row stays, and the job of that yes brings the gateway to it.
       if (row && !row.offAt && !v.optedIn && v.revokedBy === "page") return;
+      // A code moved the venue, and its page named another number while that was being saved: the page's yes is the newer one.
+      if (row?.phoneHash && !row.offAt && row.phoneHash !== hash && claimId && !(await codeSaysYes(tx, claimId, hash))) return;
       const how = HOW_TO_DB[String(v.method)] ?? "claim_flow";
       let optedOutAt = v.optedIn ? null : ((v.revokedAt as string | undefined) ?? new Date().toISOString());
       let offReason = v.optedIn ? null : v.revokedBy === "stop" ? "stop" : "page";
